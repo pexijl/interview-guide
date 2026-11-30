@@ -1,7 +1,7 @@
 # AI Interview Platform - Dependency Management
 
 [versions]
-spring-boot = "4.1.0"
+spring-boot = "4.2.0"
 springAi = "2.0.0"
 springAiAgentUtils = "0.10.0"
 tika = "2.9.2"
