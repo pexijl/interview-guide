@@ -173,7 +173,8 @@ tasks.named('bootRun') {
             '-Dconsole.encoding=UTF-8',
             '-Dstdout.encoding=UTF-8',
             '-Dstderr.encoding=UTF-8',
-            '--enable-native-access=ALL-UNNAMED'
+            '--enable-native-access=ALL-UNNAMED',
+            '-Dspring.output.ansi.enabled=ALWAYS'
     ]
 
     // 加载 .env 文件
