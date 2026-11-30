@@ -167,17 +167,16 @@ tasks.register('ragEvaluation', Test) {
 // 将仓库根目录 .env 注入 bootRun，便于本地加载 AI_BAILIAN_API_KEY 等变量（Gradle 进程默认不读 .env）
 // 同时确保 JVM 使用 UTF-8 编码
 tasks.named('bootRun') {
-    // JVM 编码配置（stdout/stderr：JDK 18+，避免控制台 PrintStream 与 Logback UTF-8 不一致）
-    jvmArgs = [
+    // JVM 编码 + ANSI 颜色（bootRun fork 的子进程无法正确检测终端，需强制 ALWAYS）
+    jvmArgs(
             '-Dfile.encoding=UTF-8',
-            '-Dconsole.encoding=UTF-8',
             '-Dstdout.encoding=UTF-8',
             '-Dstderr.encoding=UTF-8',
-            '--enable-native-access=ALL-UNNAMED',
-            '-Dspring.output.ansi.enabled=ALWAYS'
-    ]
+            '-Dspring.output.ansi.enabled=ALWAYS',
+            '--enable-native-access=ALL-UNNAMED'
+    )
 
-    // 加载 .env 文件
+    // 加载仓库根目录 .env
     def envFile = rootProject.file('.env')
     if (envFile.exists()) {
         envFile.eachLine { line ->
