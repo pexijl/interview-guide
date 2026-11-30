@@ -2,6 +2,7 @@ package interview.guide.common.async.recovery;
 
 import interview.guide.common.async.AsyncTaskRecoveryProperties;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
@@ -9,6 +10,7 @@ import org.springframework.validation.annotation.Validated;
 /**
  * 简历分析卡住任务恢复配置。
  */
+@EqualsAndHashCode(callSuper = true)
 @Data
 @Component
 @Validated
