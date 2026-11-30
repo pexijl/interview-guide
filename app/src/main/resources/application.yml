@@ -64,20 +64,6 @@ spring:
       enabled: true
       max-file-size: 50MB  # 支持知识库上传（简历限制在业务层检查）
       max-request-size: 50MB
-  
-
-  # Redisson配置 (使用 spring.redis.redisson，参考官方文档)
-  redis:
-    redisson:
-      config: |
-        singleServerConfig:
-          address: "redis://${REDIS_HOST:localhost}:${REDIS_PORT:6379}"
-          database: ${REDIS_DATABASE:0}
-          connectionMinimumIdleSize: 10
-          connectionPoolSize: 64
-          subscriptionConnectionMinimumIdleSize: 1
-          subscriptionConnectionPoolSize: 50
-  
   # Spring AI 配置（chat + embedding 统一由 app.ai.providers 驱动，不使用自动配置）
   ai:
     # 禁用自动重试机制，让异常立即返回
@@ -92,6 +78,19 @@ spring:
         dimensions: 1024  # text-embedding-v3实际生成的向量维度
         initialize-schema: false # schema 统一由 Flyway 管理
         remove-existing-vector-store-table: false  # 保留现有表和数据
+
+# Redisson配置 (使用 spring.redis.redisson，参考官方文档)
+redisson:
+  config: |
+    singleServerConfig:
+      address: "redis://${REDIS_HOST:localhost}:${REDIS_PORT:6379}"
+      database: ${REDIS_DATABASE:0}
+      password: ${REDIS_PASSWORD}
+      connectionMinimumIdleSize: 10
+      connectionPoolSize: 64
+      subscriptionConnectionMinimumIdleSize: 1
+      subscriptionConnectionPoolSize: 50
+
 
 # Application custom configuration
 app:

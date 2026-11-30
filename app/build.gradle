@@ -60,7 +60,7 @@ dependencies {
     implementation libs.springdoc
 
     // Redisson 4.0 - Redis客户端 (Boot 4 compatible)
-    implementation "org.redisson:redisson-spring-boot-starter:${libs.versions.redisson.get()}"
+    implementation "org.redisson:redisson:${libs.versions.redisson.get()}"
 
     // Prometheus metrics endpoint for Actuator
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
