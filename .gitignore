@@ -28,3 +28,6 @@ frontend/test-results/
 frontend/playwright-report/
 /.agents
 skills-lock.json
+
+# Volumes
+volumes

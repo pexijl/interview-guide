@@ -5,50 +5,51 @@
 
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg19
     container_name: interview-postgres
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-123456}
+      POSTGRES_USER: ${POSTGRES_USER:?请在.env设置 POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在.env设置 POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-interview_guide}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - ./volumes/pgvector:/var/lib/postgresql
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB:-interview_guide}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
   redis:
-    image: redis:7
+    image: redis:8.8.4
     container_name: interview-redis
+    command: redis-server --requirepass ${REDIS_PASSWORD:?请在.env设置 REDIS_PASSWORD}
     ports:
       - "6379:6379"
     volumes:
-      - redis_data:/data
+      - ./volumes/redis:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?请在.env设置 REDIS_PASSWORD}", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
 
   rustfs:
-    image: rustfs/rustfs:1.0.0-rc.6
+    image: rustfs/rustfs:1.0.7
     container_name: interview-rustfs
     command: ["/data"]
     environment:
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
-      RUSTFS_RPC_SECRET: ${RUSTFS_RPC_SECRET:?Set RUSTFS_RPC_SECRET in .env}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?请在.env设置 RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?请在.env设置 RUSTFS_SECRET_KEY}
+      RUSTFS_RPC_SECRET: ${RUSTFS_RPC_SECRET:?请在.env设置 RUSTFS_RPC_SECRET}
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
       - "9000:9000"
       - "9001:9001"
     volumes:
-      - rustfs_data:/data
+      - ./volumes/rustfs:/data
     healthcheck:
       # 确认存储和 IAM 就绪后再标记为健康
       test: ["CMD", "/usr/bin/curl", "--fail", "--silent", "http://localhost:9000/health/ready"]
@@ -58,8 +59,3 @@ services:
 
 # 首次启动后，浏览器访问 http://localhost:9001
 # 使用 ${RUSTFS_ACCESS_KEY} / ${RUSTFS_SECRET_KEY} 登录，手动创建名为 interview-guide 的 bucket
-
-volumes:
-  postgres_data:
-  redis_data:
-  rustfs_data:
