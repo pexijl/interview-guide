@@ -98,7 +98,7 @@ WebSocket failed: Expected HTTP 101 response but was '401 Unauthorized'
 ## 💡 成本优化建议
 
 1. **使用免费额度**: 新用户都有免费试用额度
-2. **限制并发**: 配置 `rate-limit` 参数控制并发数
+2. **限制并发**: 接口层用 `@RateLimit` 注解限流（GLOBAL / IP / USER 三个维度），阈值写在注解的 `count` 参数上，需要调整就改注解，不走配置文件
 3. **选择合适模型**:
    - 开发测试用 `qwen-turbo`（更便宜）
 - 生产环境优先按场景选择；当前默认使用 `qwen3.5-flash`

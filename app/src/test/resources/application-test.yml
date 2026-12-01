@@ -127,9 +127,6 @@ app:
         min-questions: 2
         max-questions: 5
 
-    tts:
-      default-voice: siyue
-
     qwen:
       asr:
         url: wss://dashscope.aliyuncs.com/api-ws/v1/realtime
@@ -154,17 +151,3 @@ app:
         language-type: Chinese
         speech-rate: 1.0
         volume: 60
-
-    user-utterance-debounce-ms: 1600
-
-    rate-limit:
-      max-per-session: 10
-      max-per-ip: 3
-      max-concurrent: 50
-
-    audio:
-      codec: opus
-      sample-rate: 16000
-      bit-rate: 24000
-      channels: 1
-      chunk-duration: 2000
