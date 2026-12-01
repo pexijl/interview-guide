@@ -179,9 +179,20 @@ public class VoiceInterviewProperties {
      */
     @Data
     public static class QwenTtsConfig {
-        /** TTS 模型名。 */
+        /**
+         * TTS WebSocket 端点，SDK 会自动追加 {@code ?model=xxx}。留空则用 SDK 默认公网地址
+         * {@code wss://dashscope.aliyuncs.com/api-ws/v1/realtime}；走私有 MaaS 工作区时必须显式指定，
+         * 否则会连到公网端点并以 401/403 握手失败。
+         */
+        private String url;
+        /**
+         * TTS 模型名。必须是 Qwen3-TTS 实时系列（{@code qwen3-tts-flash-realtime} 及其快照版本），
+         * 由 {@code QwenTtsRealtime} 客户端按 session.update + input_text_buffer.commit 协议调用。
+         * 注意 {@code qwen-audio-3.1-tts-flash}、{@code cosyvoice-*}、{@code sambert-*} 走的是另一套
+         * Qwen-Audio-TTS / SpeechSynthesizer API（{@code /api-ws/v1/inference}），填在这里只会连接成功但永远收不到音频。
+         */
         private String model = "qwen3-tts-flash-realtime";
-        /** 百炼 API Key，来自环境变量 {@code AI_BAILIAN_API_KEY}。 */
+        /** 百炼 API Key，来自环境变量 {@code DASHSCOPE_API_KEY}。 */
         private String apiKey;
         /** 音色名，如 {@code Cherry}。 */
         private String voice = "Cherry";

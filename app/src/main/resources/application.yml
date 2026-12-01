@@ -95,8 +95,8 @@ redisson:
 # Application custom configuration
 app:
   ai:
-    default-provider: dashscope
-    default-embedding-provider: ollama
+    default-provider: ${APP_AI_DEFAULT_PROVIDER:dashscope}
+    default-embedding-provider: ${APP_AI_DEFAULT_EMBEDDING_PROVIDER:ollama}
     embedding-dimensions: ${APP_AI_EMBEDDING_DIMENSIONS:1024}
     security:
       api-key-encryption-key: ${APP_AI_CONFIG_ENCRYPTION_KEY:}
@@ -289,12 +289,13 @@ app:
         min-questions: ${APP_VOICE_INTERVIEW_PHASE_HR_MIN_QUESTIONS:2}
         max-questions: ${APP_VOICE_INTERVIEW_PHASE_HR_MAX_QUESTIONS:5}
 
-    # Qwen3 Realtime ASR Configuration
+    # Qwen3 Realtime ASR Configuration（OmniRealtime 协议，端点为 /api-ws/v1/realtime）
+    # model 必须是 qwen3-asr-flash-realtime 这类「实时」模型；paraformer-* / *-filetrans 走另一套 API
     qwen:
       asr:
-        url: wss://dashscope.aliyuncs.com/api-ws/v1/realtime
-        model: qwen3-asr-flash-realtime
-        api-key: ${AI_BAILIAN_API_KEY}
+        url: ${DASHSCOPE_ASR_URL:wss://dashscope.aliyuncs.com/api-ws/v1/realtime}
+        model: ${DASHSCOPE_ASR_MODEL:qwen3-asr-flash-realtime}
+        api-key: ${DASHSCOPE_API_KEY}
         language: zh
         format: pcm
         sample-rate: 16000
@@ -304,11 +305,15 @@ app:
         # 静音多久判为一句结束；中文面试思考停顿常见 2-3s，设 2000 避免句中切段
         turn-detection-silence-duration-ms: ${APP_VOICE_ASR_SILENCE_MS:2000}
 
-      # Qwen TTS Realtime Configuration (WebSocket-based)
-      # 音色列表文档：https://help.aliyun.com/zh/model-studio/qwen-tts-realtime
+      # Qwen3 TTS Realtime Configuration（Qwen3-TTS 协议：session.update + input_text_buffer.commit）
+      # 音色列表：https://help.aliyun.com/zh/model-studio/qwen-tts-voice-list
+      # model 必须是 qwen3-tts-flash-realtime 系列；qwen-audio-3.1-tts-flash / cosyvoice-* / sambert-*
+      # 走另一套 Qwen-Audio-TTS API（/api-ws/v1/inference + SpeechSynthesizer），填这里会连上但永远收不到音频
       tts:
-        model: qwen3-tts-flash-realtime
-        api-key: ${AI_BAILIAN_API_KEY}
+        # 默认与 ASR 共用实时端点；如需单独指向别的业务空间，设 DASHSCOPE_TTS_URL
+        url: ${DASHSCOPE_TTS_URL:${DASHSCOPE_ASR_URL:wss://dashscope.aliyuncs.com/api-ws/v1/realtime}}
+        model: ${DASHSCOPE_TTS_MODEL:qwen3-tts-flash-realtime}
+        api-key: ${DASHSCOPE_API_KEY}
         voice: Cherry
         format: pcm
         sample-rate: 24000

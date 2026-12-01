@@ -147,7 +147,7 @@ app:
         voice: Cherry
         format: pcm
         sample-rate: 16000
-        mode: server_commit
+        mode: commit
         language-type: Chinese
         speech-rate: 1.0
         volume: 60

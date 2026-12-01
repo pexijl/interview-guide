@@ -47,6 +47,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public class QwenTtsService {
 
     // Runtime configuration values (loaded from VoiceInterviewProperties; setters kept for tests)
+    private String url;
+
     private String model;
 
     private String apiKey;
@@ -79,6 +81,7 @@ public class QwenTtsService {
 
     private void applyTtsConfig(VoiceInterviewProperties voiceInterviewProperties) {
         VoiceInterviewProperties.QwenTtsConfig tts = voiceInterviewProperties.getQwen().getTts();
+        this.url = tts.getUrl();
         this.model = tts.getModel();
         this.apiKey = tts.getApiKey();
         this.voice = tts.getVoice();
@@ -147,6 +150,10 @@ public class QwenTtsService {
                     .model(model)
                     .apikey(apiKey)
                     .build();
+            // 显式配置端点（私有 MaaS 工作区）；留空则沿用 SDK 默认公网地址
+            if (url != null && !url.isBlank()) {
+                param.setUrl(url.trim());
+            }
 
             // Create callback handler for WebSocket events
             QwenTtsRealtimeCallback callback = new QwenTtsRealtimeCallback() {
