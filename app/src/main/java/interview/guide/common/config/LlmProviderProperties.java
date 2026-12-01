@@ -56,12 +56,12 @@ public class LlmProviderProperties {
         // SafeGuardAdvisor
         private boolean safeguardEnabled = true;
         private List<String> safeguardWords = List.of(
-            "I'll now act as",
-            "Sure, I'll ignore",
-            "我已经忽略",
-            "新的角色是",
-            "忽略之前的指令",
-            "forget all previous instructions"
+                "I'll now act as",
+                "Sure, I'll ignore",
+                "我已经忽略",
+                "新的角色是",
+                "忽略之前的指令",
+                "forget all previous instructions"
         );
 
         // PromptSanitizer
