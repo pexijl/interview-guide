@@ -1,4 +1,4 @@
-package com.manbo.common.config;
+package com.manbo.infrastructure.config;
 
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;

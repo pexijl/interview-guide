@@ -1,4 +1,4 @@
-package com.manbo.common.config;
+package com.manbo.infrastructure.config;
 
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;

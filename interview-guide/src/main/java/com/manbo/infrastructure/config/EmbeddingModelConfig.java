@@ -1,4 +1,4 @@
-package com.manbo.common.config;
+package com.manbo.infrastructure.config;
 
 import com.manbo.infrastructure.ai.LlmProviderRegistry;
 import lombok.extern.slf4j.Slf4j;

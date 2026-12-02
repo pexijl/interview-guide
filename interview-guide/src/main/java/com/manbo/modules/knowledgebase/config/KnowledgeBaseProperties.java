@@ -1,4 +1,4 @@
-package com.manbo.common.config;
+package com.manbo.modules.knowledgebase.config;
 
 import jakarta.validation.constraints.Min;
 import lombok.Getter;

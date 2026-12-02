@@ -20,6 +20,7 @@ repositories {
 
 dependencies {
     implementation platform(libs.spring.ai.bom)
+    implementation platform(libs.spring.ai.agent.utils.bom)
 
     compileOnly libs.lombok
     annotationProcessor libs.lombok
@@ -34,6 +35,7 @@ dependencies {
     implementation libs.spring.boot.starter.flyway
 
     implementation libs.spring.ai.starter.model.openai
+    implementation libs.spring.ai.agent.utils
 
     implementation libs.springdoc
     implementation libs.redisson

@@ -19,7 +19,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * 如需启用请显式指定执行器。
  */
 @Configuration(proxyBeanMethods = false)
-public class WebMvcAsyncConfiguration implements WebMvcConfigurer {
+public class WebMvcAsyncConfig implements WebMvcConfigurer {
 
 
     private final AsyncTaskExecutor mvcAsyncTaskExecutor = new VirtualThreadTaskExecutor("mvc-async-");

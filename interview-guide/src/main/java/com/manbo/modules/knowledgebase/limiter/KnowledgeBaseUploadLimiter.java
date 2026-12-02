@@ -1,6 +1,6 @@
-package com.manbo.infrastructure.file;
+package com.manbo.modules.knowledgebase.limiter;
 
-import com.manbo.common.config.KnowledgeBaseProperties;
+import com.manbo.modules.knowledgebase.config.KnowledgeBaseProperties;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import org.springframework.stereotype.Component;
