@@ -13,6 +13,9 @@ app:
     allowed-origins:
       - http://localhost:5173
 
+  knowledge-base:
+    max-concurrent-uploads: 4
+
   resume:
     upload-dir: ./data/resumes
     allowed-types:
