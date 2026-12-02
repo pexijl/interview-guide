@@ -91,9 +91,6 @@ app:
 
       # 功能开关：按业务需要开启
       tool-call-enabled: true
-      message-chat-memory-enabled: false
-      # 开启记忆后如需调整保留条数，再取消下面这行的注释
-      # message-chat-memory-max-messages: 120
 
   redisson:
     connection-minimum-idle-size: 10

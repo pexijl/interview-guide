@@ -175,16 +175,6 @@ public class LlmProviderProperties {
         private boolean toolCallConversationHistoryEnabled = false;
 
         /**
-         * 是否启用基于会话的聊天记忆 Advisor（{@code SessionAdvisors}）；默认关闭，避免不同业务会话间串扰。
-         */
-        private boolean messageChatMemoryEnabled = false;
-
-        /**
-         * 启用会话记忆时保留的最大历史消息条数（运行期下限为 20），默认 120。
-         */
-        private int messageChatMemoryMaxMessages = 120;
-
-        /**
          * 是否启用 {@code SimpleLoggerAdvisor} 打印完整请求与响应日志，默认关闭。
          */
         private boolean simpleLoggerEnabled = false;
