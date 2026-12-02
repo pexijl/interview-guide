@@ -1,7 +1,6 @@
 package com.manbo.common.exception;
 
 import com.manbo.common.api.Result;
-import com.manbo.common.log.ErrorLogSanitizer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -44,8 +43,7 @@ public class GlobalExceptionHandler {
         }
         // message 已随响应体返回前端，入日志不额外扩大暴露面；
         // cause 只记类型，避免底层 SDK 异常把 Prompt、文件路径等带出来
-        log.warn("业务异常: code={}, message={}, cause={}", e.getCode(), message,
-                e.getCause() == null ? "none" : ErrorLogSanitizer.summarize(e.getCause()));
+        log.warn("业务异常: code={}, message={}", e.getCode(), message);
         return Result.error(e.getCode(), message);
     }
 
@@ -96,7 +94,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     @ResponseStatus(HttpStatus.OK)
     public Result<Void> handleHttpMessageNotReadableException(HttpMessageNotReadableException e) {
-        log.warn("请求体解析失败: {}", ErrorLogSanitizer.summarize(e));
+        log.warn("请求体解析失败");
         return Result.error(ErrorCode.BAD_REQUEST, "请求体格式错误");
     }
 
@@ -127,7 +125,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     @ResponseStatus(HttpStatus.OK)
     public Result<Void> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException e) {
-        log.warn("文件上传大小超限: {}", ErrorLogSanitizer.summarize(e));
+        log.warn("文件上传大小超限");
         return Result.error(ErrorCode.BAD_REQUEST, "文件大小超过限制");
     }
 
@@ -138,7 +136,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.OK)
     public Result<Void> handleIllegalArgumentException(IllegalArgumentException e) {
-        log.warn("非法参数: {}", ErrorLogSanitizer.summarize(e));
+        log.warn("非法参数");
         return Result.error(ErrorCode.BAD_REQUEST);
     }
 
@@ -149,8 +147,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ResourceAccessException.class)
     @ResponseStatus(HttpStatus.OK)
     public Result<Void> handleResourceAccessException(ResourceAccessException e) {
-        log.error("AI服务连接失败: {}", ErrorLogSanitizer.summarize(e),
-                ErrorLogSanitizer.forLogging(e));
+        log.error("AI服务连接失败", e);
 
         return switch (e.getCause()) {
             case SocketTimeoutException _ -> Result.error(ErrorCode.AI_SERVICE_TIMEOUT, "AI服务响应超时，请稍后重试");
@@ -187,8 +184,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RestClientException.class)
     @ResponseStatus(HttpStatus.OK)
     public Result<Void> handleRestClientException(RestClientException e) {
-        log.error("AI服务调用失败: {}", ErrorLogSanitizer.summarize(e),
-                ErrorLogSanitizer.forLogging(e));
+        log.error("AI服务调用失败", e);
         return Result.error(ErrorCode.AI_SERVICE_ERROR, "AI服务调用失败，请稍后重试");
     }
 
@@ -219,8 +215,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.OK)
     public Result<Void> handleException(Exception e) {
-        log.error("系统异常: {}", ErrorLogSanitizer.summarize(e),
-                ErrorLogSanitizer.forLogging(e));
+        log.error("系统异常", e);
         return Result.error(ErrorCode.INTERNAL_ERROR, "系统繁忙，请稍后重试");
     }
 }
