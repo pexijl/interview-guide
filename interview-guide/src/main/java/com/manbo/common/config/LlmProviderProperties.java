@@ -84,6 +84,7 @@ public class LlmProviderProperties {
      */
     @Getter
     @Setter
+    @ToString(exclude = "apiKey")
     public static class Provider {
 
         /**
@@ -95,7 +96,6 @@ public class LlmProviderProperties {
         /**
          * Provider 访问密钥（明文配置来源，通常经 {@code .env} 注入；播种入库时会加密存储）。
          */
-        @ToString.Exclude
         private String apiKey;
 
         /**
