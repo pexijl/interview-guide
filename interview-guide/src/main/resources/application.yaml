@@ -23,7 +23,7 @@ springdoc:
       - url: http://localhost:8080
         description: 本地开发
     security:
-      - bearerAuth: []
+      - bearerAuth: [ ]
 
 app:
   cors:
@@ -72,11 +72,8 @@ app:
         api-key: ${DEEPSEEK_API_KEY:}
         model: ${DEEPSEEK_MODEL:}
 
-    advisors:
-      enabled: true
-      safeguard-enabled: true
     security:
-      require-encryption-key: true
+      api-key-encryption-key: ${APP_AI_CONFIG_ENCRYPTION_KEY:}
 
   resume:
     upload-dir: ./data/resumes
@@ -85,3 +82,9 @@ app:
       - application/msword
       - application/vnd.openxmlformats-officedocument.wordprocessingml.document
       - text/plain
+
+  storage:
+    endpoint: ${APP_STORAGE_ENDPOINT:}
+    access-key: ${APP_STORAGE_ACCESS_KEY:}
+    secret-key: ${APP_STORAGE_SECRET_KEY:}
+    bucket: ${APP_STORAGE_BUCKET:}
