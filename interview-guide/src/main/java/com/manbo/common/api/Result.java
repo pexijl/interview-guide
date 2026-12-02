@@ -1,6 +1,5 @@
 package com.manbo.common.api;
 
-import com.manbo.common.constant.CommonConstants;
 import com.manbo.common.exception.ErrorCode;
 import lombok.Getter;
 
@@ -15,6 +14,14 @@ import lombok.Getter;
  */
 @Getter
 public final class Result<T> {
+
+    /**
+     * 成功响应的固定状态码。
+     * <p>刻意不使用 {@code org.springframework.http.HttpStatus}：本项目的协议是
+     * 「HTTP 恒 200，业务语义全在 body.code」，{@code HttpStatus} 表达的是传输层状态，
+     * 混用会同时破坏两层语义，并把 Spring Web 依赖引入这个纯数据契约类。
+     */
+    private static final int SUCCESS_CODE = 200;
 
     /**
      * 成功响应的固定提示语，仅在此处定义一次
@@ -56,7 +63,7 @@ public final class Result<T> {
      * <p>适用于删除、更新等只告知"操作成功"、无需回传实体的接口。
      */
     public static <T> Result<T> success() {
-        return new Result<>(CommonConstants.StatusCode.SUCCESS, SUCCESS_MESSAGE, null);
+        return new Result<>(SUCCESS_CODE, SUCCESS_MESSAGE, null);
     }
 
     /**
@@ -65,7 +72,7 @@ public final class Result<T> {
      * @param data 需要返回给前端的业务数据，可为 null
      */
     public static <T> Result<T> success(T data) {
-        return new Result<>(CommonConstants.StatusCode.SUCCESS, SUCCESS_MESSAGE, data);
+        return new Result<>(SUCCESS_CODE, SUCCESS_MESSAGE, data);
     }
 
     /**
@@ -73,7 +80,7 @@ public final class Result<T> {
      * <p>用于需要给前端一句明确文案的场景，如"面试已提交，正在生成评估报告"。
      */
     public static <T> Result<T> success(String message, T data) {
-        return new Result<>(CommonConstants.StatusCode.SUCCESS, message, data);
+        return new Result<>(SUCCESS_CODE, message, data);
     }
 
     // ==================== 失败 ====================
@@ -83,7 +90,7 @@ public final class Result<T> {
      * <p>兜底用法；已有明确错误语义时请优先使用 {@link #error(ErrorCode)}。
      */
     public static <T> Result<T> error(String message) {
-        return new Result<>(CommonConstants.StatusCode.SERVER_ERROR, message, null);
+        return new Result<>(ErrorCode.INTERNAL_ERROR.getCode(), message, null);
     }
 
     /**
@@ -115,10 +122,10 @@ public final class Result<T> {
 
     /**
      * 判断本次响应是否成功。
-     * <p>{@code StatusCode.SUCCESS} 是 int 常量，与 Integer 比较时自动拆箱按数值比较，
+     * <p>{@code SUCCESS_CODE} 是 int 常量，与 Integer 比较时自动拆箱按数值比较，
      * 不涉及引用比较；code 由静态工厂赋值，恒不为 null。
      */
     public boolean isSuccess() {
-        return CommonConstants.StatusCode.SUCCESS == this.code;
+        return SUCCESS_CODE == this.code;
     }
 }
