@@ -90,7 +90,6 @@ public class LlmProviderProperties {
         /**
          * OpenAI 兼容 API 根地址；缺少版本号路径时调用层会自动补齐 {@code /v1}。
          */
-        @NotBlank(message = "app.ai.providers.baseUrl 不能为空")
         private String baseUrl;
 
         /**
@@ -134,12 +133,12 @@ public class LlmProviderProperties {
      */
     @Getter
     @Setter
+    @ToString(exclude = "apiKeyEncryptionKey")
     public static class Security {
 
         /**
          * 用于加密数据库 API Key 的主密钥材料（对应环境变量 {@code APP_AI_CONFIG_ENCRYPTION_KEY}）。
          */
-        @ToString.Exclude
         private String apiKeyEncryptionKey;
 
         /**
