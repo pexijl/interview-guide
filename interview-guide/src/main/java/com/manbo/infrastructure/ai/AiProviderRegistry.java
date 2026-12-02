@@ -2,7 +2,7 @@ package com.manbo.infrastructure.ai;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.config.LlmProviderProperties;
+import com.manbo.infrastructure.config.AiProviderProperties;
 import com.manbo.modules.llmprovider.model.LlmGlobalSettingEntity;
 import com.manbo.modules.llmprovider.model.LlmProviderEntity;
 import com.manbo.modules.llmprovider.repository.LlmGlobalSettingRepository;
@@ -38,9 +38,9 @@ import java.util.concurrent.atomic.AtomicReference;
 @Component
 @Slf4j
 // TODO: 改名 AiProviderRegistry
-public class LlmProviderRegistry {
+public class AiProviderRegistry {
 
-    private final LlmProviderProperties properties;
+    private final AiProviderProperties properties;
     private final AtomicReference<CacheState> cacheRef = new AtomicReference<>(new CacheState());
     private final LlmProviderRepository providerRepository;
     private final LlmGlobalSettingRepository globalSettingRepository;
@@ -50,8 +50,8 @@ public class LlmProviderRegistry {
     private final ToolCallback interviewSkillsToolCallback;
 
     @Autowired
-    public LlmProviderRegistry(
-            LlmProviderProperties properties,
+    public AiProviderRegistry(
+            AiProviderProperties properties,
             LlmProviderRepository providerRepository,
             LlmGlobalSettingRepository globalSettingRepository,
             ApiKeyEncryptionService encryptionService,
@@ -69,8 +69,8 @@ public class LlmProviderRegistry {
         this.interviewSkillsToolCallback = interviewSkillsToolCallback;
     }
 
-    public LlmProviderRegistry(
-            LlmProviderProperties properties,
+    public AiProviderRegistry(
+            AiProviderProperties properties,
             ToolCallingManager toolCallingManager,
             ObservationRegistry observationRegistry,
             ToolCallback interviewSkillsToolCallback) {
@@ -150,7 +150,7 @@ public class LlmProviderRegistry {
         CacheState previous = cacheRef.getAndSet(new CacheState());
         int size = previous.clients.size() + previous.chatModels.size() + previous.embeddingModels.size();
         closeClients(previous);
-        log.info("[LlmProviderRegistry] Cache cleared ({} entries). Next access will re-create clients.", size);
+        log.info("[AiProviderRegistry] Cache cleared ({} entries). Next access will re-create clients.", size);
     }
 
     @PreDestroy
@@ -170,14 +170,14 @@ public class LlmProviderRegistry {
 
     private ChatClient getChatClient(CacheState cache, String providerId) {
         return cache.clients.computeIfAbsent(providerId, id -> {
-            log.info("[LlmProviderRegistry] Creating new client for provider: {}", id);
+            log.info("[AiProviderRegistry] Creating new client for provider: {}", id);
             return createChatClient(cache, id);
         });
     }
 
     private EmbeddingModel getEmbeddingModel(CacheState cache, String providerId) {
         return cache.embeddingModels.computeIfAbsent(providerId, id -> {
-            log.info("[LlmProviderRegistry] Creating new embedding model for provider: {}", id);
+            log.info("[AiProviderRegistry] Creating new embedding model for provider: {}", id);
             return createEmbeddingModel(cache, id);
         });
     }
@@ -191,7 +191,7 @@ public class LlmProviderRegistry {
         }
         List<Advisor> advisors = AdvisorPolicy.forDefaultClient(toolCallingManager);
         builder.defaultAdvisors(advisors);
-        log.info("[LlmProviderRegistry] 已为提供方 {} 应用了 {} 个拦截器", providerId, advisors.size());
+        log.info("[AiProviderRegistry] 已为提供方 {} 应用了 {} 个拦截器", providerId, advisors.size());
 
         return builder.build();
     }
@@ -200,7 +200,7 @@ public class LlmProviderRegistry {
         OpenAiChatModel chatModel = getChatModel(cache, providerId);
         ChatClient.Builder builder = ChatClient.builder(chatModel);
         builder.defaultAdvisors(AdvisorPolicy.forPlainClient());
-        log.info("[LlmProviderRegistry] 为 {} 创建了不含工具的普通 ChatClient", providerId);
+        log.info("[AiProviderRegistry] 为 {} 创建了不含工具的普通 ChatClient", providerId);
         return builder.build();
     }
 
@@ -212,20 +212,20 @@ public class LlmProviderRegistry {
             builder.defaultTools(interviewSkillsToolCallback);
         }
         builder.defaultAdvisors(AdvisorPolicy.forVoiceClient(toolCallingManager));
-        log.info("[LlmProviderRegistry] 为 {} 创建了语音 ChatClient（包含 SkillsTool 和流式 ToolCall）", providerId);
+        log.info("[AiProviderRegistry] 为 {} 创建了语音 ChatClient（包含 SkillsTool 和流式 ToolCall）", providerId);
         return builder.build();
     }
 
     private OpenAiChatModel getChatModel(CacheState cache, String providerId) {
         return cache.chatModels.computeIfAbsent(providerId, id -> {
-            log.info("[LlmProviderRegistry] 正在为提供程序创建新的 ChatModel：{}", id);
+            log.info("[AiProviderRegistry] 正在为提供程序创建新的 ChatModel：{}", id);
             return buildChatModel(cache, id);
         });
     }
 
     private OpenAiChatModel buildChatModel(CacheState cache, String providerId) {
         ProviderSnapshot config = loadProviderOrThrow(providerId);
-        log.info("[LlmProviderRegistry] Building ChatModel - Provider: {}, BaseUrl: {}, Model: {}",
+        log.info("[AiProviderRegistry] Building ChatModel - Provider: {}, BaseUrl: {}, Model: {}",
                 providerId, config.baseUrl(), config.model());
 
         OpenAIClient openAiClient = getOpenAiClient(cache, config);
@@ -250,7 +250,7 @@ public class LlmProviderRegistry {
                     "Provider '" + providerId + "' 未配置可用的 Embedding 模型，无法执行知识库向量化");
         }
         // 模型名和自定义别名不能证明能力；实际支持情况由 Embedding 接口确认。
-        log.info("[LlmProviderRegistry] Building EmbeddingModel - Provider: {}, BaseUrl: {}, Model: {}",
+        log.info("[AiProviderRegistry] Building EmbeddingModel - Provider: {}, BaseUrl: {}, Model: {}",
                 providerId, config.baseUrl(), config.embeddingModel());
 
         OpenAIClient openAiClient = getOpenAiClient(cache, config);
@@ -277,7 +277,7 @@ public class LlmProviderRegistry {
             try {
                 client.close();
             } catch (Exception e) {
-                log.warn("[LlmProviderRegistry] Failed to close OpenAIClient for provider: {}", providerId, e);
+                log.warn("[AiProviderRegistry] Failed to close OpenAIClient for provider: {}", providerId, e);
             }
         });
     }
@@ -356,9 +356,9 @@ public class LlmProviderRegistry {
     }
 
     private ProviderSnapshot loadProviderFromPropertiesOrThrow(String providerId) {
-        LlmProviderProperties.Provider config = properties.getProviders().get(providerId);
+        AiProviderProperties.Provider config = properties.getProviders().get(providerId);
         if (config == null) {
-            log.error("[LlmProviderRegistry] Provider config not found: {}", providerId);
+            log.error("[AiProviderRegistry] Provider config not found: {}", providerId);
             throw new IllegalArgumentException("Unknown LLM provider: " + providerId);
         }
         boolean supportsEmbedding = config.supportsEmbedding();
@@ -395,6 +395,9 @@ public class LlmProviderRegistry {
             Double temperature) {
     }
 
+    /**
+     * 缓存状态
+     */
     private static final class CacheState {
         final Map<String, ChatClient> clients = new ConcurrentHashMap<>();
         final Map<String, OpenAiChatModel> chatModels = new ConcurrentHashMap<>();
