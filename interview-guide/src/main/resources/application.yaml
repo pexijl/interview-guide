@@ -70,7 +70,6 @@ app:
       # Ollama
       ollama:
         base-url: ${OLLAMA_BASE_URL:}
-        api-key: ${OLLAMA_API_KEY:}
         model: ${OLLAMA_MODEL:}
         embedding-model: ${OLLAMA_EMBEDDING_MODEL:}
         embedding-dimensions: ${OLLAMA_EMBEDDING_DIMENSIONS:}
@@ -82,18 +81,6 @@ app:
 
     security:
       api-key-encryption-key: ${APP_AI_CONFIG_ENCRYPTION_KEY:}
-
-    advisors:
-      # 安全防护：生产环境必须为 true
-      safeguard-enabled: true
-      prompt-sanitizer-enabled: true
-
-      # 调试用：平时关闭，排查问题时临时开启
-      simple-logger-enabled: false
-      tool-call-conversation-history-enabled: false
-
-      # 功能开关：按业务需要开启
-      tool-call-enabled: true
 
   redisson:
     connection-minimum-idle-size: 10
