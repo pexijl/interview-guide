@@ -3,11 +3,11 @@ package com.manbo.infrastructure.ai;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.config.AiProviderProperties;
-import com.manbo.modules.llmprovider.model.LlmGlobalSettingEntity;
-import com.manbo.modules.llmprovider.model.LlmProviderEntity;
-import com.manbo.modules.llmprovider.repository.LlmGlobalSettingRepository;
-import com.manbo.modules.llmprovider.repository.LlmProviderRepository;
-import com.manbo.modules.llmprovider.service.ApiKeyEncryptionService;
+import com.manbo.modules.aiprovider.model.AiGlobalSetting;
+import com.manbo.modules.aiprovider.model.AiProvider;
+import com.manbo.modules.aiprovider.repository.AiGlobalSettingRepository;
+import com.manbo.modules.aiprovider.repository.AiProviderRepository;
+import com.manbo.modules.aiprovider.service.ApiKeyEncryptionService;
 import com.openai.client.OpenAIClient;
 import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PreDestroy;
@@ -32,18 +32,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 用于管理和缓存 LLM 提供商的注册表。
- * 支持根据提供商配置动态创建ChatClient。
+ * AI 供应商注册管理
  */
 @Component
 @Slf4j
-// TODO: 改名 AiProviderRegistry
 public class AiProviderRegistry {
 
     private final AiProviderProperties properties;
     private final AtomicReference<CacheState> cacheRef = new AtomicReference<>(new CacheState());
-    private final LlmProviderRepository providerRepository;
-    private final LlmGlobalSettingRepository globalSettingRepository;
+    private final AiProviderRepository providerRepository;
+    private final AiGlobalSettingRepository globalSettingRepository;
     private final ApiKeyEncryptionService encryptionService;
     private final ToolCallingManager toolCallingManager;
     private final ObservationRegistry observationRegistry;
@@ -52,8 +50,8 @@ public class AiProviderRegistry {
     @Autowired
     public AiProviderRegistry(
             AiProviderProperties properties,
-            LlmProviderRepository providerRepository,
-            LlmGlobalSettingRepository globalSettingRepository,
+            AiProviderRepository providerRepository,
+            AiGlobalSettingRepository globalSettingRepository,
             ApiKeyEncryptionService encryptionService,
             @Autowired(required = false) ToolCallingManager toolCallingManager,
             @Autowired(required = false) ObservationRegistry observationRegistry,
@@ -284,7 +282,7 @@ public class AiProviderRegistry {
 
     private String requireProviderId(String providerId) {
         if (isBlank(providerId)) {
-            throw new IllegalArgumentException("LLM providerId must not be blank");
+            throw new IllegalArgumentException("AI providerId 不能为空");
         }
         return providerId.trim();
     }
@@ -303,12 +301,12 @@ public class AiProviderRegistry {
         }
         String resolved = globalSettingRepository == null
                 ? properties.getDefaultProvider()
-                : globalSettingRepository.findById(LlmGlobalSettingEntity.SINGLETON_ID)
-                .map(LlmGlobalSettingEntity::getDefaultChatProviderId)
+                : globalSettingRepository.findById(AiGlobalSetting.SINGLETON_ID)
+                .map(AiGlobalSetting::getDefaultChatProviderId)
                 .filter(id -> !isBlank(id))
                 .orElse(properties.getDefaultProvider());
         if (isBlank(resolved)) {
-            throw new BusinessException(ErrorCode.PROVIDER_CONFIG_READ_FAILED, "未配置默认对话 LLM Provider");
+            throw new BusinessException(ErrorCode.PROVIDER_CONFIG_READ_FAILED, "未配置默认对话 AI Provider");
         }
         String trimmed = resolved.trim();
         cache.defaultChatProviderId = trimmed;
@@ -325,12 +323,12 @@ public class AiProviderRegistry {
                 : properties.getDefaultProvider();
         String resolved = globalSettingRepository == null
                 ? fallback
-                : globalSettingRepository.findById(LlmGlobalSettingEntity.SINGLETON_ID)
-                .map(LlmGlobalSettingEntity::getDefaultEmbeddingProviderId)
+                : globalSettingRepository.findById(AiGlobalSetting.SINGLETON_ID)
+                .map(AiGlobalSetting::getDefaultEmbeddingProviderId)
                 .filter(id -> !isBlank(id))
                 .orElse(fallback);
         if (isBlank(resolved)) {
-            throw new BusinessException(ErrorCode.PROVIDER_CONFIG_READ_FAILED, "未配置默认 Embedding LLM Provider");
+            throw new BusinessException(ErrorCode.PROVIDER_CONFIG_READ_FAILED, "未配置默认 Embedding AI Provider");
         }
         String trimmed = resolved.trim();
         cache.defaultEmbeddingProviderId = trimmed;
@@ -341,9 +339,9 @@ public class AiProviderRegistry {
         if (providerRepository == null) {
             return loadProviderFromPropertiesOrThrow(providerId);
         }
-        LlmProviderEntity entity = providerRepository.findById(providerId)
-                .filter(LlmProviderEntity::isEnabled)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown LLM provider: " + providerId));
+        AiProvider entity = providerRepository.findById(providerId)
+                .filter(AiProvider::isEnabled)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown AI provider: " + providerId));
         return new ProviderSnapshot(
                 entity.getId(),
                 entity.getBaseUrl(),
@@ -359,7 +357,7 @@ public class AiProviderRegistry {
         AiProviderProperties.Provider config = properties.getProviders().get(providerId);
         if (config == null) {
             log.error("[AiProviderRegistry] Provider config not found: {}", providerId);
-            throw new IllegalArgumentException("Unknown LLM provider: " + providerId);
+            throw new IllegalArgumentException("Unknown AI provider: " + providerId);
         }
         boolean supportsEmbedding = config.supportsEmbedding();
         return new ProviderSnapshot(
