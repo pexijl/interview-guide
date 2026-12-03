@@ -17,8 +17,8 @@ import java.util.Map;
 /**
  * AI 模型与安全配置属性，绑定 {@code application.yaml} 中的 {@code app.ai.*} 前缀。
  *
- * <p>集中定义多 LLM Provider 初始配置、全局向量维度、API Key 加密策略、以及非数据库模式下的运行时配置文件落盘路径。
- * 其中 Provider 列表与默认选项在首次启动时由 {@code LlmProviderBootstrapService} 播种入库，
+ * <p>集中定义多 AI Provider 初始配置、全局向量维度、API Key 加密策略、以及非数据库模式下的运行时配置文件落盘路径。
+ * 其中 Provider 列表与默认选项在首次启动时由 {@code AiProviderBootstrapService} 播种入库，
  * 运行期优先以数据库为准，查不到时再回落本配置。
  */
 @Getter
@@ -56,23 +56,7 @@ public class AiProviderProperties {
     private Map<String, Provider> providers = new LinkedHashMap<>();
 
     /**
-     * 非数据库（legacy）模式下运行时可写的 Provider YAML 配置文件路径，与 classpath 主配置隔离。
-     */
-    private String configYamlPath;
-
-    /**
-     * 非数据库（legacy）模式下运行时可写的 Provider 环境变量（API Key）落盘文件路径。
-     */
-    private String configEnvPath;
-
-    /**
-     * 数据库 API Key 加密配置。
-     */
-    @Valid
-    private AiProviderProperties.Security security = new Security();
-
-    /**
-     * 单个 OpenAI 兼容 LLM Provider 的连接与模型配置。
+     * 单个 OpenAI 兼容 AI Provider 的连接与模型配置。
      */
     @Getter
     @Setter
@@ -118,29 +102,5 @@ public class AiProviderProperties {
             return embeddingModel != null && !embeddingModel.isBlank();
         }
 
-    }
-
-    /**
-     * Provider API Key 加密密钥加载策略配置，供 {@code ApiKeyEncryptionService} 使用。
-     */
-    @Getter
-    @Setter
-    @ToString(exclude = "apiKeyEncryptionKey")
-    public static class Security {
-
-        /**
-         * 用于加密数据库 API Key 的主密钥材料（对应环境变量 {@code APP_AI_CONFIG_ENCRYPTION_KEY}）。
-         */
-        private String apiKeyEncryptionKey;
-
-        /**
-         * 是否强制要求配置 {@link #apiKeyEncryptionKey}，默认 {@code true}；为 {@code true} 且密钥缺失时启动报错。
-         */
-        private boolean requireEncryptionKey = true;
-
-        /**
-         * 当 {@link #requireEncryptionKey} 为 {@code false} 且主密钥缺失时，是否显式允许回落到内置开发密钥，默认 {@code false}。
-         */
-        private boolean allowFallbackEncryptionKey = false;
     }
 }

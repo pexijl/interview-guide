@@ -115,8 +115,8 @@ app:
         api-key: ${DEEPSEEK_API_KEY:}
         model: ${DEEPSEEK_MODEL:}
 
-    security:
-      api-key-encryption-key: ${APP_AI_CONFIG_ENCRYPTION_KEY:}
+  crypto:
+    aes-key: ${APP_CRYPTO_AES_KEY}
 
   redisson:
     connection-minimum-idle-size: 10

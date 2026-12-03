@@ -3,14 +3,15 @@ package com.manbo.infrastructure.ai;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.config.AiProviderProperties;
+import com.manbo.infrastructure.crypto.AesGcmCryptoService;
 import com.manbo.modules.aiprovider.model.AiGlobalSetting;
 import com.manbo.modules.aiprovider.model.AiProvider;
 import com.manbo.modules.aiprovider.repository.AiGlobalSettingRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderRepository;
-import com.manbo.modules.aiprovider.service.ApiKeyEncryptionService;
 import com.openai.client.OpenAIClient;
 import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PreDestroy;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
@@ -22,8 +23,6 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
 import org.springframework.ai.openai.OpenAiEmbeddingOptions;
 import org.springframework.ai.tool.ToolCallback;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -34,46 +33,19 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * AI 供应商注册管理
  */
-@Component
 @Slf4j
+@Component
+@RequiredArgsConstructor
 public class AiProviderRegistry {
 
     private final AiProviderProperties properties;
     private final AtomicReference<CacheState> cacheRef = new AtomicReference<>(new CacheState());
     private final AiProviderRepository providerRepository;
     private final AiGlobalSettingRepository globalSettingRepository;
-    private final ApiKeyEncryptionService encryptionService;
+    private final AesGcmCryptoService cryptoService;
     private final ToolCallingManager toolCallingManager;
     private final ObservationRegistry observationRegistry;
     private final ToolCallback interviewSkillsToolCallback;
-
-    @Autowired
-    public AiProviderRegistry(
-            AiProviderProperties properties,
-            AiProviderRepository providerRepository,
-            AiGlobalSettingRepository globalSettingRepository,
-            ApiKeyEncryptionService encryptionService,
-            @Autowired(required = false) ToolCallingManager toolCallingManager,
-            @Autowired(required = false) ObservationRegistry observationRegistry,
-            @Autowired(required = false) @Qualifier("interviewSkillsToolCallback")
-            ToolCallback interviewSkillsToolCallback
-    ) {
-        this.properties = properties;
-        this.providerRepository = providerRepository;
-        this.globalSettingRepository = globalSettingRepository;
-        this.encryptionService = encryptionService;
-        this.toolCallingManager = toolCallingManager;
-        this.observationRegistry = observationRegistry;
-        this.interviewSkillsToolCallback = interviewSkillsToolCallback;
-    }
-
-    public AiProviderRegistry(
-            AiProviderProperties properties,
-            ToolCallingManager toolCallingManager,
-            ObservationRegistry observationRegistry,
-            ToolCallback interviewSkillsToolCallback) {
-        this(properties, null, null, null, toolCallingManager, observationRegistry, interviewSkillsToolCallback);
-    }
 
     /**
      * 获取指定提供商 ID 的 ChatClient。
@@ -341,11 +313,16 @@ public class AiProviderRegistry {
         }
         AiProvider entity = providerRepository.findById(providerId)
                 .filter(AiProvider::isEnabled)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown AI provider: " + providerId));
+                .orElseThrow(() -> new IllegalArgumentException("未知 AI 供应商: " + providerId));
+
+        String ciphertext = entity.getApiKeyCiphertext();
+        // TODO: 不知道有没有问题, 先放个tod0
+        String apiKey = ciphertext == null ? null : cryptoService.decrypt(ciphertext);
+
         return new ProviderSnapshot(
                 entity.getId(),
                 entity.getBaseUrl(),
-                encryptionService.decrypt(entity.getApiKeyNonce(), entity.getApiKeyCiphertext()),
+                apiKey,
                 entity.getModel(),
                 entity.getEmbeddingModel(),
                 entity.getEmbeddingDimensions(),
@@ -356,8 +333,8 @@ public class AiProviderRegistry {
     private ProviderSnapshot loadProviderFromPropertiesOrThrow(String providerId) {
         AiProviderProperties.Provider config = properties.getProviders().get(providerId);
         if (config == null) {
-            log.error("[AiProviderRegistry] Provider config not found: {}", providerId);
-            throw new IllegalArgumentException("Unknown AI provider: " + providerId);
+            log.error("[AiProviderRegistry] 未找到供应商配置：{}", providerId);
+            throw new IllegalArgumentException("未知 AI 供应商: " + providerId);
         }
         boolean supportsEmbedding = config.supportsEmbedding();
         return new ProviderSnapshot(
@@ -371,6 +348,7 @@ public class AiProviderRegistry {
                 config.getTemperature());
     }
 
+    @Deprecated
     private boolean isBlank(String value) {
         return value == null || value.isBlank();
     }
@@ -382,6 +360,18 @@ public class AiProviderRegistry {
         return properties.getEmbeddingDimensions();
     }
 
+    /**
+     * 供应商配置快照
+     *
+     * @param id                  供应商 ID
+     * @param baseUrl             基础 URL
+     * @param apiKey              API 密钥
+     * @param model               模型名称
+     * @param embeddingModel      嵌入模型名称
+     * @param embeddingDimensions 嵌入维度
+     * @param supportsEmbedding   是否支持嵌入
+     * @param temperature         温度参数
+     */
     private record ProviderSnapshot(
             String id,
             String baseUrl,
