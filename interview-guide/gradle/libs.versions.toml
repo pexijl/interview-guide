@@ -1,12 +1,11 @@
 [versions]
 spring-boot = "4.2.0"
-dependencyManagement="1.1.7"
+dependencyManagement = "1.1.7"
 springai = "2.1.0"
 redisson = "4.8.0"
 springdoc = "3.2.1"
 awssdk = "2.29.11"
 springaiAgentUtils = "0.14.0"
-jackson = "3.3.0"
 mapstruct = "1.6.3"
 tika = "4.2.0"
 dashscope = "2.23.8"
@@ -38,8 +37,8 @@ springdoc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", vers
 
 redisson = { module = "org.redisson:redisson-spring-boot-starter", version.ref = "redisson" }
 awssdk-s3 = { module = "software.amazon.awssdk:s3", version.ref = "awssdk" }
-jackson = {module = "tools.jackson.core:jackson-databind", version.ref = "jackson"}
-mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct"}
+jackson = { module = "tools.jackson.core:jackson-databind" }
+mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct" }
 tika-core = { module = "org.apache.tika:tika-core", version.ref = "tika" }
 tika-parsers = { module = "org.apache.tika:tika-parsers-standard-package", version.ref = "tika" }
 dashscope-sdk-java = { module = "com.alibaba:dashscope-sdk-java", version.ref = "dashscope" }
