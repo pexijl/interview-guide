@@ -1,14 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
 <configuration>
+    <!-- 关键：引入 Spring Boot 默认转换器，注册 %clr -->
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
     <conversionRule conversionWord="safex"
                     class="com.manbo.common.log.TypeOnlyThrowableConverter"/>
 
-    <property name="PATTERN"
+    <!-- 控制台：带颜色 -->
+    <property name="CONSOLE_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %clr(%-5level) %clr([%thread]){faint} %clr(%logger{40}){cyan} - %msg%n%safex"/>
+
+    <!-- 文件：不带颜色 -->
+    <property name="FILE_PATTERN"
               value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{40} - %msg%n%safex"/>
+
     <property name="LOG_FILE" value="logs/interview-guide"/>
 
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>${PATTERN}</pattern>
+            <pattern>${CONSOLE_PATTERN}</pattern>
             <charset>UTF-8</charset>
         </encoder>
     </appender>
@@ -21,7 +31,7 @@
             <maxHistory>7</maxHistory>
         </rollingPolicy>
         <encoder>
-            <pattern>${PATTERN}</pattern>
+            <pattern>${FILE_PATTERN}</pattern>
             <charset>UTF-8</charset>
         </encoder>
     </appender>
