@@ -1,10 +1,14 @@
+### WorkBuddy ###
 .workbuddy/
 
 ### Docker Volumes ###
 docker/volumes/
 
-# Compose
+### Compose ###
 compose.override.yml
 compose.override.yaml
 compose.prod.yml
 compose.prod.yaml
+
+### CodeGraph ###
+.codegraph/
