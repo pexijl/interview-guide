@@ -1,1 +1,10 @@
 .workbuddy/
+
+### Docker Volumes ###
+docker/volumes/
+
+# Compose
+compose.override.yml
+compose.override.yaml
+compose.prod.yml
+compose.prod.yaml
