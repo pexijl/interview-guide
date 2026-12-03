@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+COMMIT_MSG_FILE="$1"
+
+# 颜色定义
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+# 读取第一行（去除 Windows CRLF 回车符）
+FIRST_LINE=$(head -n 1 "$COMMIT_MSG_FILE" | tr -d '\r')
+
+# 1. 放行 Git 自动生成的特殊提交信息
+if [[ "$FIRST_LINE" =~ ^(Merge\ |Revert\ \"|fixup!\ |squash!\ |amend!\ ) ]]; then
+    exit 0
+fi
+
+# 2. 检查是否为空提交（忽略注释行）
+if [[ -z "${FIRST_LINE// /}" ]] || [[ "$FIRST_LINE" =~ ^# ]]; then
+    echo -e "${RED}✖ 提交失败：提交信息不能为空。${NC}"
+    exit 1
+fi
+
+# 3. 校验 Conventional Commits 格式
+# 格式: <type>[(<scope>)][!]: <subject>
+# 示例: feat(auth): 支持 OAuth2 登录 / fix!: 移除旧版 API
+PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/-]+\))?!?: .+$'
+
+if ! [[ "$FIRST_LINE" =~ $PATTERN ]]; then
+    echo -e "${RED}✖ 提交信息格式不符合 Conventional Commits 规范！${NC}"
+    echo -e "${YELLOW}当前输入:${NC} $FIRST_LINE"
+    echo ""
+    echo -e "${CYAN}标准格式:${NC} <type>(<scope>): <subject>"
+    echo -e "${CYAN}允许的 type:${NC}"
+    echo "  feat     - 新功能"
+    echo "  fix      - 修复 Bug"
+    echo "  docs     - 文档变更"
+    echo "  style    - 代码格式（不影响逻辑，如空格、分号）"
+    echo "  refactor - 重构（既非新功能也非修 Bug）"
+    echo "  perf     - 性能优化"
+    echo "  test     - 增加或修改测试"
+    echo "  build    - 构建系统或外部依赖变更（如 Gradle、Vite、Docker）"
+    echo "  ci       - CI/CD 配置变更"
+    echo "  chore    - 其他杂项（不修改 src 或 test）"
+    echo "  revert   - 回滚之前的提交"
+    echo ""
+    echo -e "${GREEN}正确示例:${NC}"
+    echo "  feat(api): 新增用户权限校验接口"
+    echo "  fix(db): 修复连接池超时未释放的问题"
+    echo "  feat!: 升级核心配置结构（破坏性变更）"
+    exit 1
+fi
+
+# 4. 校验标题长度（建议不超过 72 个字符）
+MAX_LENGTH=72
+LINE_LENGTH=${#FIRST_LINE}
+if [ "$LINE_LENGTH" -gt "$MAX_LENGTH" ]; then
+    echo -e "${RED}✖ 提交标题过长：当前 ${LINE_LENGTH} 字符，最大允许 ${MAX_LENGTH} 字符。${NC}"
+    echo -e "${YELLOW}当前输入:${NC} $FIRST_LINE"
+    exit 1
+fi
+
+# 5. 校验标题末尾不能有句号
+if [[ "$FIRST_LINE" =~ [。\.]$ ]]; then
+    echo -e "${RED}✖ 提交标题末尾请勿添加句号。${NC}"
+    echo -e "${YELLOW}当前输入:${NC} $FIRST_LINE"
+    exit 1
+fi
+
+exit 0
