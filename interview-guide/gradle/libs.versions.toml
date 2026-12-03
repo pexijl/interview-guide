@@ -6,11 +6,12 @@ redisson = "4.8.0"
 springdoc = "3.2.1"
 awssdk = "2.29.11"
 springaiAgentUtils = "0.14.0"
-
-tika = "2.9.2"
+jackson = "3.3.0"
 mapstruct = "1.6.3"
-itext = "8.0.5"
-pinyin4j = "2.5.0"
+tika = "4.2.0"
+dashscope = "2.23.8"
+itext = "9.8.1"
+pinyin4j = "2.5.1"
 
 [libraries]
 lombok = { module = "org.projectlombok:lombok" }
@@ -26,6 +27,7 @@ spring-boot-configuration-processor = { module = "org.springframework.boot:sprin
 
 spring-ai-bom = { module = "org.springframework.ai:spring-ai-bom", version.ref = "springai" }
 spring-ai-starter-model-openai = { module = "org.springframework.ai:spring-ai-starter-model-openai" }
+spring-ai-vector-store = { module = "org.springframework.ai:spring-ai-vector-store" }
 spring-ai-agent-utils-bom = { module = "org.springaicommunity:spring-ai-agent-utils-bom", version.ref = "springaiAgentUtils" }
 spring-ai-agent-utils = { module = "org.springaicommunity:spring-ai-agent-utils" }
 
@@ -35,16 +37,21 @@ flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql
 springdoc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 
 redisson = { module = "org.redisson:redisson-spring-boot-starter", version.ref = "redisson" }
+awssdk-s3 = { module = "software.amazon.awssdk:s3", version.ref = "awssdk" }
+jackson = {module = "tools.jackson.core:jackson-databind", version.ref = "jackson"}
+mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct"}
+tika-core = { module = "org.apache.tika:tika-core", version.ref = "tika" }
+tika-parsers = { module = "org.apache.tika:tika-parsers-standard-package", version.ref = "tika" }
+dashscope-sdk-java = { module = "com.alibaba:dashscope-sdk-java", version.ref = "dashscope" }
+itext-core = { module = "com.itextpdf:itext-core", version.ref = "itext" }
+pinyin4j = { module = "com.belerweb:pinyin4j", version.ref = "pinyin4j" }
 
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 
-awssdk-s3 = { module = "software.amazon.awssdk:s3", version.ref = "awssdk" }
-
-
-tika-core = { module = "org.apache.tika:tika-core", version.ref = "tika" }
-tika-parsers = { module = "org.apache.tika:tika-parsers-standard-package", version.ref = "tika" }
-pinyin4j = { module = "com.belerweb:pinyin4j", version.ref = "pinyin4j" }
+testcontainers-core = { module = "org.testcontainers:testcontainers" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+micrometer-registry-prometheus = { module = "io.micrometer:micrometer-registry-prometheus" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

@@ -19,6 +19,7 @@ repositories {
 }
 
 dependencies {
+    implementation(libs.itext.core)
     implementation platform(libs.spring.ai.bom)
     implementation platform(libs.spring.ai.agent.utils.bom)
 
@@ -35,11 +36,21 @@ dependencies {
     implementation libs.spring.boot.starter.flyway
 
     implementation libs.spring.ai.starter.model.openai
+    implementation libs.spring.ai.vector.store
     implementation libs.spring.ai.agent.utils
 
+    implementation libs.jackson
     implementation libs.springdoc
     implementation libs.redisson
     implementation libs.awssdk.s3
+    implementation libs.mapstruct
+    implementation libs.tika.core
+    implementation libs.tika.parsers
+    implementation(libs.dashscope.sdk.java) {
+        exclude group: "org.slf4j", module: "slf4j-simple" // 排除 slf4j-simple
+        // exclude group: "com.google.code.gson", module: "gson" // 无法排除 Gson
+    }
+    implementation libs.pinyin4j
 
     runtimeOnly libs.postgresql
     runtimeOnly libs.flyway.database.postgresql
@@ -49,6 +60,10 @@ dependencies {
 
     testCompileOnly libs.lombok
     testAnnotationProcessor libs.lombok
+
+    testImplementation libs.testcontainers.core
+    testImplementation libs.testcontainers.junit.jupiter
+    testImplementation libs.micrometer.registry.prometheus
 }
 tasks.named('test') {
     useJUnitPlatform()
