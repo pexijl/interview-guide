@@ -68,7 +68,7 @@ public enum ErrorCode {
      */
     RESUME_FILE_TYPE_NOT_SUPPORTED(2006, "不支持的文件类型"),
     /**
-     * LLM 分析环节调用或结果解析失败
+     * 简历分析执行失败（模型调用异常、结果解析失败）
      */
     RESUME_ANALYSIS_FAILED(2007, "简历分析失败"),
     /**
@@ -94,7 +94,7 @@ public enum ErrorCode {
      */
     INTERVIEW_ALREADY_COMPLETED(3004, "面试已完成"),
     /**
-     * 评分/总结环节的 LLM 或计算异常
+     * 评估环节 LLM 调用或结果解析失败
      */
     INTERVIEW_EVALUATION_FAILED(3005, "面试评估失败"),
     /**

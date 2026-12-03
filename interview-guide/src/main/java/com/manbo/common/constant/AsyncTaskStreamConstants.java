@@ -146,9 +146,9 @@ public final class AsyncTaskStreamConstants {
      */
     public static final String FIELD_CATEGORY_LIMIT = "categoryLimit";
     /**
-     * LLM Provider字段
+     * AI 供应商字段
      */
-    public static final String FIELD_LLM_PROVIDER = "llmProvider";
+    public static final String FIELD_AI_PROVIDER = "aiProvider";
 
     private AsyncTaskStreamConstants() {
         // 私有构造函数，防止实例化
