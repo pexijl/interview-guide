@@ -19,12 +19,15 @@ repositories {
 }
 
 dependencies {
-    implementation(libs.itext.core)
+    implementation libs.itext.core
     implementation platform(libs.spring.ai.bom)
     implementation platform(libs.spring.ai.agent.utils.bom)
 
+
     compileOnly libs.lombok
     annotationProcessor libs.lombok
+    annotationProcessor libs.lombok.mapstruct.binding
+    annotationProcessor libs.mapstruct.processor
     annotationProcessor libs.spring.boot.configuration.processor
 
     implementation libs.spring.boot.starter
@@ -36,7 +39,9 @@ dependencies {
     implementation libs.spring.boot.starter.flyway
 
     implementation libs.spring.ai.starter.model.openai
+    implementation libs.spring.ai.starter.model.ollama
     implementation libs.spring.ai.vector.store
+    implementation libs.spring.ai.starter.vector.store.pgvector
     implementation libs.spring.ai.agent.utils
 
     implementation libs.jackson

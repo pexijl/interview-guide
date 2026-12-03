@@ -4,16 +4,28 @@ spring:
   config:
     import:
       - optional:file:.env[.properties]
-#      - optional:file:./interview-guide/.env[.properties]
+  #      - optional:file:./interview-guide/.env[.properties]
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioSpeechAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioTranscriptionAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiDecisionAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiModerationAutoConfiguration
 
   jackson:
     time-zone: Asia/Shanghai  # 设置时区
     default-property-inclusion: non_null  # 设置序列化时忽略null值
 
   ai:
-    model:
-      embedding: none
-      chat: none
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        model: ${OLLAMA_MODEL:}
+      embedding:
+        model: ${OLLAMA_EMBEDDING_MODEL:}
 
   jpa:
     hibernate:
@@ -52,6 +64,10 @@ springdoc:
         description: 本地开发
     security:
       - bearerAuth: [ ]
+  api-docs:
+    enabled: true # 生产环境禁用 JSON 数据接口
+  swagger-ui:
+    enabled: true # 生产环境禁用可视化页面
 
 app:
   cors:
@@ -87,7 +103,7 @@ app:
         model: ${TENCENT_MODEL:}
         embedding-model: ${TENCENT_EMBEDDING_MODEL:}
         embedding-dimensions: ${TENCENT_EMBEDDING_DIMENSIONS:}
-      # Ollama
+      # Ollama TODO: 使用 Spring 官方的 Ollama Starter
       ollama:
         base-url: ${OLLAMA_BASE_URL:}
         model: ${OLLAMA_MODEL:}

@@ -7,6 +7,7 @@ springdoc = "3.2.1"
 awssdk = "2.29.11"
 springaiAgentUtils = "0.14.0"
 mapstruct = "1.6.3"
+lombokMapstructBinding = "0.2.0"
 tika = "4.2.0"
 dashscope = "2.23.8"
 itext = "9.8.1"
@@ -26,7 +27,9 @@ spring-boot-configuration-processor = { module = "org.springframework.boot:sprin
 
 spring-ai-bom = { module = "org.springframework.ai:spring-ai-bom", version.ref = "springai" }
 spring-ai-starter-model-openai = { module = "org.springframework.ai:spring-ai-starter-model-openai" }
+spring-ai-starter-model-ollama = { module = "org.springframework.ai:spring-ai-starter-model-ollama"}
 spring-ai-vector-store = { module = "org.springframework.ai:spring-ai-vector-store" }
+spring-ai-starter-vector-store-pgvector = { module = "org.springframework.ai:spring-ai-starter-vector-store-pgvector" }
 spring-ai-agent-utils-bom = { module = "org.springaicommunity:spring-ai-agent-utils-bom", version.ref = "springaiAgentUtils" }
 spring-ai-agent-utils = { module = "org.springaicommunity:spring-ai-agent-utils" }
 
@@ -39,6 +42,8 @@ redisson = { module = "org.redisson:redisson-spring-boot-starter", version.ref =
 awssdk-s3 = { module = "software.amazon.awssdk:s3", version.ref = "awssdk" }
 jackson = { module = "tools.jackson.core:jackson-databind" }
 mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct" }
+mapstruct-processor = { module = "org.mapstruct:mapstruct-processor", version.ref = "mapstruct" }
+lombok-mapstruct-binding = { module = "org.projectlombok:lombok-mapstruct-binding", version.ref = "lombokMapstructBinding" }
 tika-core = { module = "org.apache.tika:tika-core", version.ref = "tika" }
 tika-parsers = { module = "org.apache.tika:tika-parsers-standard-package", version.ref = "tika" }
 dashscope-sdk-java = { module = "com.alibaba:dashscope-sdk-java", version.ref = "dashscope" }
