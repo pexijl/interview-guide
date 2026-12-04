@@ -2,7 +2,6 @@ package com.manbo.modules.aiprovider.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
 import com.manbo.modules.aiprovider.dto.AiModelDTO;
 import com.manbo.modules.aiprovider.dto.AvailableProviderModelsDTO;
 import com.manbo.modules.aiprovider.dto.CreateAiModelRequest;
@@ -35,7 +34,6 @@ public class AiModelConfigService {
     private final UserAiPreferenceRepository preferenceRepository;
     private final AiConfigValidator validator;
     private final CurrentUserContext currentUserContext;
-    private final AiProviderRegistry registry;
 
     // ==================== 查询 ====================
 
@@ -161,7 +159,6 @@ public class AiModelConfigService {
         }
 
         AiModel saved = modelRepository.save(entity);
-        registry.reload();
         log.info("创建 AI 模型成功: id={}, providerId={}, modelName={}, type={}",
                 saved.getId(), saved.getProviderId(), saved.getModelName(), saved.getModelType());
         return toDTO(saved, provider);
@@ -212,7 +209,6 @@ public class AiModelConfigService {
         }
 
         AiModel saved = modelRepository.save(entity);
-        registry.reload();
         log.info("更新 AI 模型成功: id={}, modelName={}, version={}", saved.getId(), saved.getModelName(), saved.getVersion());
         return toDTO(saved, provider);
     }
@@ -229,7 +225,6 @@ public class AiModelConfigService {
             return;
         }
         modelRepository.updateEnabledById(id, enabled, OffsetDateTime.now());
-        registry.reload();
         log.info("变更 AI 模型启用状态: id={}, enabled={}", id, enabled);
     }
 
@@ -260,7 +255,6 @@ public class AiModelConfigService {
         AiModel refreshed = getModelOrThrow(modelId);
         refreshed.setDefaultModel(true);
         modelRepository.save(refreshed);
-        registry.reload();
         log.info("切换系统全局默认模型成功: modelId={}, type={}, modelName={}",
                 modelId, refreshed.getModelType(), refreshed.getModelName());
     }
@@ -273,7 +267,6 @@ public class AiModelConfigService {
         validator.validateModelDeletableOrDisableable(entity);
 
         modelRepository.delete(entity);
-        registry.reload();
         log.info("删除 AI 模型成功: id={}, modelName={}", id, entity.getModelName());
     }
 
