@@ -34,8 +34,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 
-import java.net.InetAddress;
-import java.net.UnknownHostException;
+import javax.net.SocketFactory;
+import java.io.IOException;
+import java.net.*;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -129,6 +130,7 @@ public class AiClientFactory implements ModelBuildContext {
 
         if (externalOnly) {
             builder.dns(externalOnlyDns())
+                    .socketFactory(externalOnlySocketFactory())
                     .followRedirects(false)
                     .followSslRedirects(false);
         }
@@ -152,6 +154,58 @@ public class AiClientFactory implements ModelBuildContext {
             }
             return addresses;
         };
+    }
+
+    /**
+     * Socket 层 SSRF 终极硬拦截：OkHttp 对纯 IP 字面量（如 127.0.0.1、169.254.169.254）会跳过 Dns.lookup，
+     * 必须在底层 Socket.connect 建连前再次校验目标 InetAddress，确保 HTTP/HTTPS 与域名/纯 IP 全覆盖。
+     */
+    private static SocketFactory externalOnlySocketFactory() {
+        return new SocketFactory() {
+            @Override
+            public Socket createSocket() {
+                return new ExternalOnlySocket();
+            }
+
+            @Override
+            public Socket createSocket(String host, int port) throws IOException {
+                Socket socket = new ExternalOnlySocket();
+                socket.connect(new InetSocketAddress(host, port));
+                return socket;
+            }
+
+            @Override
+            public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+                Socket socket = new ExternalOnlySocket();
+                socket.bind(new InetSocketAddress(localHost, localPort));
+                socket.connect(new InetSocketAddress(host, port));
+                return socket;
+            }
+
+            @Override
+            public Socket createSocket(InetAddress host, int port) throws IOException {
+                validateExternalAddress(host);
+                Socket socket = new ExternalOnlySocket();
+                socket.connect(new InetSocketAddress(host, port));
+                return socket;
+            }
+
+            @Override
+            public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+                validateExternalAddress(address);
+                Socket socket = new ExternalOnlySocket();
+                socket.bind(new InetSocketAddress(localAddress, localPort));
+                socket.connect(new InetSocketAddress(address, port));
+                return socket;
+            }
+        };
+    }
+
+    private static void validateExternalAddress(InetAddress address) throws IOException {
+        if (address == null || !EXTERNAL_ADDRESS_FILTER.matches(address)) {
+            String ip = address != null ? address.getHostAddress() : "unresolved";
+            throw new IOException("SSRF 防护拦截：USER 作用域禁止访问内网或回环地址 (" + ip + ")");
+        }
     }
 
     private static java.net.http.HttpClient buildSharedJdkHttpClient(boolean externalOnly) {
@@ -189,8 +243,6 @@ public class AiClientFactory implements ModelBuildContext {
         }
     }
 
-    // ==================== ModelBuildContext 实现（按 scope 隔离双共享池） ====================
-
     private static void shutdownJdkHttpClient(String name, java.net.http.HttpClient client) {
         try {
             client.close();
@@ -198,6 +250,8 @@ public class AiClientFactory implements ModelBuildContext {
             log.warn("[AiClientFactory] 关闭 {} 失败", name, e);
         }
     }
+
+    // ==================== ModelBuildContext 实现（按 scope 隔离双共享池） ====================
 
     /**
      * 按配置快照与对话配方获取（或构建并缓存）{@link ChatClient}。
@@ -238,8 +292,6 @@ public class AiClientFactory implements ModelBuildContext {
         return embeddingModelCache.get(key, k -> createEmbeddingModelViaAdapter(config));
     }
 
-    // ==================== 生命周期销毁 ====================
-
     /**
      * 手动清空全部轻量包装缓存（不关闭底层共享连接池，正在进行的流式响应不受影响）。
      */
@@ -250,11 +302,13 @@ public class AiClientFactory implements ModelBuildContext {
         log.info("[AiClientFactory] 已清空版本化客户端缓存（共享 HTTP 连接池保持活跃）");
     }
 
-    // ==================== 内部构建与辅助方法 ====================
+    // ==================== 生命周期销毁 ====================
 
     public long cachedChatClientCount() {
         return chatClientCache.estimatedSize();
     }
+
+    // ==================== 内部构建与辅助方法 ====================
 
     public long cachedChatModelCount() {
         return chatModelCache.estimatedSize();
@@ -340,6 +394,27 @@ public class AiClientFactory implements ModelBuildContext {
                 config.modelId(), config.providerId(), config.effectiveProtocol(),
                 config.modelName(), config.configVersion());
         return adapter.createEmbeddingModel(config, this);
+    }
+
+    private static final class ExternalOnlySocket extends Socket {
+        @Override
+        public void connect(SocketAddress endpoint) throws IOException {
+            validateEndpoint(endpoint);
+            super.connect(endpoint);
+        }
+
+        @Override
+        public void connect(SocketAddress endpoint, int timeout) throws IOException {
+            validateEndpoint(endpoint);
+            super.connect(endpoint, timeout);
+        }
+
+        private void validateEndpoint(SocketAddress endpoint) throws IOException {
+            if (!(endpoint instanceof InetSocketAddress inet)) {
+                throw new IOException("SSRF 防护拦截：不支持的 SocketAddress 类型 " + endpoint);
+            }
+            validateExternalAddress(inet.getAddress());
+        }
     }
 
     private record ModelCacheKey(Long modelId, String configVersion) {

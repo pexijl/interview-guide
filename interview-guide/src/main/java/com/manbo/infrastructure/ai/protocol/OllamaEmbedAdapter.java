@@ -7,11 +7,18 @@ import com.manbo.modules.aiprovider.dto.ProviderTestResult;
 import com.manbo.modules.aiprovider.model.AiModelType;
 import com.manbo.modules.aiprovider.model.AiProtocol;
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
+import org.jspecify.annotations.NonNull;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.embedding.EmbeddingOptions;
+import org.springframework.ai.embedding.EmbeddingRequest;
+import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.ai.ollama.OllamaEmbeddingModel;
 import org.springframework.ai.ollama.api.OllamaApi;
 import org.springframework.ai.ollama.api.OllamaEmbeddingOptions;
 import org.springframework.stereotype.Component;
+import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 import java.util.LinkedHashMap;
@@ -83,11 +90,52 @@ public class OllamaEmbedAdapter implements AiProtocolAdapter {
             optionsBuilder.numCtx(numCtx);
         }
 
-        return OllamaEmbeddingModel.builder()
+        OllamaEmbeddingOptions defaultOptions = optionsBuilder.build();
+        OllamaEmbeddingModel delegate = OllamaEmbeddingModel.builder()
                 .ollamaApi(ollamaApi)
-                .options(optionsBuilder.build())
+                .options(defaultOptions)
                 .observationRegistry(ProtocolSupport.safeObservationRegistry(ctx))
                 .build();
+
+        // 规避 Spring AI 2.1.0 Bug：当请求携带 EmbeddingOptions.EMPTY（非 OllamaEmbeddingOptions）时，
+        // OllamaEmbeddingModel.mergeOptions 会跳过 keepAlive / truncate / numCtx 等默认选项合并。
+        return new EmbeddingModel() {
+            @Override
+            public @NonNull EmbeddingResponse call(@NonNull EmbeddingRequest request) {
+                EmbeddingOptions runtimeOptions = request.getOptions();
+                if (runtimeOptions instanceof OllamaEmbeddingOptions) {
+                    return delegate.call(request);
+                }
+                OllamaEmbeddingOptions effectiveOptions = defaultOptions;
+                if (runtimeOptions != null
+                        && (StringUtils.hasText(runtimeOptions.getModel()) || runtimeOptions.getDimensions() != null)) {
+                    effectiveOptions = OllamaEmbeddingOptions.builder()
+                            .model(StringUtils.hasText(runtimeOptions.getModel())
+                                    ? runtimeOptions.getModel()
+                                    : defaultOptions.getModel())
+                            .dimensions(runtimeOptions.getDimensions() != null
+                                    ? runtimeOptions.getDimensions()
+                                    : defaultOptions.getDimensions())
+                            .keepAlive(defaultOptions.getKeepAlive())
+                            .truncate(defaultOptions.getTruncate())
+                            .numCtx(defaultOptions.getNumCtx())
+                            .build();
+                }
+                return delegate.call(new EmbeddingRequest(request.getInstructions(), effectiveOptions));
+            }
+
+            @Override
+            public float @NonNull [] embed(@NonNull Document document) {
+                Assert.notNull(document, "Document must not be null");
+                // 走本代理的 call(...)，避免 delegate.embed(document) 绕过选项标准化
+                return this.embed(document.getFormattedContent(MetadataMode.EMBED));
+            }
+
+            @Override
+            public int dimensions() {
+                return dimensions != null && dimensions > 0 ? dimensions : delegate.dimensions();
+            }
+        };
     }
 
     @Override
