@@ -18,6 +18,7 @@ import java.time.Duration;
  *
  * <p>无状态工具类，只提供静态方法。
  */
+@Deprecated
 public final class OpenAiClientFactory {
 
     /**

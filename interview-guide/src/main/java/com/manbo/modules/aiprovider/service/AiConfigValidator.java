@@ -2,6 +2,7 @@ package com.manbo.modules.aiprovider.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.protocol.*;
 import com.manbo.infrastructure.config.AiProviderProperties;
 import com.manbo.modules.aiprovider.model.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +16,7 @@ import java.net.UnknownHostException;
 import java.util.*;
 
 /**
- * AI 三表配置统一 Fail-Fast 校验器
+ * AI 三表配置统一 Fail-Fast 校验器（协议能力与专属规则均由 {@link AiProtocolRegistry} 动态驱动）。
  */
 @Component
 public class AiConfigValidator {
@@ -42,36 +43,47 @@ public class AiConfigValidator {
             AiProtocol.OLLAMA_EMBED.name()
     );
 
-    /**
-     * 协议与支持模型类型的静态映射（P2 落地 AiProtocolRegistry 后可替换为动态注册表查询）。
-     */
-    private static final Map<AiProtocol, Set<AiModelType>> PROTOCOL_SUPPORTED_TYPES;
-
-    static {
-        Map<AiProtocol, Set<AiModelType>> map = new EnumMap<>(AiProtocol.class);
-        map.put(AiProtocol.OPENAI_CHAT_COMPLETIONS, Set.of(AiModelType.CHAT));
-        map.put(AiProtocol.OPENAI_RESPONSES, Set.of(AiModelType.CHAT));
-        map.put(AiProtocol.OPENAI_EMBEDDINGS, Set.of(AiModelType.EMBEDDING));
-        map.put(AiProtocol.ANTHROPIC_MESSAGES, Set.of(AiModelType.CHAT));
-        map.put(AiProtocol.OLLAMA_CHAT, Set.of(AiModelType.CHAT));
-        map.put(AiProtocol.OLLAMA_EMBED, Set.of(AiModelType.EMBEDDING));
-        PROTOCOL_SUPPORTED_TYPES = Map.copyOf(map);
-    }
-
     private final AiProviderProperties aiProviderProperties;
+    private final AiProtocolRegistry protocolRegistry;
     private final DnsResolver dnsResolver;
 
     @Autowired
-    public AiConfigValidator(AiProviderProperties aiProviderProperties) {
-        this(aiProviderProperties, InetAddress::getAllByName);
+    public AiConfigValidator(
+            AiProviderProperties aiProviderProperties,
+            AiProtocolRegistry protocolRegistry) {
+        this(aiProviderProperties, protocolRegistry, InetAddress::getAllByName);
+    }
+
+    /**
+     * 兼容纯单元测试：未显式传入注册表时，使用内置 4 个默认协议适配器。
+     */
+    AiConfigValidator(AiProviderProperties aiProviderProperties) {
+        this(aiProviderProperties, defaultProtocolRegistry(), InetAddress::getAllByName);
     }
 
     /**
      * 包级构造器，便于单元测试注入 Mock DNS 解析器以稳定覆盖 SSRF 分支。
      */
     AiConfigValidator(AiProviderProperties aiProviderProperties, DnsResolver dnsResolver) {
+        this(aiProviderProperties, defaultProtocolRegistry(), dnsResolver);
+    }
+
+    AiConfigValidator(
+            AiProviderProperties aiProviderProperties,
+            AiProtocolRegistry protocolRegistry,
+            DnsResolver dnsResolver) {
         this.aiProviderProperties = aiProviderProperties;
+        this.protocolRegistry = Objects.requireNonNull(protocolRegistry, "protocolRegistry must not be null");
         this.dnsResolver = Objects.requireNonNull(dnsResolver, "dnsResolver must not be null");
+    }
+
+    private static AiProtocolRegistry defaultProtocolRegistry() {
+        return new AiProtocolRegistry(List.of(
+                new OpenAiChatCompletionsAdapter(),
+                new OpenAiEmbeddingsAdapter(),
+                new OllamaChatAdapter(),
+                new OllamaEmbedAdapter()
+        ));
     }
 
     // ==================== 1. 供应商配置入库校验 ====================
@@ -95,7 +107,8 @@ public class AiConfigValidator {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "vendorType 不能为空");
         }
 
-        validateSupportedAndDefaultProtocols(provider.getDefaultProtocol(), provider.getSupportedProtocols());
+        List<AiProtocolAdapter> adapters = validateSupportedAndDefaultProtocols(
+                provider.getDefaultProtocol(), provider.getSupportedProtocols());
         validateBaseUrl(provider.getBaseUrl(), provider.getScope(), provider.getSupportedProtocols());
 
         if (provider.getTimeoutMs() == null || provider.getTimeoutMs() <= 0) {
@@ -107,6 +120,15 @@ public class AiConfigValidator {
         if (provider.isDefaultProvider() && !provider.isEnabled()) {
             throw new BusinessException(ErrorCode.AI_DEFAULT_CANNOT_DISABLE_OR_DELETE,
                     "禁用的供应商不能设为默认供应商");
+        }
+
+        // 触发各已声明协议适配器的专属供应商校验（如必填 apiKey、协议特殊约束等）
+        for (AiProtocolAdapter adapter : adapters) {
+            if (adapter.descriptor().apiKeyRequired() && !StringUtils.hasText(provider.getApiKeyEncrypted())) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST,
+                        "协议 '" + adapter.protocol() + "' 必须配置 API Key");
+            }
+            adapter.validateProvider(provider);
         }
     }
 
@@ -151,8 +173,8 @@ public class AiConfigValidator {
             validateEmbeddingDimensions(model.getDefaultParams());
         }
 
-        // 协议归属与能力匹配校验
-        validateModelProtocol(provider, model.getApiProtocol(), model.getModelType());
+        // 协议归属与能力匹配校验（动态查 AiProtocolRegistry）
+        AiProtocolAdapter adapter = validateModelProtocol(provider, model.getApiProtocol(), model.getModelType());
 
         if (model.getContextWindow() != null && model.getContextWindow() <= 0) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "contextWindow 必须为正整数");
@@ -164,13 +186,13 @@ public class AiConfigValidator {
             throw new BusinessException(ErrorCode.AI_DEFAULT_CANNOT_DISABLE_OR_DELETE,
                     "禁用的模型不能设为默认模型");
         }
+
+        // 触发协议适配器的模型级专属校验
+        adapter.validateModel(provider, model);
     }
 
     // ==================== 3. 用户动态偏好切换校验 ====================
 
-    /**
-     * 写入 {@code user_ai_preferences} 前执行可见性、归属一致性与启用态校验。
-     */
     public void validatePreferenceSwitch(
             Long currentUserId,
             AiModelType targetModelType,
@@ -212,9 +234,6 @@ public class AiConfigValidator {
 
     // ==================== 4. RBAC 读写隔离与防 IDOR ====================
 
-    /**
-     * 校验资源对当前用户是否可读/可调用（SYSTEM 均可见，USER 仅本人可见）。
-     */
     public void validateReadable(AiScope scope, Long ownerUserId, Long currentUserId) {
         if (scope == AiScope.SYSTEM) {
             return;
@@ -224,9 +243,6 @@ public class AiConfigValidator {
         }
     }
 
-    /**
-     * 校验当前用户是否有权修改/删除/探测指定配置（SYSTEM 仅管理员，USER 仅本人）。
-     */
     public void validateWritable(AiScope scope, Long ownerUserId, Long currentUserId, boolean isAdmin) {
         if (scope == AiScope.SYSTEM) {
             if (!isAdmin) {
@@ -241,13 +257,6 @@ public class AiConfigValidator {
 
     // ==================== 5. 删除与禁用保护 ====================
 
-    /**
-     * 校验供应商是否允许删除。
-     *
-     * @param provider              待删除的供应商配置实体
-     * @param associatedModelCount  该供应商当前关联的 AI 模型数量
-     * @throws BusinessException 当供应商为默认供应商，或仍有关联模型时抛出
-     */
     public void validateProviderDeletable(AiProviderConfig provider, long associatedModelCount) {
         if (provider.isDefaultProvider()) {
             throw new BusinessException(ErrorCode.PROVIDER_DEFAULT_CANNOT_DELETE,
@@ -259,9 +268,6 @@ public class AiConfigValidator {
         }
     }
 
-    /**
-     * 校验供应商是否允许禁用。
-     */
     public void validateProviderDisableable(AiProviderConfig provider) {
         if (provider.isDefaultProvider()) {
             throw new BusinessException(ErrorCode.AI_DEFAULT_CANNOT_DISABLE_OR_DELETE,
@@ -269,9 +275,6 @@ public class AiConfigValidator {
         }
     }
 
-    /**
-     * 校验模型是否允许删除或禁用。
-     */
     public void validateModelDeletableOrDisableable(AiModel model) {
         if (model.isDefaultModel()) {
             throw new BusinessException(ErrorCode.AI_DEFAULT_CANNOT_DISABLE_OR_DELETE,
@@ -281,9 +284,6 @@ public class AiConfigValidator {
 
     // ==================== 6. Base URL 边界与分级 SSRF 校验 ====================
 
-    /**
-     * 校验 base_url 格式、端点路径边界，以及按 scope 分级的 SSRF 防护。
-     */
     public void validateBaseUrl(String rawBaseUrl, AiScope scope, List<String> supportedProtocols) {
         if (!StringUtils.hasText(rawBaseUrl)) {
             throw new BusinessException(ErrorCode.AI_INVALID_BASE_URL, "baseUrl 不能为空");
@@ -316,7 +316,6 @@ public class AiConfigValidator {
                     "baseUrl 不允许携带查询参数或锚点");
         }
 
-        // 校验不能包含具体端点后缀
         String normalizedPath = stripTrailingSlashes(uri.getPath()).toLowerCase(Locale.ROOT);
         for (String suffix : FORBIDDEN_ENDPOINT_SUFFIXES) {
             if (normalizedPath.endsWith(suffix)) {
@@ -325,7 +324,6 @@ public class AiConfigValidator {
             }
         }
 
-        // 纯 Ollama 原生协议约定不带 /v1
         if (supportedProtocols != null
                 && !supportedProtocols.isEmpty()
                 && OLLAMA_NATIVE_PROTOCOLS.containsAll(supportedProtocols)
@@ -334,7 +332,6 @@ public class AiConfigValidator {
                     "Ollama 原生协议的 baseUrl 不应包含 /v1 后缀（如 http://localhost:11434）");
         }
 
-        // 分级 SSRF 防护：SYSTEM 允许本地/内网（兼容 Ollama），USER 强制拦截所有非公网地址
         if (scope == AiScope.USER) {
             validateExternalHost(uri.getHost());
         }
@@ -342,20 +339,6 @@ public class AiConfigValidator {
 
     // ==================== 内部辅助方法 ====================
 
-    /**
-     * 校验 AI 配置的作用域（scope）与所有者（ownerUserId）的业务合法性。
-     *
-     * <p>校验规则如下：
-     * <ul>
-     *   <li>scope 不能为空</li>
-     *   <li>SYSTEM 作用域：ownerUserId 必须为 null（表示全局共享，不归属特定用户）</li>
-     *   <li>USER 作用域：ownerUserId 必须非空且大于 0（表示归属特定用户）</li>
-     * </ul>
-     *
-     * @param scope       作用域类型，如 SYSTEM（系统级）或 USER（用户级）
-     * @param ownerUserId 所有者用户ID，SYSTEM 作用域下应为 null，USER 作用域下必须大于 0
-     * @throws BusinessException 当 scope 为空，或 scope 与 ownerUserId 的组合不符合业务规则时抛出
-     */
     public void validateScopeAndOwner(AiScope scope, Long ownerUserId) {
         if (scope == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "scope 不能为空");
@@ -368,25 +351,31 @@ public class AiConfigValidator {
         }
     }
 
-    private void validateSupportedAndDefaultProtocols(String defaultProtocol, List<String> supportedProtocols) {
+    /**
+     * 验证支持的协议和默认协议是否匹配，并返回已注册的协议适配器列表。
+     */
+    private List<AiProtocolAdapter> validateSupportedAndDefaultProtocols(
+            String defaultProtocol, List<String> supportedProtocols) {
         if (supportedProtocols == null || supportedProtocols.isEmpty()) {
             throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH,
                     "supportedProtocols 至少需要配置一个协议");
         }
+        List<AiProtocolAdapter> resolvedAdapters = new ArrayList<>(supportedProtocols.size());
         for (String protocol : supportedProtocols) {
-            parseKnownProtocol(protocol);
+            resolvedAdapters.add(requireRegisteredAdapter(protocol));
         }
         if (!StringUtils.hasText(defaultProtocol)) {
             throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH, "defaultProtocol 不能为空");
         }
-        parseKnownProtocol(defaultProtocol);
+        requireRegisteredAdapter(defaultProtocol);
         if (!supportedProtocols.contains(defaultProtocol)) {
             throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH,
                     "defaultProtocol '" + defaultProtocol + "' 必须包含在 supportedProtocols 中");
         }
+        return resolvedAdapters;
     }
 
-    private void validateModelProtocol(
+    private AiProtocolAdapter validateModelProtocol(
             AiProviderConfig provider,
             String explicitModelProtocol,
             AiModelType modelType) {
@@ -402,24 +391,19 @@ public class AiConfigValidator {
             effectiveProtocol = provider.getDefaultProtocol();
         }
 
-        AiProtocol parsed = parseKnownProtocol(effectiveProtocol);
-        Set<AiModelType> supportedTypes = PROTOCOL_SUPPORTED_TYPES.getOrDefault(parsed, Set.of());
-        if (!supportedTypes.contains(modelType)) {
+        AiProtocolAdapter adapter = requireRegisteredAdapter(effectiveProtocol);
+        if (!adapter.descriptor().supportedModelTypes().contains(modelType)) {
             throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH,
-                    "协议 '" + parsed.name() + "' 不支持模型类型 '" + modelType.name() + "'");
+                    "协议 '" + adapter.protocol() + "' 不支持模型类型 '" + modelType.name() + "'");
         }
+        return adapter;
     }
 
-    private AiProtocol parseKnownProtocol(String protocol) {
+    private AiProtocolAdapter requireRegisteredAdapter(String protocol) {
         if (!StringUtils.hasText(protocol)) {
             throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH, "协议名称不能为空");
         }
-        try {
-            return AiProtocol.valueOf(protocol.trim());
-        } catch (IllegalArgumentException e) {
-            throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH,
-                    "不支持或未注册的协议: '" + protocol + "'");
-        }
+        return protocolRegistry.getRequired(protocol.trim());
     }
 
     private void validateEmbeddingDimensions(Map<String, Object> defaultParams) {
@@ -493,9 +477,6 @@ public class AiConfigValidator {
         }
     }
 
-    /**
-     * 判断 IP 是否属于非公网地址（Loopback / Link-Local / RFC1918 / CGNAT / IPv6 ULA / Multicast / 保留段）。
-     */
     private boolean isNonPublicAddress(InetAddress addr) {
         if (addr.isAnyLocalAddress()
                 || addr.isLoopbackAddress()
@@ -511,15 +492,12 @@ public class AiConfigValidator {
         if (bytes.length == 16) {
             int b0 = bytes[0] & 0xFF;
             int b1 = bytes[1] & 0xFF;
-            // fc00::/7 (IPv6 Unique Local Address)
             if ((b0 & 0xFE) == 0xFC) {
                 return true;
             }
-            // fe80::/10 (IPv6 Link-Local)
             if (b0 == 0xFE && (b1 & 0xC0) == 0x80) {
                 return true;
             }
-            // ::ffff:0:0/96 (IPv4-mapped IPv6)
             if (isIpv4MappedIpv6(bytes)) {
                 return isNonPublicIpv4(bytes, 12);
             }
@@ -533,33 +511,33 @@ public class AiConfigValidator {
         int b2 = bytes[offset + 2] & 0xFF;
 
         if (b0 == 0) {
-            return true; // 0.0.0.0/8
+            return true;
         }
         if (b0 == 10) {
-            return true; // 10.0.0.0/8 (RFC1918)
+            return true;
         }
         if (b0 == 100 && (b1 & 0xC0) == 64) {
-            return true; // 100.64.0.0/10 (CGNAT RFC6598)
+            return true;
         }
         if (b0 == 127) {
-            return true; // 127.0.0.0/8 (Loopback)
+            return true;
         }
         if (b0 == 169 && b1 == 254) {
-            return true; // 169.254.0.0/16 (Link-Local / Cloud Metadata)
+            return true;
         }
         if (b0 == 172 && (b1 & 0xF0) == 16) {
-            return true; // 172.16.0.0/12 (RFC1918)
+            return true;
         }
         if (b0 == 192 && b1 == 0 && b2 == 0) {
-            return true; // 192.0.0.0/24 (IETF Protocol Assignments)
+            return true;
         }
         if (b0 == 192 && b1 == 168) {
-            return true; // 192.168.0.0/16 (RFC1918)
+            return true;
         }
         if (b0 == 198 && (b1 & 0xFE) == 18) {
-            return true; // 198.18.0.0/15 (Benchmarking)
+            return true;
         }
-        return b0 >= 224; // 224.0.0.0/4 (Multicast) & 240.0.0.0/4 (Reserved / Broadcast)
+        return b0 >= 224;
     }
 
     private boolean isIpv4MappedIpv6(byte[] bytes) {

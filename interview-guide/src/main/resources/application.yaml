@@ -5,27 +5,16 @@ spring:
     import:
       - optional:file:.env[.properties]
   #      - optional:file:./interview-guide/.env[.properties]
-  autoconfigure:
-    exclude:
-      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
-      - org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration
-      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioSpeechAutoConfiguration
-      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioTranscriptionAutoConfiguration
-      - org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration
-      - org.springframework.ai.model.openai.autoconfigure.OpenAiDecisionAutoConfiguration
-      - org.springframework.ai.model.openai.autoconfigure.OpenAiModerationAutoConfiguration
 
   jackson:
     time-zone: Asia/Shanghai  # 设置时区
     default-property-inclusion: non_null  # 设置序列化时忽略null值
 
   ai:
-    ollama:
-      base-url: http://localhost:11434
-      chat:
-        model: ${OLLAMA_MODEL:}
-      embedding:
-        model: ${OLLAMA_EMBEDDING_MODEL:}
+    vectorstore:
+      pgvector:
+        dimensions: ${APP_AI_EMBEDDING_DIMENSIONS:1024} # Embedding 维度
+        initialize-schema: false # 是否在启动时初始化数据库
 
   jpa:
     hibernate:
@@ -80,7 +69,7 @@ app:
   ai:
     default-provider: ${APP_AI_DEFAULT_PROVIDER:}
     default-embedding-provider: ${APP_AI_DEFAULT_EMBEDDING_PROVIDER:}
-    embedding-dimensions: ${APP_AI_EMBEDDING_DIMENSIONS:}
+    embedding-dimensions: ${APP_AI_EMBEDDING_DIMENSIONS:1024}
     providers:
       # 阿里云
       aliyun:
@@ -103,12 +92,6 @@ app:
         model: ${TENCENT_MODEL:}
         embedding-model: ${TENCENT_EMBEDDING_MODEL:}
         embedding-dimensions: ${TENCENT_EMBEDDING_DIMENSIONS:}
-      # Ollama TODO: 使用 Spring 官方的 Ollama Starter
-      ollama:
-        base-url: ${OLLAMA_BASE_URL:}
-        model: ${OLLAMA_MODEL:}
-        embedding-model: ${OLLAMA_EMBEDDING_MODEL:}
-        embedding-dimensions: ${OLLAMA_EMBEDDING_DIMENSIONS:}
       # 深度求索
       deepseek:
         base-url: ${DEEPSEEK_BASE_URL:}
@@ -137,3 +120,8 @@ app:
     access-key: ${APP_STORAGE_ACCESS_KEY:}
     secret-key: ${APP_STORAGE_SECRET_KEY:}
     bucket: ${APP_STORAGE_BUCKET:}
+
+logging:
+  level:
+    root: info
+    com.manbo: debug

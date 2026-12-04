@@ -2,31 +2,28 @@ package com.manbo.modules.aiprovider.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
+import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
+import com.manbo.infrastructure.ai.runtime.AiClientFactory;
+import com.manbo.infrastructure.ai.runtime.AiConfigResolver;
+import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
 import com.manbo.modules.aiprovider.dto.CreateProviderConfigRequest;
 import com.manbo.modules.aiprovider.dto.ProviderConfigDTO;
 import com.manbo.modules.aiprovider.dto.ProviderTestResult;
 import com.manbo.modules.aiprovider.dto.UpdateProviderConfigRequest;
-import com.manbo.modules.aiprovider.model.*;
+import com.manbo.modules.aiprovider.model.AiModel;
+import com.manbo.modules.aiprovider.model.AiProviderConfig;
+import com.manbo.modules.aiprovider.model.AiScope;
+import com.manbo.modules.aiprovider.model.ProviderTestStatus;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.HttpClientSettings;
-import org.springframework.boot.http.client.HttpRedirects;
-import org.springframework.boot.http.client.InetAddressFilter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
-import java.net.InetAddress;
-import java.net.URI;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.*;
 
@@ -36,7 +33,8 @@ import java.util.*;
  * <p>核心约束：
  * <ul>
  *   <li>列表与详情读取直接返回 {@code api_key_mask}，零解密；</li>
- *   <li>连通性探活在事务外发起网络请求，并经定制 SQL 回写状态，不递增 {@code version}；</li>
+ *   <li>配置变更通过数据库 {@code version} 递增自动触发 {@link AiClientFactory} 版本化热切，不中断流式请求；</li>
+ *   <li>连通性探活复用 {@link AiConfigResolver} 与 {@link AiProtocolRegistry}，在事务外发请求并经定制 SQL 回写状态，不递增 {@code version}；</li>
  *   <li>批量切换默认/启用状态显式递增 {@code version} 并刷新 {@code updated_at}。</li>
  * </ul>
  */
@@ -50,7 +48,9 @@ public class AiProviderConfigService {
     private final AesGcmCryptoService cryptoService;
     private final AiConfigValidator validator;
     private final CurrentUserContext currentUserContext;
-    private final AiProviderRegistry registry;
+    private final AiConfigResolver configResolver;
+    private final AiProtocolRegistry protocolRegistry;
+    private final AiClientFactory aiClientFactory;
     private final TransactionTemplate transactionTemplate;
 
     // ==================== 查询（零解密） ====================
@@ -131,7 +131,6 @@ public class AiProviderConfigService {
         }
 
         AiProviderConfig saved = providerConfigRepository.save(entity);
-        registry.reload();
         log.info("创建 AI 供应商配置成功: id={}, scope={}, code={}", saved.getId(), saved.getScope(), saved.getProviderCode());
         return toDTO(saved);
     }
@@ -211,7 +210,6 @@ public class AiProviderConfigService {
 
         validator.validateProviderConfig(entity);
         AiProviderConfig saved = providerConfigRepository.save(entity);
-        registry.reload();
         log.info("更新 AI 供应商配置成功: id={}, code={}, version={}", saved.getId(), saved.getProviderCode(), saved.getVersion());
         return toDTO(saved);
     }
@@ -228,7 +226,6 @@ public class AiProviderConfigService {
             return;
         }
         providerConfigRepository.updateEnabledById(id, enabled, OffsetDateTime.now());
-        registry.reload();
         log.info("变更 AI 供应商启用状态: id={}, enabled={}", id, enabled);
     }
 
@@ -252,7 +249,6 @@ public class AiProviderConfigService {
         AiProviderConfig refreshed = getProviderOrThrow(id);
         refreshed.setDefaultProvider(true);
         providerConfigRepository.save(refreshed);
-        registry.reload();
         log.info("切换默认 AI 供应商成功: id={}, scope={}, code={}", id, refreshed.getScope(), refreshed.getProviderCode());
     }
 
@@ -265,16 +261,18 @@ public class AiProviderConfigService {
         validator.validateProviderDeletable(entity, modelCount);
 
         providerConfigRepository.delete(entity);
-        registry.reload();
         log.info("删除 AI 供应商配置成功: id={}, code={}", id, entity.getProviderCode());
     }
 
+    /**
+     * 可选手动触发轻量包装缓存清空（不关闭底层共享连接池，正在进行的流式响应不受影响）。
+     */
     public void reloadProviders() {
-        registry.reload();
-        log.info("已手动触发 AI 客户端缓存重载");
+        aiClientFactory.invalidateAll();
+        log.info("已手动触发 AI 客户端缓存清空");
     }
 
-    // ==================== 连通性探活（事务外发请求 + 定制 SQL 回写不递增 version） ====================
+    // ==================== 连通性探活（复用 AiConfigResolver + AiProtocolRegistry） ====================
 
     /**
      * 对指定供应商执行连通性探活（不加外层事务，避免外部网络耗时占用数据库连接）。
@@ -283,15 +281,18 @@ public class AiProviderConfigService {
      * @param modelId    可选：指定用于探测的模型 ID；为空时自动选取该供应商下优先级最高的启用模型
      */
     public ProviderTestResult testProvider(Long providerId, Long modelId) {
-        ProbeSnapshot snapshot = transactionTemplate.execute(status -> loadProbeSnapshot(providerId, modelId));
-        if (snapshot == null) {
+        ProbeContext probeCtx = transactionTemplate.execute(status -> loadProbeContext(providerId, modelId));
+        if (probeCtx == null) {
             throw new BusinessException(ErrorCode.PROVIDER_NOT_FOUND, "供应商不存在: " + providerId);
         }
 
+        ResolvedAiConfig resolved = probeCtx.resolved();
         // 发请求前再做一次 base_url 与作用域 SSRF 校验（防历史脏数据）
-        validator.validateBaseUrl(snapshot.baseUrl(), snapshot.scope(), snapshot.supportedProtocols());
+        validator.validateBaseUrl(resolved.baseUrl(), resolved.scope(), probeCtx.supportedProtocols());
 
-        ProviderTestResult result = executeProbeHttp(snapshot);
+        ProviderTestResult result = protocolRegistry
+                .getRequired(resolved.effectiveProtocol())
+                .testConnectivity(resolved, aiClientFactory);
         ProviderTestStatus testStatus = result.success() ? ProviderTestStatus.SUCCESS : ProviderTestStatus.FAILED;
 
         // 严格走定制 SQL 回写，不递增 version、不刷新 updated_at
@@ -301,7 +302,7 @@ public class AiProviderConfigService {
         return result;
     }
 
-    private ProbeSnapshot loadProbeSnapshot(Long providerId, Long modelId) {
+    private ProbeContext loadProbeContext(Long providerId, Long modelId) {
         AiProviderConfig provider = getProviderOrThrow(providerId);
         validator.validateWritable(provider.getScope(), provider.getOwnerUserId(),
                 currentUserContext.currentUserId(), currentUserContext.isAdmin());
@@ -320,154 +321,11 @@ public class AiProviderConfigService {
                             "该供应商下尚未配置启用模型，请先添加至少一个模型后再测试连通性"));
         }
 
-        String effectiveProtocol = StringUtils.hasText(targetModel.getApiProtocol())
-                ? targetModel.getApiProtocol().trim()
-                : provider.getDefaultProtocol();
-
-        String plainApiKey = StringUtils.hasText(provider.getApiKeyEncrypted())
-                ? cryptoService.decrypt(provider.getApiKeyEncrypted())
-                : null;
-
-        Map<String, String> mergedHeaders = new LinkedHashMap<>();
-        if (provider.getExtraHeaders() != null) {
-            mergedHeaders.putAll(provider.getExtraHeaders());
-        }
-        String customEndpointPath = null;
-        if (provider.getProtocolConfigs() != null && provider.getProtocolConfigs().containsKey(effectiveProtocol)) {
-            AiProviderConfig.ProtocolEndpointConfig epCfg = provider.getProtocolConfigs().get(effectiveProtocol);
-            if (epCfg != null) {
-                customEndpointPath = trimOrNull(epCfg.getEndpointPath());
-                if (epCfg.getHeaders() != null) {
-                    mergedHeaders.putAll(epCfg.getHeaders());
-                }
-            }
-        }
-
-        return new ProbeSnapshot(
-                provider.getId(),
-                provider.getScope(),
-                provider.getBaseUrl(),
-                plainApiKey,
-                effectiveProtocol,
-                customEndpointPath,
-                provider.getSupportedProtocols() != null ? List.copyOf(provider.getSupportedProtocols()) : List.of(),
-                mergedHeaders,
-                targetModel.getModelName(),
-                provider.getTimeoutMs() != null ? provider.getTimeoutMs() : 10000
-        );
-    }
-
-    private ProviderTestResult executeProbeHttp(ProbeSnapshot snapshot) {
-        try {
-            int readTimeoutMs = Math.clamp(snapshot.timeoutMs(), 3000, 15000);
-            HttpClientSettings settings = HttpClientSettings.defaults()
-                    .withConnectTimeout(Duration.ofSeconds(5))
-                    .withReadTimeout(Duration.ofMillis(readTimeoutMs))
-                    .withRedirects(HttpRedirects.DONT_FOLLOW)
-                    .withInetAddressFilter(buildInetAddressFilter(snapshot.scope()));
-
-            RestClient.Builder builder = RestClient.builder()
-                    .requestFactory(ClientHttpRequestFactoryBuilder.jdk().build(settings));
-
-            // 鉴权头：Anthropic 默认 x-api-key，其余默认 Bearer（若有密钥）
-            if (StringUtils.hasText(snapshot.plainApiKey())) {
-                if (AiProtocol.ANTHROPIC_MESSAGES.name().equals(snapshot.effectiveProtocol())) {
-                    builder.defaultHeader("x-api-key", snapshot.plainApiKey());
-                } else {
-                    builder.defaultHeader("Authorization", "Bearer " + snapshot.plainApiKey());
-                }
-            }
-            if (AiProtocol.ANTHROPIC_MESSAGES.name().equals(snapshot.effectiveProtocol())
-                    && !snapshot.headers().containsKey("anthropic-version")) {
-                builder.defaultHeader("anthropic-version", "2023-06-01");
-            }
-            snapshot.headers().forEach(builder::defaultHeader);
-
-            RestClient restClient = builder.build();
-            String targetUrl = resolveProbeUrl(snapshot.baseUrl(), snapshot.effectiveProtocol(), snapshot.customEndpointPath());
-            Map<String, Object> body = buildProbeRequestBody(snapshot.effectiveProtocol(), snapshot.modelName());
-
-            restClient.post()
-                    .uri(URI.create(targetUrl))
-                    .body(body)
-                    .retrieve()
-                    .toEntity(String.class);
-
-            log.info("AI 供应商连通性探测成功: providerId={}, protocol={}, url={}, model={}",
-                    snapshot.providerId(), snapshot.effectiveProtocol(), targetUrl, snapshot.modelName());
-            return ProviderTestResult.builder()
-                    .success(true)
-                    .message("连接成功")
-                    .model(snapshot.modelName())
-                    .build();
-        } catch (RestClientResponseException e) {
-            String summary = abbreviate(e.getResponseBodyAsString());
-            log.warn("AI 供应商连通性探测失败(HTTP {}): providerId={}, protocol={}, body={}",
-                    e.getStatusCode().value(), snapshot.providerId(), snapshot.effectiveProtocol(), summary);
-            return ProviderTestResult.builder()
-                    .success(false)
-                    .message("连接失败: HTTP " + e.getStatusCode().value() + ", body=" + summary)
-                    .model(snapshot.modelName())
-                    .build();
-        } catch (Exception e) {
-            log.warn("AI 供应商连通性探测异常: providerId={}, protocol={}, error={}",
-                    snapshot.providerId(), snapshot.effectiveProtocol(), e.getMessage());
-            return ProviderTestResult.builder()
-                    .success(false)
-                    .message("连接失败: " + e.getMessage())
-                    .model(snapshot.modelName())
-                    .build();
-        }
-    }
-
-    private InetAddressFilter buildInetAddressFilter(AiScope scope) {
-        if (scope == AiScope.USER) {
-            return InetAddressFilter.externalAddresses();
-        }
-        return InetAddressFilter.externalAddresses()
-                .or(InetAddressFilter.adapt(InetAddress::isLoopbackAddress))
-                .or(InetAddressFilter.adapt(InetAddress::isSiteLocalAddress))
-                .or("198.18.0.0/15");
-    }
-
-    private String resolveProbeUrl(String baseUrl, String protocol, String customEndpointPath) {
-        String normalizedBase = stripTrailingSlashes(baseUrl);
-        String endpointPath = StringUtils.hasText(customEndpointPath)
-                ? (customEndpointPath.startsWith("/") ? customEndpointPath : "/" + customEndpointPath)
-                : defaultEndpointPath(protocol);
-        return normalizedBase + endpointPath;
-    }
-
-    private String defaultEndpointPath(String protocol) {
-        return switch (protocol) {
-            case "OPENAI_RESPONSES" -> "/responses";
-            case "OPENAI_EMBEDDINGS" -> "/embeddings";
-            case "ANTHROPIC_MESSAGES" -> "/messages";
-            case "OLLAMA_CHAT" -> "/api/chat";
-            case "OLLAMA_EMBED" -> "/api/embed";
-            default -> "/chat/completions";
-        };
-    }
-
-    private Map<String, Object> buildProbeRequestBody(String protocol, String modelName) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", modelName);
-        switch (protocol) {
-            case "OPENAI_EMBEDDINGS", "OLLAMA_EMBED" -> body.put("input", "ping");
-            case "OPENAI_RESPONSES" -> {
-                body.put("input", "Reply OK");
-                body.put("max_output_tokens", 1);
-            }
-            case "OLLAMA_CHAT" -> {
-                body.put("messages", List.of(Map.of("role", "user", "content", "Reply OK")));
-                body.put("stream", false);
-            }
-            default -> {
-                body.put("messages", List.of(Map.of("role", "user", "content", "Reply with OK only.")));
-                body.put("max_tokens", 1);
-            }
-        }
-        return body;
+        ResolvedAiConfig resolved = configResolver.resolveForProbe(provider, targetModel);
+        List<String> supportedProtocols = provider.getSupportedProtocols() != null
+                ? List.copyOf(provider.getSupportedProtocols())
+                : List.of();
+        return new ProbeContext(resolved, supportedProtocols);
     }
 
     // ==================== 辅助方法 ====================
@@ -560,25 +418,6 @@ public class AiProviderConfigService {
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private String abbreviate(String text) {
-        if (!StringUtils.hasText(text)) {
-            return "[no body]";
-        }
-        String normalized = text.replaceAll("\\s+", " ").trim();
-        return normalized.length() <= 200 ? normalized : normalized.substring(0, 200) + "...";
-    }
-
-    private record ProbeSnapshot(
-            Long providerId,
-            AiScope scope,
-            String baseUrl,
-            String plainApiKey,
-            String effectiveProtocol,
-            String customEndpointPath,
-            List<String> supportedProtocols,
-            Map<String, String> headers,
-            String modelName,
-            int timeoutMs
-    ) {
+    private record ProbeContext(ResolvedAiConfig resolved, List<String> supportedProtocols) {
     }
 }

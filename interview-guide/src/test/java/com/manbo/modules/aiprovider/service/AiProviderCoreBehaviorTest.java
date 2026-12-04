@@ -3,6 +3,9 @@ package com.manbo.modules.aiprovider.service;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.AiProviderRegistry;
+import com.manbo.infrastructure.ai.protocol.*;
+import com.manbo.infrastructure.ai.runtime.AiClientFactory;
+import com.manbo.infrastructure.ai.runtime.AiConfigResolver;
 import com.manbo.infrastructure.config.AiProviderProperties;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
 import com.manbo.modules.aiprovider.dto.ProviderConfigDTO;
@@ -64,9 +67,29 @@ class AiProviderCoreBehaviorTest {
 
     @BeforeEach
     void setUp() {
+        // 真实协议注册表：注册全部 4 个适配器（口径同 AiConfigResolverTest）
+        AiProtocolRegistry protocolRegistry = new AiProtocolRegistry(List.of(
+                new OpenAiChatCompletionsAdapter(),
+                new OpenAiEmbeddingsAdapter(),
+                new OllamaChatAdapter(),
+                new OllamaEmbedAdapter()
+        ));
+
+        // 真实配置解析器：仓储/加解密用现有 @Mock，registry 用上面的真实实例
+        AiConfigResolver configResolver = new AiConfigResolver(
+                providerConfigRepository,
+                modelRepository,
+                preferenceRepository,
+                cryptoService,
+                protocolRegistry
+        );
+
+        // 真实客户端工厂：第 1 参必须非 null（内部 requireNonNull），
+        //    其余 3 参探活链路用不到，传 null（observationRegistry 内部回落 NOOP）
+        AiClientFactory aiClientFactory = new AiClientFactory(protocolRegistry, null, null, null);
+
         AiProviderProperties props = new AiProviderProperties();
         props.setEmbeddingDimensions(1024);
-        // 默认构造器使用真实 InetAddress::getAllByName，对字面量 IP 不会触发外网 DNS
         validator = new AiConfigValidator(props);
 
         TransactionTemplate noOpTxTemplate = new TransactionTemplate(new NoOpTransactionManager());
@@ -77,7 +100,9 @@ class AiProviderCoreBehaviorTest {
                 cryptoService,
                 validator,
                 currentUserContext,
-                registry,
+                configResolver,
+                protocolRegistry,
+                aiClientFactory,
                 noOpTxTemplate
         );
         modelConfigService = new AiModelConfigService(
@@ -85,8 +110,7 @@ class AiProviderCoreBehaviorTest {
                 providerConfigRepository,
                 preferenceRepository,
                 validator,
-                currentUserContext,
-                registry
+                currentUserContext
         );
         preferenceService = new UserAiPreferenceService(
                 preferenceRepository,
@@ -239,7 +263,6 @@ class AiProviderCoreBehaviorTest {
                 eq(AiScope.SYSTEM), eq(CurrentUserContext.SYSTEM_OWNER_KEY), any(OffsetDateTime.class));
         // 新默认通过 JPA save 触发 @Version 递增
         inOrder.verify(providerConfigRepository).save(argThat(p -> p.getId().equals(2L) && p.isDefaultProvider()));
-        inOrder.verify(registry).reload();
     }
 
     @Test
@@ -275,7 +298,6 @@ class AiProviderCoreBehaviorTest {
                 eq(AiModelType.CHAT),
                 any(OffsetDateTime.class));
         inOrder.verify(modelRepository).save(argThat(m -> m.getId().equals(20L) && m.isDefaultModel()));
-        inOrder.verify(registry).reload();
     }
 
     // ==================== 4. SSRF 分级防护 ====================

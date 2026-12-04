@@ -3,6 +3,9 @@ package com.manbo.modules.aiprovider.service;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.AiProviderRegistry;
+import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
+import com.manbo.infrastructure.ai.runtime.AiClientFactory;
+import com.manbo.infrastructure.ai.runtime.AiConfigResolver;
 import com.manbo.infrastructure.config.AiProviderProperties;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
 import com.manbo.modules.aiprovider.dto.CreateProviderConfigRequest;
@@ -48,6 +51,12 @@ class AiProviderConfigServiceTest {
     @Mock
     private AiProviderRegistry registry;
     @Mock
+    private AiConfigResolver configResolver;
+    @Mock
+    private AiProtocolRegistry protocolRegistry;
+    @Mock
+    private AiClientFactory aiClientFactory;
+    @Mock
     private TransactionTemplate transactionTemplate;
 
     private AiProviderConfigService providerConfigService;
@@ -63,7 +72,9 @@ class AiProviderConfigServiceTest {
                 cryptoService,
                 realValidator,
                 currentUserContext,
-                registry,
+                configResolver,
+                protocolRegistry,
+                aiClientFactory,
                 transactionTemplate
         );
 
@@ -89,7 +100,7 @@ class AiProviderConfigServiceTest {
                 AiScope.USER, "openai-provider", "OpenAI 官方接口",
                 AiVendorType.OPENAI, "https://api.openai.com/v1", "sk-proj-xxxxxxxxxxxx",
                 AiProtocol.OPENAI_CHAT_COMPLETIONS.name(),
-                List.of(AiProtocol.OPENAI_CHAT_COMPLETIONS.name(), AiProtocol.ANTHROPIC_MESSAGES.name()),
+                List.of(AiProtocol.OPENAI_CHAT_COMPLETIONS.name(), AiProtocol.OPENAI_EMBEDDINGS.name()),
                 protocolConfigs,
                 Map.of("X-Request-Source", "backend-service"),
                 Map.of("temperature", 0.7, "max_tokens", 4096),
@@ -137,9 +148,7 @@ class AiProviderConfigServiceTest {
         config.setApiKeyMask("sk-proj-test-key-" + id);
         config.setApiKeyEncrypted("cipher-" + id);
         config.setDefaultProtocol(AiProtocol.OPENAI_CHAT_COMPLETIONS.name());
-        config.setSupportedProtocols(List.of(
-                AiProtocol.OPENAI_CHAT_COMPLETIONS.name(),
-                AiProtocol.ANTHROPIC_MESSAGES.name()));
+        config.setSupportedProtocols(List.of(AiProtocol.OPENAI_CHAT_COMPLETIONS.name()));
 
         Map<String, AiProviderConfig.ProtocolEndpointConfig> protocolConfigs = new LinkedHashMap<>();
         protocolConfigs.put(AiProtocol.OPENAI_CHAT_COMPLETIONS.name(),
@@ -197,9 +206,9 @@ class AiProviderConfigServiceTest {
             List<ProviderConfigDTO> result = providerConfigService.listVisibleProviders();
 
             assertEquals(1, result.size());
-            assertEquals("openai-provider-1", result.get(0).providerCode());
-            assertTrue(result.get(0).hasApiKey());
-            assertNotNull(result.get(0).apiKeyMask());
+            assertEquals("openai-provider-1", result.getFirst().providerCode());
+            assertTrue(result.getFirst().hasApiKey());
+            assertNotNull(result.getFirst().apiKeyMask());
             verify(cryptoService, never()).decrypt(any());
         }
 
@@ -293,7 +302,6 @@ class AiProviderConfigServiceTest {
             verify(providerConfigRepository).clearDefaultByScopeAndOwnerKey(
                     eq(AiScope.SYSTEM), eq(CurrentUserContext.SYSTEM_OWNER_KEY), any(OffsetDateTime.class));
             verify(providerConfigRepository).save(config);
-            verify(registry).reload();
         }
 
         @Test
@@ -352,7 +360,6 @@ class AiProviderConfigServiceTest {
             assertTrue(dto.hasApiKey());
             verify(providerConfigRepository).clearDefaultByScopeAndOwnerKey(
                     eq(AiScope.SYSTEM), eq(CurrentUserContext.SYSTEM_OWNER_KEY), any(OffsetDateTime.class));
-            verify(registry).reload();
         }
 
         @Test
@@ -390,7 +397,6 @@ class AiProviderConfigServiceTest {
             assertEquals("新名称", config.getDisplayName());
             assertEquals("https://api.openai.com/v2", config.getBaseUrl());
             assertEquals(ProviderTestStatus.UNTESTED, config.getLastTestStatus());
-            verify(registry).reload();
         }
 
         @Test
@@ -411,7 +417,6 @@ class AiProviderConfigServiceTest {
             assertEquals("encrypted-cipher", config.getApiKeyEncrypted());
             assertNotNull(config.getApiKeyMask());
             assertNotEquals("sk-proj-test-key-1", config.getApiKeyMask());
-            verify(registry).reload();
         }
 
         @Test
@@ -450,7 +455,6 @@ class AiProviderConfigServiceTest {
             assertNull(config.getApiKeyEncrypted());
             assertNull(config.getApiKeyMask());
             assertFalse(dto.hasApiKey());
-            verify(registry).reload();
         }
 
         @Test
@@ -504,7 +508,6 @@ class AiProviderConfigServiceTest {
             providerConfigService.setProviderEnabled(1L, false);
 
             verify(providerConfigRepository).updateEnabledById(eq(1L), eq(false), any(OffsetDateTime.class));
-            verify(registry).reload();
         }
 
         @Test
@@ -568,14 +571,13 @@ class AiProviderConfigServiceTest {
             providerConfigService.deleteProvider(1L);
 
             verify(providerConfigRepository).delete(config);
-            verify(registry).reload();
         }
 
         @Test
         @DisplayName("reloadProviders 触发注册表重载")
         void reloadProvidersTriggersReload() {
             providerConfigService.reloadProviders();
-            verify(registry).reload();
+            verify(aiClientFactory).invalidateAll();
         }
     }
 

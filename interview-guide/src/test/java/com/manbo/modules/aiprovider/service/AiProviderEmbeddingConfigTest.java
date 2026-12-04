@@ -1,7 +1,6 @@
 package com.manbo.modules.aiprovider.service;
 
 import com.manbo.common.exception.BusinessException;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
 import com.manbo.infrastructure.config.AiProviderProperties;
 import com.manbo.infrastructure.config.AiProviderProperties.Provider;
 import com.manbo.modules.aiprovider.dto.AiModelDTO;
@@ -41,8 +40,6 @@ class AiProviderEmbeddingConfigTest {
     private UserAiPreferenceRepository preferenceRepository;
     @Mock
     private CurrentUserContext currentUserContext;
-    @Mock
-    private AiProviderRegistry registry;
 
     private AiModelConfigService modelService;
 
@@ -53,7 +50,7 @@ class AiProviderEmbeddingConfigTest {
         AiConfigValidator validator = new AiConfigValidator(properties, host -> new InetAddress[0]);
         modelService = new AiModelConfigService(
                 modelRepository, providerConfigRepository, preferenceRepository,
-                validator, currentUserContext, registry);
+                validator, currentUserContext);
     }
 
     @ParameterizedTest
@@ -90,7 +87,6 @@ class AiProviderEmbeddingConfigTest {
         assertEquals(model, dto.modelName());
         assertEquals(AiModelType.EMBEDDING, dto.modelType());
         assertEquals(1024, dto.defaultParams().get("dimensions"));
-        verify(registry).reload();
     }
 
     @Test

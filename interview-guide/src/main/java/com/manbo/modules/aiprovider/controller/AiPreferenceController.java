@@ -2,6 +2,8 @@ package com.manbo.modules.aiprovider.controller;
 
 import com.manbo.common.annotation.RateLimit;
 import com.manbo.common.api.Result;
+import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
+import com.manbo.infrastructure.ai.protocol.ProtocolDescriptor;
 import com.manbo.modules.aiprovider.dto.AvailableProviderModelsDTO;
 import com.manbo.modules.aiprovider.dto.SwitchActiveModelRequest;
 import com.manbo.modules.aiprovider.dto.UserAiPreferenceDTO;
@@ -15,15 +17,25 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 用户侧可用模型树与动态切换偏好接口（对应 user_ai_preferences）。
+ * 用户侧协议元数据、可用模型树与动态切换偏好接口。
  */
 @RestController
 @RequestMapping("/api/ai")
 @RequiredArgsConstructor
 public class AiPreferenceController {
 
+    private final AiProtocolRegistry protocolRegistry;
     private final AiModelConfigService modelConfigService;
     private final UserAiPreferenceService preferenceService;
+
+    /**
+     * 获取全部已注册协议插件的自描述元数据，用于驱动前端「新增供应商/模型」动态表单。
+     */
+    @GetMapping("/protocols")
+    @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 30)
+    public Result<List<ProtocolDescriptor>> listProtocols() {
+        return Result.success(protocolRegistry.listDescriptors());
+    }
 
     /**
      * 获取当前用户可见且启用的供应商-模型树（聚合 SYSTEM + 本人 USER，标记当前激活项 active=true）。
