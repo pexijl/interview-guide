@@ -3,10 +3,9 @@ package com.manbo.modules.aiprovider.service;
 import com.manbo.infrastructure.config.AiProviderProperties;
 import com.manbo.infrastructure.config.AiProviderProperties.Provider;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
-import com.manbo.modules.aiprovider.model.AiGlobalSetting;
-import com.manbo.modules.aiprovider.model.AiProvider;
-import com.manbo.modules.aiprovider.repository.AiGlobalSettingRepository;
-import com.manbo.modules.aiprovider.repository.AiProviderRepository;
+import com.manbo.modules.aiprovider.model.*;
+import com.manbo.modules.aiprovider.repository.AiModelRepository;
+import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,16 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
 
-import java.util.Map;
+import java.util.*;
 
 /**
- * AI Provider 启动引导服务，负责在应用启动时将 yml 静态配置幂等地播种到数据库。
- *
- * <p>仅在目标表为空或缺少单例配置时写入初始数据，不会覆盖运行期通过管理端修改过的记录：
- * <ul>
- *   <li>当 {@code ai_provider_config} 为空时，导入 {@code app.ai.providers} 并加密存储 API Key；</li>
- *   <li>当 {@code ai_global_setting} 缺少单例记录时，按配置与回退规则初始化默认对话和向量 Provider。</li>
- * </ul>
+ * AI 三表启动引导服务：仅当 {@code ai_provider_configs (scope=SYSTEM)} 为空时，
+ * 将 {@code app.ai.providers} 作为可选种子幂等播种为 SYSTEM 供应商与模型记录。
  */
 @Slf4j
 @Service
@@ -32,81 +26,208 @@ import java.util.Map;
 public class AiProviderBootstrapService {
 
     private final AiProviderProperties properties;
-    private final AiProviderRepository providerRepository;
-    private final AiGlobalSettingRepository globalSettingRepository;
+    private final AiProviderConfigRepository providerConfigRepository;
+    private final AiModelRepository modelRepository;
     private final AesGcmCryptoService cryptoService;
 
-    /**
-     * 应用启动时执行幂等初始化：先按需播种 Provider 配置，再确保全局默认配置记录存在。
-     */
     @PostConstruct
     @Transactional
-    public void seedProvidersIfNecessary() {
-        if (providerRepository.count() == 0) {
-            seedProviders();
+    public void seedSystemProvidersIfEmpty() {
+        if (providerConfigRepository.countByScopeAndOwnerKey(AiScope.SYSTEM, CurrentUserContext.SYSTEM_OWNER_KEY) > 0) {
+            return;
         }
-        ensureGlobalSetting();
-    }
-
-    /**
-     * 从 {@code app.ai.providers} 读取种子配置，过滤无效项并加密 API Key 后批量写入数据库。
-     *
-     * <p>由此处创建的记录默认启用且标记为内置（{@code builtin = true}）。
-     */
-    private void seedProviders() {
         Map<String, Provider> providers = properties.getProviders();
         if (providers == null || providers.isEmpty()) {
-            log.warn("AI 提供商种子配置为空，跳过初始化。配置项：app.ai.providers");
+            log.info("未配置 app.ai.providers 种子，跳过初始化（等待后台页面配置）");
             return;
         }
 
-        providers.forEach((id, config) -> {
-            if (!StringUtils.hasText(id) || ObjectUtils.isEmpty(config)) {
-                log.warn("跳过无效的 AI 供应商配置：id={}, config={}", id, config);
-                return;
+        String defaultChatCode = trimOrNull(properties.getDefaultProvider());
+        String defaultEmbedCode = StringUtils.hasText(properties.getDefaultEmbeddingProvider())
+                ? properties.getDefaultEmbeddingProvider().trim()
+                : defaultChatCode;
+
+        List<AiProviderConfig> seededProviders = new ArrayList<>();
+        List<AiModel> seededChatModels = new ArrayList<>();
+        List<AiModel> seededEmbedModels = new ArrayList<>();
+        boolean defaultProviderAssigned = false;
+        boolean defaultChatAssigned = false;
+        boolean defaultEmbedAssigned = false;
+        int priority = 10;
+
+        for (Map.Entry<String, Provider> entry : providers.entrySet()) {
+            String code = trimOrNull(entry.getKey());
+            Provider cfg = entry.getValue();
+            if (code == null || ObjectUtils.isEmpty(cfg) || !StringUtils.hasText(cfg.getBaseUrl())) {
+                continue;
+            }
+            boolean hasChat = StringUtils.hasText(cfg.getModel());
+            boolean hasEmbed = cfg.supportsEmbedding();
+            if (!hasChat && !hasEmbed) {
+                continue;
             }
 
-            String apiKey = config.getApiKey();
-            String ciphertext = StringUtils.hasText(apiKey) ? cryptoService.encrypt(apiKey) : null;
+            AiVendorType vendorType = inferVendorType(code);
+            String normalizedBaseUrl = stripTrailingSlashes(cfg.getBaseUrl());
+            boolean ollamaNative = vendorType == AiVendorType.OLLAMA
+                    && !normalizedBaseUrl.toLowerCase(Locale.ROOT).endsWith("/v1");
 
-            AiProvider entity = AiProvider.builder()
-                    .id(id)
-                    .baseUrl(config.getBaseUrl())
-                    .apiKeyCiphertext(ciphertext)
-                    .model(config.getModel())
-                    .embeddingModel(config.getEmbeddingModel())
-                    .embeddingDimensions(resolveEmbeddingDimensions(config.getEmbeddingDimensions()))
-                    .supportsEmbedding(config.supportsEmbedding())
-                    .temperature(config.getTemperature())
+            String chatProtocol = ollamaNative
+                    ? AiProtocol.OLLAMA_CHAT.name()
+                    : AiProtocol.OPENAI_CHAT_COMPLETIONS.name();
+            String embedProtocol = ollamaNative
+                    ? AiProtocol.OLLAMA_EMBED.name()
+                    : AiProtocol.OPENAI_EMBEDDINGS.name();
+
+            List<String> supportedProtocols = new ArrayList<>();
+            if (hasChat) {
+                supportedProtocols.add(chatProtocol);
+            }
+            if (hasEmbed) {
+                supportedProtocols.add(embedProtocol);
+            }
+            String defaultProtocol = supportedProtocols.getFirst();
+
+            String plainKey = trimOrNull(cfg.getApiKey());
+            boolean isDefaultProvider = !defaultProviderAssigned && code.equalsIgnoreCase(defaultChatCode);
+            if (isDefaultProvider) {
+                defaultProviderAssigned = true;
+            }
+
+            AiProviderConfig savedProvider = providerConfigRepository.save(AiProviderConfig.builder()
+                    .scope(AiScope.SYSTEM)
+                    .ownerUserId(null)
+                    .providerCode(code)
+                    .displayName(code)
+                    .vendorType(vendorType)
+                    .baseUrl(normalizedBaseUrl)
+                    .apiKeyEncrypted(plainKey != null ? cryptoService.encrypt(plainKey) : null)
+                    .apiKeyMask(ApiKeyMasker.mask(plainKey))
+                    .defaultProtocol(defaultProtocol)
+                    .supportedProtocols(supportedProtocols)
                     .enabled(true)
-                    .builtin(true)
-                    .build();
+                    .defaultProvider(isDefaultProvider)
+                    .priority(priority)
+                    .lastTestStatus(ProviderTestStatus.UNTESTED)
+                    .build());
+            seededProviders.add(savedProvider);
 
-            providerRepository.save(entity);
-        });
-        log.info("已从应用程序配置中初始化了 {} 个 AI 供应商", providerRepository.count());
-    }
+            if (hasChat) {
+                Map<String, Object> chatParams = new LinkedHashMap<>();
+                if (cfg.getTemperature() != null) {
+                    chatParams.put("temperature", cfg.getTemperature());
+                }
+                boolean isDefaultChat = !defaultChatAssigned && code.equalsIgnoreCase(defaultChatCode);
+                if (isDefaultChat) {
+                    defaultChatAssigned = true;
+                }
+                AiModel savedChat = modelRepository.save(AiModel.builder()
+                        .providerId(savedProvider.getId())
+                        .scope(AiScope.SYSTEM)
+                        .ownerUserId(null)
+                        .modelName(cfg.getModel().trim())
+                        .displayName(cfg.getModel().trim())
+                        .modelType(AiModelType.CHAT)
+                        .apiProtocol(chatProtocol)
+                        .defaultParams(chatParams)
+                        .enabled(true)
+                        .defaultModel(isDefaultChat)
+                        .priority(priority)
+                        .build());
+                seededChatModels.add(savedChat);
+            }
 
-    private void ensureGlobalSetting() {
-        if (globalSettingRepository.existsById(AiGlobalSetting.SINGLETON_ID)) {
-            return;
+            if (hasEmbed) {
+                Integer dimensions = resolveEmbeddingDimensions(cfg.getEmbeddingDimensions());
+                Map<String, Object> embedParams = new LinkedHashMap<>();
+                if (dimensions != null && dimensions > 0) {
+                    embedParams.put("dimensions", dimensions);
+                }
+                boolean isDefaultEmbed = !defaultEmbedAssigned && code.equalsIgnoreCase(defaultEmbedCode);
+                if (isDefaultEmbed) {
+                    defaultEmbedAssigned = true;
+                }
+                AiModel savedEmbed = modelRepository.save(AiModel.builder()
+                        .providerId(savedProvider.getId())
+                        .scope(AiScope.SYSTEM)
+                        .ownerUserId(null)
+                        .modelName(cfg.getEmbeddingModel().trim())
+                        .displayName(cfg.getEmbeddingModel().trim())
+                        .modelType(AiModelType.EMBEDDING)
+                        .apiProtocol(embedProtocol)
+                        .defaultParams(embedParams)
+                        .enabled(true)
+                        .defaultModel(isDefaultEmbed)
+                        .priority(priority)
+                        .build());
+                seededEmbedModels.add(savedEmbed);
+            }
+
+            priority += 10;
         }
-        globalSettingRepository.save(AiGlobalSetting.builder()
-                .id(AiGlobalSetting.SINGLETON_ID)
-                .defaultChatProviderId(properties.getDefaultProvider())
-                .defaultEmbeddingProviderId(properties.getDefaultEmbeddingProvider())
-                .build());
-        log.info("初始化 AI 全局设置: chatProvider={}, embeddingProvider={}",
-                properties.getDefaultProvider(), properties.getDefaultEmbeddingProvider());
+
+        // 若 YAML 的 defaultProvider / defaultEmbeddingProvider 未命中任何有效种子，兜底将首个模型设为默认
+        if (!defaultProviderAssigned && !seededProviders.isEmpty()) {
+            AiProviderConfig first = seededProviders.getFirst();
+            first.setDefaultProvider(true);
+            providerConfigRepository.save(first);
+        }
+        if (!defaultChatAssigned && !seededChatModels.isEmpty()) {
+            AiModel firstChat = seededChatModels.getFirst();
+            firstChat.setDefaultModel(true);
+            modelRepository.save(firstChat);
+        }
+        if (!defaultEmbedAssigned && !seededEmbedModels.isEmpty()) {
+            AiModel firstEmbed = seededEmbedModels.getFirst();
+            firstEmbed.setDefaultModel(true);
+            modelRepository.save(firstEmbed);
+        }
+
+        log.info("AI 三表启动播种完成: providers={}, chatModels={}, embeddingModels={}",
+                seededProviders.size(), seededChatModels.size(), seededEmbedModels.size());
     }
 
-    /**
-     * 解析向量维度：Provider 单独配置了正整数时优先采用，否则回落到全局 {@code app.ai.embedding-dimensions}。
-     */
+    private AiVendorType inferVendorType(String providerCode) {
+        String normalized = providerCode.toLowerCase(Locale.ROOT);
+        if (normalized.contains("aliyun") || normalized.contains("dashscope") || normalized.contains("bailian")) {
+            return AiVendorType.ALIYUN_BAILIAN;
+        }
+        if (normalized.contains("deepseek")) {
+            return AiVendorType.DEEPSEEK;
+        }
+        if (normalized.contains("ollama")) {
+            return AiVendorType.OLLAMA;
+        }
+        if (normalized.contains("anthropic") || normalized.contains("claude")) {
+            return AiVendorType.ANTHROPIC;
+        }
+        if (normalized.contains("openai")) {
+            return AiVendorType.OPENAI;
+        }
+        return AiVendorType.CUSTOM;
+    }
+
     private Integer resolveEmbeddingDimensions(Integer configuredDimensions) {
         if (configuredDimensions != null && configuredDimensions > 0) {
             return configuredDimensions;
         }
         return properties.getEmbeddingDimensions();
+    }
+
+    private String stripTrailingSlashes(String value) {
+        String trimmed = value.trim();
+        int end = trimmed.length();
+        while (end > 0 && trimmed.charAt(end - 1) == '/') {
+            end--;
+        }
+        return trimmed.substring(0, end);
+    }
+
+    private String trimOrNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

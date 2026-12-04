@@ -248,7 +248,39 @@ public enum ErrorCode {
     /**
      * 语音服务连通性探活失败
      */
-    VOICE_CONFIG_TEST_FAILED(11011, "语音服务连通性测试失败");
+    VOICE_CONFIG_TEST_FAILED(11011, "语音服务连通性测试失败"),
+    /**
+     * 指定 AI 模型不存在
+     */
+    AI_MODEL_NOT_FOUND(11012, "AI 模型不存在"),
+    /**
+     * 同名 AI 模型重复创建
+     */
+    AI_MODEL_ALREADY_EXISTS(11013, "AI 模型已存在"),
+    /**
+     * AI 模型尚未完成必要配置，无法使用
+     */
+    AI_MODEL_NOT_CONFIGURED(11014, "AI 模型未配置"),
+    /**
+     * AI 模型已被禁用
+     */
+    AI_MODEL_DISABLED(11015, "AI 模型已禁用"),
+    /**
+     * Provider 下仍存在关联模型，禁止删除
+     */
+    AI_PROVIDER_HAS_MODELS(11016, "该 Provider 下存在 AI 模型，无法删除"),
+    /**
+     * 默认 AI 模型是兜底项，禁止禁用或删除
+     */
+    AI_DEFAULT_CANNOT_DISABLE_OR_DELETE(11017, "默认 AI 模型不可禁用或删除"),
+    /**
+     * 模型协议与 Provider 或调用端不匹配
+     */
+    AI_PROTOCOL_MISMATCH(11018, "AI 协议不匹配"),
+    /**
+     * Base URL 格式非法或不可用
+     */
+    AI_INVALID_BASE_URL(11019, "AI Base URL 无效");
 
     /**
      * 业务状态码；通用错误与 HTTP 状态码同名同值，业务错误按模块分段

@@ -3,828 +3,582 @@ package com.manbo.modules.aiprovider.service;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.AiProviderRegistry;
-import com.manbo.infrastructure.ai.OpenAiClientFactory;
-import com.manbo.infrastructure.ai.QwenAsrService;
-import com.manbo.infrastructure.ai.QwenTtsService;
-import com.manbo.infrastructure.config.AiProviderProperties;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
-import com.manbo.modules.aiprovider.dto.*;
-import com.manbo.modules.aiprovider.model.AiGlobalSetting;
-import com.manbo.modules.aiprovider.model.AiProvider;
-import com.manbo.modules.aiprovider.repository.AiGlobalSettingRepository;
-import com.manbo.modules.aiprovider.repository.AiProviderRepository;
-import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
+import com.manbo.modules.aiprovider.dto.CreateProviderConfigRequest;
+import com.manbo.modules.aiprovider.dto.ProviderConfigDTO;
+import com.manbo.modules.aiprovider.dto.ProviderTestResult;
+import com.manbo.modules.aiprovider.dto.UpdateProviderConfigRequest;
+import com.manbo.modules.aiprovider.model.*;
+import com.manbo.modules.aiprovider.repository.AiModelRepository;
+import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.boot.http.client.InetAddressFilter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.net.InetAddress;
 import java.net.URI;
 import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.time.OffsetDateTime;
+import java.util.*;
 
 /**
- * AI 供应商配置服务：供管理后台维护 Provider、默认 Provider 以及语音 ASR/TTS 参数。
+ * AI 供应商配置服务（对应 {@code ai_provider_configs}）。
+ *
+ * <p>核心约束：
+ * <ul>
+ *   <li>列表与详情读取直接返回 {@code api_key_mask}，零解密；</li>
+ *   <li>连通性探活在事务外发起网络请求，并经定制 SQL 回写状态，不递增 {@code version}；</li>
+ *   <li>批量切换默认/启用状态显式递增 {@code version} 并刷新 {@code updated_at}。</li>
+ * </ul>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AiProviderConfigService {
 
-    /**
-     * AI 供应商配置属性（{@code app.ai.*}），legacy 模式下的数据源。
-     */
-    private final AiProviderProperties properties;
-    /**
-     * 供应商注册表：配置变更后调用 reload，使新配置立即生效。
-     */
-    private final AiProviderRegistry registry;
-    /**
-     * Provider 仓储，数据库模式下的数据源；为 {@code null} 时进入 legacy 模式。
-     */
-    private final AiProviderRepository providerRepository;
-    /**
-     * 全局设置仓储（单行表），保存默认对话 Provider 与默认向量 Provider。
-     */
-    private final AiGlobalSettingRepository globalSettingRepository;
-    /**
-     * API Key 加解密服务（AES-256-GCM），负责密文的落库与还原。
-     */
+    private final AiProviderConfigRepository providerConfigRepository;
+    private final AiModelRepository modelRepository;
     private final AesGcmCryptoService cryptoService;
-    /**
-     * 读写锁：读锁保护查询与连通性测试，写锁保护配置变更。
-     */
-    private final ReentrantReadWriteLock rwLock = new ReentrantReadWriteLock();
-    /**
-     * 语音面试配置，ASR/TTS 参数的来源与运行时载体。
-     */
-    private final VoiceInterviewProperties voiceProperties;
-    /**
-     * 语音识别服务，ASR 配置变更后需要 reload 才会生效。
-     */
-    private final QwenAsrService asrService;
-    /**
-     * 语音合成服务，TTS 配置变更后需要 reload 才会生效。
-     */
-    private final QwenTtsService ttsService;
+    private final AiConfigValidator validator;
+    private final CurrentUserContext currentUserContext;
+    private final AiProviderRegistry registry;
+    private final TransactionTemplate transactionTemplate;
 
-    /**
-     * 列出全部 Provider。
-     * <p>API Key 只返回脱敏后的掩码值；默认 Provider 标记来自当前全局设置。
-     *
-     * @return Provider 列表（数据库模式读表，legacy 模式读配置属性）
-     */
-    public List<ProviderDTO> listProviders() {
-        rwLock.readLock().lock();
-        try {
-            AiGlobalSetting setting = getGlobalSettingOrThrow();
-            return providerRepository.findAll().stream()
-                    .map(provider -> ProviderDTO.builder()
-                            .id(provider.getId())
-                            .baseUrl(provider.getBaseUrl())
-                            .maskedApiKey(maskApiKey(decryptApiKey(provider)))
-                            .model(provider.getModel())
-                            .embeddingModel(provider.getEmbeddingModel())
-                            .embeddingDimensions(resolveEmbeddingDimensions(provider.getEmbeddingDimensions()))
-                            .supportsEmbedding(provider.isSupportsEmbedding())
-                            .temperature(provider.getTemperature())
-                            .defaultChatProvider(provider.getId().equals(setting.getDefaultChatProviderId()))
-                            .defaultEmbeddingProvider(provider.getId().equals(setting.getDefaultEmbeddingProviderId()))
-                            .build())
-                    .toList();
-        } finally {
-            rwLock.readLock().unlock();
-        }
+    // ==================== 查询（零解密） ====================
+
+    @Transactional(readOnly = true)
+    public List<ProviderConfigDTO> listVisibleProviders() {
+        Long userId = currentUserContext.currentUserId();
+        return providerConfigRepository.findAllVisibleForUser(userId).stream()
+                .map(this::toDTO)
+                .toList();
     }
 
-    /**
-     * 按 ID 查询单个 Provider。
-     *
-     * @param id Provider ID
-     * @return Provider 详情（API Key 已脱敏）
-     */
-    public ProviderDTO getProvider(String id) {
-        rwLock.readLock().lock();
-        try {
-            AiGlobalSetting setting = getGlobalSettingOrThrow();
-            AiProvider provider = getProviderEntityOrThrow(id);
-            return ProviderDTO.builder()
-                    .id(id)
-                    .baseUrl(provider.getBaseUrl())
-                    .maskedApiKey(maskApiKey(decryptApiKey(provider)))
-                    .model(provider.getModel())
-                    .embeddingModel(provider.getEmbeddingModel())
-                    .embeddingDimensions(resolveEmbeddingDimensions(provider.getEmbeddingDimensions()))
-                    .supportsEmbedding(provider.isSupportsEmbedding())
-                    .temperature(provider.getTemperature())
-                    .defaultChatProvider(id.equals(setting.getDefaultChatProviderId()))
-                    .defaultEmbeddingProvider(id.equals(setting.getDefaultEmbeddingProviderId()))
-                    .build();
-        } finally {
-            rwLock.readLock().unlock();
-        }
+    @Transactional(readOnly = true)
+    public List<ProviderConfigDTO> listProvidersByScope(AiScope scope) {
+        AiScope targetScope = scope == null ? AiScope.SYSTEM : scope;
+        Long ownerKey = resolveOwnerKeyForScope(targetScope);
+        return providerConfigRepository.findByScopeAndOwnerKeyOrderByPriorityAscIdAsc(targetScope, ownerKey).stream()
+                .map(this::toDTO)
+                .toList();
     }
 
-    /**
-     * 查询当前默认的对话 Provider 与向量 Provider。
-     *
-     * @return 默认 Provider 配置
-     */
-    public DefaultProviderDTO getDefaultProvider() {
-        rwLock.readLock().lock();
-        try {
-            AiGlobalSetting setting = getGlobalSettingOrThrow();
-            return new DefaultProviderDTO(
-                    setting.getDefaultChatProviderId(),
-                    setting.getDefaultEmbeddingProviderId());
-        } finally {
-            rwLock.readLock().unlock();
-        }
+    @Transactional(readOnly = true)
+    public ProviderConfigDTO getProvider(Long id) {
+        AiProviderConfig entity = getProviderOrThrow(id);
+        validator.validateReadable(entity.getScope(), entity.getOwnerUserId(), currentUserContext.currentUserId());
+        return toDTO(entity);
     }
 
-    /**
-     * 查询语音识别（ASR）配置。
-     *
-     * @return ASR 配置（API Key 已脱敏）
-     */
-    public AsrConfigDTO getAsrConfig() {
-        rwLock.readLock().lock();
-        try {
-            VoiceInterviewProperties.AsrConfig asr = voiceProperties.getQwen().getAsr();
-            return AsrConfigDTO.builder()
-                    .url(asr.getUrl())
-                    .model(asr.getModel())
-                    .maskedApiKey(maskApiKey(asr.getApiKey()))
-                    .language(asr.getLanguage())
-                    .format(asr.getFormat())
-                    .sampleRate(asr.getSampleRate())
-                    .enableTurnDetection(asr.isEnableTurnDetection())
-                    .turnDetectionType(asr.getTurnDetectionType())
-                    .turnDetectionThreshold(asr.getTurnDetectionThreshold())
-                    .turnDetectionSilenceDurationMs(asr.getTurnDetectionSilenceDurationMs())
-                    .build();
-        } finally {
-            rwLock.readLock().unlock();
-        }
-    }
+    // ==================== 写入 ====================
 
-    /**
-     * 查询语音合成（TTS）配置。
-     *
-     * @return TTS 配置（API Key 已脱敏）
-     */
-    public TtsConfigDTO getTtsConfig() {
-        rwLock.readLock().lock();
-        try {
-            VoiceInterviewProperties.QwenTtsConfig tts = voiceProperties.getQwen().getTts();
-            return TtsConfigDTO.builder()
-                    .model(tts.getModel())
-                    .maskedApiKey(maskApiKey(tts.getApiKey()))
-                    .voice(tts.getVoice())
-                    .format(tts.getFormat())
-                    .sampleRate(tts.getSampleRate())
-                    .mode(tts.getMode())
-                    .languageType(tts.getLanguageType())
-                    .speechRate(tts.getSpeechRate())
-                    .volume(tts.getVolume())
-                    .build();
-        } finally {
-            rwLock.readLock().unlock();
-        }
-    }
-
-    /**
-     * 对指定 Provider 做连通性测试。
-     * <p>真正发起一次 {@code max_tokens=1} 的对话请求，能同时验证地址、密钥与模型可用性。
-     *
-     * @param id Provider ID
-     * @return 测试结果（失败时携带状态码与响应摘要）
-     */
-    public ProviderTestResult testProvider(String id) {
-        rwLock.readLock().lock();
-        try {
-            ProviderRuntimeConfig config = getProviderRuntimeConfigOrThrow(id);
-
-            return doTestProvider(config, id);
-        } finally {
-            rwLock.readLock().unlock();
-        }
-    }
-
-    /**
-     * 测试 ASR 服务是否可达。
-     * <p>仅做 TCP 端口连通性探测，不校验 API Key、模型权限与识别能力。
-     *
-     * @return 测试结果
-     */
-    public ProviderTestResult testAsrConfig() {
-        rwLock.readLock().lock();
-        try {
-            VoiceInterviewProperties.AsrConfig asr = voiceProperties.getQwen().getAsr();
-            try {
-                java.net.URI wsUri = java.net.URI.create(asr.getUrl());
-                String host = wsUri.getHost();
-                int port = wsUri.getPort() > 0 ? wsUri.getPort() : (wsUri.getScheme().equals("wss") ? 443 : 80);
-                java.net.InetSocketAddress address = new java.net.InetSocketAddress(host, port);
-                java.net.Socket socket = new java.net.Socket();
-                socket.connect(address, 5000);
-                socket.close();
-                return ProviderTestResult.builder()
-                        .success(true)
-                        .message("ASR 服务网络端口可达: " + host + "；尚未验证 API Key、模型权限及语音识别能力")
-                        .model(asr.getModel())
-                        .build();
-            } catch (Exception e) {
-                return ProviderTestResult.builder()
-                        .success(false)
-                        .message("ASR 连接失败: " + e.getMessage())
-                        .model(asr.getModel())
-                        .build();
-            }
-        } finally {
-            rwLock.readLock().unlock();
-        }
-    }
-
-    /**
-     * 新增 Provider。
-     * <p>API Key 经 {@link AesGcmCryptoService} 加密后入库（密文自带 IV，无需单独存储）；
-     * 落库后立即 {@link AiProviderRegistry#reload()} 让注册表重建客户端。
-     *
-     * @param request 新增请求
-     */
     @Transactional
-    public void createProvider(CreateProviderRequest request) {
-        rwLock.writeLock().lock();
-        try {
-            String providerId = trimOrNull(request.id());
-            if (providerRepository.existsById(providerId)) {
-                throw new BusinessException(ErrorCode.PROVIDER_ALREADY_EXISTS, "Provider '" + request.id() + "' 已存在");
-            }
-            String baseUrl = requireNonBlank(request.baseUrl(), "baseUrl");
-            String model = requireNonBlank(request.model(), "model");
-            String apiKey = requireNonBlank(request.apiKey(), "apiKey");
-            String embeddingModel = trimOrNull(request.embeddingModel());
-            Integer embeddingDimensions = resolveEmbeddingDimensions(request.embeddingDimensions());
-            boolean supportsEmbedding = request.supportsEmbedding() != null
-                    ? request.supportsEmbedding()
-                    : embeddingModel != null;
-            validateEmbeddingConfig(supportsEmbedding, embeddingModel, embeddingDimensions);
+    public ProviderConfigDTO createProvider(CreateProviderConfigRequest request) {
+        AiScope scope = request.scope() != null ? request.scope() : AiScope.SYSTEM;
+        Long ownerUserId = scope == AiScope.SYSTEM ? null : currentUserContext.currentUserId();
+        Long ownerKey = scope == AiScope.SYSTEM ? CurrentUserContext.SYSTEM_OWNER_KEY : ownerUserId;
 
-            String ciphertext = cryptoService.encrypt(apiKey);
-            providerRepository.save(AiProvider.builder()
-                    .id(providerId)
-                    .baseUrl(baseUrl)
-                    .apiKeyCiphertext(ciphertext)
-                    .model(model)
-                    .embeddingModel(embeddingModel)
-                    .embeddingDimensions(embeddingDimensions)
-                    .supportsEmbedding(supportsEmbedding)
-                    .temperature(request.temperature())
-                    .enabled(true)
-                    .builtin(false)
-                    .build());
-            registry.reload();
-            log.info("已创建供应商：id={}, baseUrl={}, model={}", providerId, baseUrl, model);
-        } finally {
-            rwLock.writeLock().unlock();
+        validator.validateScopeAndOwner(scope, ownerUserId);
+        validator.validateWritable(scope, ownerUserId, currentUserContext.currentUserId(), currentUserContext.isAdmin());
+
+        String providerCode = trimOrNull(request.providerCode());
+        if (providerCode != null && providerConfigRepository.existsByScopeAndOwnerKeyAndProviderCode(scope, ownerKey, providerCode)) {
+            throw new BusinessException(ErrorCode.PROVIDER_ALREADY_EXISTS,
+                    "供应商编码 '" + providerCode + "' 在当前作用域下已存在");
         }
+
+        List<String> normalizedProtocols = normalizeProtocols(request.supportedProtocols());
+        String defaultProtocol = trimOrNull(request.defaultProtocol());
+        String plainApiKey = trimOrNull(request.apiKey());
+        boolean enabled = request.enabled() == null || request.enabled();
+        boolean isDefault = Boolean.TRUE.equals(request.defaultProvider());
+
+        AiProviderConfig entity = AiProviderConfig.builder()
+                .scope(scope)
+                .ownerUserId(ownerUserId)
+                .providerCode(providerCode)
+                .displayName(trimOrNull(request.displayName()))
+                .vendorType(request.vendorType())
+                .baseUrl(stripTrailingSlashes(request.baseUrl()))
+                .apiKeyEncrypted(plainApiKey != null ? cryptoService.encrypt(plainApiKey) : null)
+                .apiKeyMask(ApiKeyMasker.mask(plainApiKey))
+                .defaultProtocol(defaultProtocol)
+                .supportedProtocols(normalizedProtocols)
+                .protocolConfigs(copyProtocolConfigs(request.protocolConfigs()))
+                .extraHeaders(copyStringMap(request.extraHeaders()))
+                .extraConfig(copyObjectMap(request.extraConfig()))
+                .timeoutMs(request.timeoutMs() != null ? request.timeoutMs() : 30000)
+                .maxRetries(request.maxRetries() != null ? request.maxRetries() : (short) 2)
+                .enabled(enabled)
+                .defaultProvider(isDefault)
+                .priority(request.priority() != null ? request.priority() : 100)
+                .lastTestStatus(ProviderTestStatus.UNTESTED)
+                .build();
+
+        validator.validateProviderConfig(entity);
+
+        if (isDefault) {
+            providerConfigRepository.clearDefaultByScopeAndOwnerKey(scope, ownerKey, OffsetDateTime.now());
+        }
+
+        AiProviderConfig saved = providerConfigRepository.save(entity);
+        registry.reload();
+        log.info("创建 AI 供应商配置成功: id={}, scope={}, code={}", saved.getId(), saved.getScope(), saved.getProviderCode());
+        return toDTO(saved);
     }
 
-    /**
-     * 更新 Provider 配置。
-     * <p>只有显式传入的字段才会被覆盖：传 {@code null} 表示保持原值，
-     * 传空字符串视为非法参数并直接报错，避免把已有配置误清空。
-     *
-     * @param id      Provider ID
-     * @param request 更新请求
-     */
     @Transactional
-    public void updateProvider(String id, UpdateProviderRequest request) {
-        rwLock.writeLock().lock();
-        try {
-            AiProvider provider = getProviderEntityOrThrow(id);
+    public ProviderConfigDTO updateProvider(Long id, UpdateProviderConfigRequest request) {
+        AiProviderConfig entity = getProviderOrThrow(id);
+        validator.validateWritable(entity.getScope(), entity.getOwnerUserId(),
+                currentUserContext.currentUserId(), currentUserContext.isAdmin());
 
-            String trimmedBaseUrl = trimOrNull(request.baseUrl());
-            if (request.baseUrl() != null && trimmedBaseUrl == null) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "baseUrl 不能为空字符串");
-            }
-            String trimmedModel = trimOrNull(request.model());
-            if (request.model() != null && trimmedModel == null) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "model 不能为空字符串");
-            }
-            String trimmedApiKey = trimOrNull(request.apiKey());
-            if (request.apiKey() != null && trimmedApiKey == null) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "apiKey 不能为空字符串");
-            }
+        boolean connectivityChanged = false;
 
-            if (trimmedBaseUrl != null) provider.setBaseUrl(trimmedBaseUrl);
-            if (trimmedModel != null) provider.setModel(trimmedModel);
-            if (request.embeddingModel() != null) {
-                provider.setEmbeddingModel(trimOrNull(request.embeddingModel()));
-            }
-            if (request.embeddingDimensions() != null) {
-                provider.setEmbeddingDimensions(resolveEmbeddingDimensions(request.embeddingDimensions()));
-            }
-            if (request.supportsEmbedding() != null) {
-                provider.setSupportsEmbedding(request.supportsEmbedding());
-            }
-            validateEmbeddingConfig(
-                    provider.isSupportsEmbedding(),
-                    provider.getEmbeddingModel(),
-                    resolveEmbeddingDimensions(provider.getEmbeddingDimensions()));
-            if (request.temperature() != null) {
-                provider.setTemperature(request.temperature());
-            }
-            if (trimmedApiKey != null) {
-                provider.setApiKeyCiphertext(cryptoService.encrypt(trimmedApiKey));
-            }
-
-            providerRepository.save(provider);
-            registry.reload();
-            log.info("更新供应商: id={}", id);
-        } finally {
-            rwLock.writeLock().unlock();
+        if (request.displayName() != null) {
+            entity.setDisplayName(trimOrNull(request.displayName()));
         }
+        if (request.vendorType() != null) {
+            entity.setVendorType(request.vendorType());
+        }
+        if (request.baseUrl() != null) {
+            String normalizedUrl = stripTrailingSlashes(request.baseUrl());
+            if (!Objects.equals(entity.getBaseUrl(), normalizedUrl)) {
+                entity.setBaseUrl(normalizedUrl);
+                connectivityChanged = true;
+            }
+        }
+        if (Boolean.TRUE.equals(request.clearApiKey())) {
+            entity.setApiKeyEncrypted(null);
+            entity.setApiKeyMask(null);
+            connectivityChanged = true;
+        } else if (request.apiKey() != null) {
+            String plainApiKey = trimOrNull(request.apiKey());
+            if (plainApiKey == null) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "apiKey 不能为空白；如需清空密钥请传 clearApiKey=true");
+            }
+            entity.setApiKeyEncrypted(cryptoService.encrypt(plainApiKey));
+            entity.setApiKeyMask(ApiKeyMasker.mask(plainApiKey));
+            connectivityChanged = true;
+        }
+        if (request.supportedProtocols() != null) {
+            entity.setSupportedProtocols(normalizeProtocols(request.supportedProtocols()));
+            connectivityChanged = true;
+        }
+        if (request.defaultProtocol() != null) {
+            entity.setDefaultProtocol(trimOrNull(request.defaultProtocol()));
+            connectivityChanged = true;
+        }
+        if (request.protocolConfigs() != null) {
+            entity.setProtocolConfigs(copyProtocolConfigs(request.protocolConfigs()));
+            connectivityChanged = true;
+        }
+        if (request.extraHeaders() != null) {
+            entity.setExtraHeaders(copyStringMap(request.extraHeaders()));
+            connectivityChanged = true;
+        }
+        if (request.extraConfig() != null) {
+            entity.setExtraConfig(copyObjectMap(request.extraConfig()));
+        }
+        if (request.timeoutMs() != null) {
+            entity.setTimeoutMs(request.timeoutMs());
+        }
+        if (request.maxRetries() != null) {
+            entity.setMaxRetries(request.maxRetries());
+        }
+        if (request.priority() != null) {
+            entity.setPriority(request.priority());
+        }
+        if (request.enabled() != null && entity.isEnabled() != request.enabled()) {
+            if (!request.enabled()) {
+                validator.validateProviderDisableable(entity);
+            }
+            entity.setEnabled(request.enabled());
+        }
+
+        if (connectivityChanged) {
+            entity.setLastTestStatus(ProviderTestStatus.UNTESTED);
+        }
+
+        validator.validateProviderConfig(entity);
+        AiProviderConfig saved = providerConfigRepository.save(entity);
+        registry.reload();
+        log.info("更新 AI 供应商配置成功: id={}, code={}, version={}", saved.getId(), saved.getProviderCode(), saved.getVersion());
+        return toDTO(saved);
     }
 
-    /**
-     * 删除 Provider。
-     * <p>默认对话或默认向量 Provider 不允许删除，需先切换默认项。
-     *
-     * @param id Provider ID
-     */
     @Transactional
-    public void deleteProvider(String id) {
-        rwLock.writeLock().lock();
-        try {
-            AiGlobalSetting setting = getGlobalSettingOrThrow();
-            if (id.equals(setting.getDefaultChatProviderId()) || id.equals(setting.getDefaultEmbeddingProviderId())) {
-                throw new BusinessException(ErrorCode.PROVIDER_DEFAULT_CANNOT_DELETE,
-                        "默认 Provider '" + id + "' 不可删除，请先切换默认 Provider");
-            }
-            getProviderEntityOrThrow(id);
-
-            providerRepository.deleteById(id);
-            registry.reload();
-            log.info("Deleted provider: id={}", id);
-        } finally {
-            rwLock.writeLock().unlock();
+    public void setProviderEnabled(Long id, boolean enabled) {
+        AiProviderConfig entity = getProviderOrThrow(id);
+        validator.validateWritable(entity.getScope(), entity.getOwnerUserId(),
+                currentUserContext.currentUserId(), currentUserContext.isAdmin());
+        if (!enabled) {
+            validator.validateProviderDisableable(entity);
         }
+        if (entity.isEnabled() == enabled) {
+            return;
+        }
+        providerConfigRepository.updateEnabledById(id, enabled, OffsetDateTime.now());
+        registry.reload();
+        log.info("变更 AI 供应商启用状态: id={}, enabled={}", id, enabled);
     }
 
-    /**
-     * 切换默认对话 Provider。
-     *
-     * @param request 默认 Provider 请求
-     */
     @Transactional
-    public void updateDefaultProvider(DefaultProviderDTO request) {
-        rwLock.writeLock().lock();
-        try {
-            String providerId = trimOrNull(request.defaultProvider());
-            if (providerId == null) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "defaultProvider 不能为空");
-            }
-            getProviderEntityOrThrow(providerId);
-            AiGlobalSetting setting = getGlobalSettingOrThrow();
-            setting.setDefaultChatProviderId(providerId);
-            globalSettingRepository.save(setting);
-            registry.reload();
-            log.info("Updated default provider: {}", providerId);
-        } finally {
-            rwLock.writeLock().unlock();
+    public void setDefaultProvider(Long id) {
+        AiProviderConfig entity = getProviderOrThrow(id);
+        validator.validateWritable(entity.getScope(), entity.getOwnerUserId(),
+                currentUserContext.currentUserId(), currentUserContext.isAdmin());
+        if (!entity.isEnabled()) {
+            throw new BusinessException(ErrorCode.AI_DEFAULT_CANNOT_DISABLE_OR_DELETE,
+                    "禁用的供应商不能设为默认供应商");
         }
+        if (entity.isDefaultProvider()) {
+            return;
+        }
+        Long ownerKey = entity.getScope() == AiScope.SYSTEM
+                ? CurrentUserContext.SYSTEM_OWNER_KEY
+                : entity.getOwnerUserId();
+        providerConfigRepository.clearDefaultByScopeAndOwnerKey(entity.getScope(), ownerKey, OffsetDateTime.now());
+
+        AiProviderConfig refreshed = getProviderOrThrow(id);
+        refreshed.setDefaultProvider(true);
+        providerConfigRepository.save(refreshed);
+        registry.reload();
+        log.info("切换默认 AI 供应商成功: id={}, scope={}, code={}", id, refreshed.getScope(), refreshed.getProviderCode());
     }
 
-    /**
-     * 切换默认向量（Embedding）Provider。
-     * <p>目标 Provider 必须声明支持 Embedding 且配置了向量模型，否则拒绝切换。
-     *
-     * @param request 默认向量 Provider 请求
-     */
     @Transactional
-    public void updateDefaultEmbeddingProvider(DefaultProviderDTO request) {
-        rwLock.writeLock().lock();
-        try {
-            String providerId = trimOrNull(request.defaultEmbeddingProvider());
-            if (providerId == null) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST, "defaultEmbeddingProvider 不能为空");
-            }
-            AiProvider provider = getProviderEntityOrThrow(providerId);
-            String embeddingModel = trimOrNull(provider.getEmbeddingModel());
-            if (!provider.isSupportsEmbedding() || embeddingModel == null) {
-                throw new BusinessException(ErrorCode.BAD_REQUEST,
-                        "Provider '" + providerId + "' 不支持 Embedding，不能设为默认向量服务");
-            }
-            validateEmbeddingConfig(
-                    true,
-                    embeddingModel,
-                    resolveEmbeddingDimensions(provider.getEmbeddingDimensions()));
-            AiGlobalSetting setting = getGlobalSettingOrThrow();
-            setting.setDefaultEmbeddingProviderId(providerId);
-            globalSettingRepository.save(setting);
-            registry.reload();
-            log.info("Updated default embedding provider: {}", providerId);
-        } finally {
-            rwLock.writeLock().unlock();
-        }
+    public void deleteProvider(Long id) {
+        AiProviderConfig entity = getProviderOrThrow(id);
+        validator.validateWritable(entity.getScope(), entity.getOwnerUserId(),
+                currentUserContext.currentUserId(), currentUserContext.isAdmin());
+        long modelCount = modelRepository.countByProviderId(id);
+        validator.validateProviderDeletable(entity, modelCount);
+
+        providerConfigRepository.delete(entity);
+        registry.reload();
+        log.info("删除 AI 供应商配置成功: id={}, code={}", id, entity.getProviderCode());
     }
 
-    /**
-     * 更新语音识别（ASR）配置。
-     * <p>改动先落到运行时属性，再落盘到 YAML，最后 reload ASR 服务；
-     * API Key 会同时同步给 TTS（百炼 ASR/TTS 共用同一把 Key）。
-     *
-     * @param request ASR 配置更新请求
-     */
-    public void updateAsrConfig(AsrConfigRequest request) {
-        rwLock.writeLock().lock();
-        try {
-            VoiceInterviewProperties.AsrConfig asr = voiceProperties.getQwen().getAsr();
-            VoiceInterviewProperties.QwenTtsConfig tts = voiceProperties.getQwen().getTts();
-            if (request.url() != null) asr.setUrl(request.url());
-            if (request.model() != null) asr.setModel(request.model());
-            if (request.language() != null) asr.setLanguage(request.language());
-            if (request.format() != null) asr.setFormat(request.format());
-            if (request.sampleRate() != null) asr.setSampleRate(request.sampleRate());
-            if (request.enableTurnDetection() != null) asr.setEnableTurnDetection(request.enableTurnDetection());
-            if (request.turnDetectionType() != null) asr.setTurnDetectionType(request.turnDetectionType());
-            if (request.turnDetectionThreshold() != null)
-                asr.setTurnDetectionThreshold(request.turnDetectionThreshold());
-            if (request.turnDetectionSilenceDurationMs() != null)
-                asr.setTurnDetectionSilenceDurationMs(request.turnDetectionSilenceDurationMs());
-            if (request.apiKey() != null) {
-                asr.setApiKey(request.apiKey());
-                tts.setApiKey(request.apiKey());
-            }
-
-            asrService.reload(voiceProperties);
-            if (request.apiKey() != null) {
-                ttsService.reload(voiceProperties);
-            }
-            log.info("Updated ASR config");
-        } finally {
-            rwLock.writeLock().unlock();
-        }
-    }
-
-    /**
-     * 更新语音合成（TTS）配置。
-     * <p>与 {@link #updateAsrConfig} 对称：改动落属性后落盘 YAML 并 reload TTS 服务，
-     * API Key 同时同步给 ASR。
-     *
-     * @param request TTS 配置更新请求
-     */
-    public void updateTtsConfig(TtsConfigRequest request) {
-        rwLock.writeLock().lock();
-        try {
-            VoiceInterviewProperties.AsrConfig asr = voiceProperties.getQwen().getAsr();
-            VoiceInterviewProperties.QwenTtsConfig tts = voiceProperties.getQwen().getTts();
-            if (request.model() != null) tts.setModel(request.model());
-            if (request.voice() != null) tts.setVoice(request.voice());
-            if (request.format() != null) tts.setFormat(request.format());
-            if (request.sampleRate() != null) tts.setSampleRate(request.sampleRate());
-            if (request.mode() != null) tts.setMode(request.mode());
-            if (request.languageType() != null) tts.setLanguageType(request.languageType());
-            if (request.speechRate() != null) tts.setSpeechRate(request.speechRate());
-            if (request.volume() != null) tts.setVolume(request.volume());
-            if (request.apiKey() != null) {
-                tts.setApiKey(request.apiKey());
-                asr.setApiKey(request.apiKey());
-            }
-
-            ttsService.reload(voiceProperties);
-            if (request.apiKey() != null) {
-                asrService.reload(voiceProperties);
-            }
-            log.info("Updated TTS config");
-        } finally {
-            rwLock.writeLock().unlock();
-        }
-    }
-
-    /**
-     * 手动触发供应商注册表重载，使缓存的客户端按当前配置重建。
-     */
     public void reloadProviders() {
         registry.reload();
-        log.info("Manual provider reload triggered");
+        log.info("已手动触发 AI 客户端缓存重载");
     }
 
-    /**
-     * 按 ID 取 Provider 实体，不存在时抛业务异常。
-     *
-     * @param id Provider ID
-     * @return Provider 实体
-     */
-    AiProvider getProviderEntityOrThrow(String id) {
-        return providerRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(ErrorCode.PROVIDER_NOT_FOUND,
-                        "Provider '" + id + "' 不存在"));
-    }
+    // ==================== 连通性探活（事务外发请求 + 定制 SQL 回写不递增 version） ====================
 
     /**
-     * 读取全局设置单行记录，未初始化时抛业务异常。
+     * 对指定供应商执行连通性探活（不加外层事务，避免外部网络耗时占用数据库连接）。
      *
-     * @return 全局设置
+     * @param providerId 供应商 ID
+     * @param modelId    可选：指定用于探测的模型 ID；为空时自动选取该供应商下优先级最高的启用模型
      */
-    private AiGlobalSetting getGlobalSettingOrThrow() {
-        return globalSettingRepository.findById(AiGlobalSetting.SINGLETON_ID)
-                .orElseThrow(() -> new BusinessException(ErrorCode.PROVIDER_CONFIG_READ_FAILED,
-                        "默认 Provider 配置未初始化"));
+    public ProviderTestResult testProvider(Long providerId, Long modelId) {
+        ProbeSnapshot snapshot = transactionTemplate.execute(status -> loadProbeSnapshot(providerId, modelId));
+        if (snapshot == null) {
+            throw new BusinessException(ErrorCode.PROVIDER_NOT_FOUND, "供应商不存在: " + providerId);
+        }
+
+        // 发请求前再做一次 base_url 与作用域 SSRF 校验（防历史脏数据）
+        validator.validateBaseUrl(snapshot.baseUrl(), snapshot.scope(), snapshot.supportedProtocols());
+
+        ProviderTestResult result = executeProbeHttp(snapshot);
+        ProviderTestStatus testStatus = result.success() ? ProviderTestStatus.SUCCESS : ProviderTestStatus.FAILED;
+
+        // 严格走定制 SQL 回写，不递增 version、不刷新 updated_at
+        transactionTemplate.executeWithoutResult(status ->
+                providerConfigRepository.updateTestStatus(providerId, OffsetDateTime.now(), testStatus));
+
+        return result;
     }
 
-    /**
-     * 从数据库读取 Provider 并解密 API Key，组装成运行时配置。
-     *
-     * @param id Provider ID
-     * @return 运行时配置（含明文 API Key）
-     */
-    private ProviderRuntimeConfig getProviderRuntimeConfigOrThrow(String id) {
-        AiProvider provider = getProviderEntityOrThrow(id);
-        return new ProviderRuntimeConfig(
+    private ProbeSnapshot loadProbeSnapshot(Long providerId, Long modelId) {
+        AiProviderConfig provider = getProviderOrThrow(providerId);
+        validator.validateWritable(provider.getScope(), provider.getOwnerUserId(),
+                currentUserContext.currentUserId(), currentUserContext.isAdmin());
+
+        AiModel targetModel;
+        if (modelId != null) {
+            targetModel = modelRepository.findById(modelId)
+                    .filter(m -> Objects.equals(m.getProviderId(), providerId))
+                    .orElseThrow(() -> new BusinessException(ErrorCode.AI_MODEL_NOT_FOUND,
+                            "供应商下不存在指定模型: " + modelId));
+        } else {
+            targetModel = modelRepository.findByProviderIdAndEnabledTrueOrderByPriorityAscIdAsc(providerId)
+                    .stream()
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(ErrorCode.AI_MODEL_NOT_CONFIGURED,
+                            "该供应商下尚未配置启用模型，请先添加至少一个模型后再测试连通性"));
+        }
+
+        String effectiveProtocol = StringUtils.hasText(targetModel.getApiProtocol())
+                ? targetModel.getApiProtocol().trim()
+                : provider.getDefaultProtocol();
+
+        String plainApiKey = StringUtils.hasText(provider.getApiKeyEncrypted())
+                ? cryptoService.decrypt(provider.getApiKeyEncrypted())
+                : null;
+
+        Map<String, String> mergedHeaders = new LinkedHashMap<>();
+        if (provider.getExtraHeaders() != null) {
+            mergedHeaders.putAll(provider.getExtraHeaders());
+        }
+        String customEndpointPath = null;
+        if (provider.getProtocolConfigs() != null && provider.getProtocolConfigs().containsKey(effectiveProtocol)) {
+            AiProviderConfig.ProtocolEndpointConfig epCfg = provider.getProtocolConfigs().get(effectiveProtocol);
+            if (epCfg != null) {
+                customEndpointPath = trimOrNull(epCfg.getEndpointPath());
+                if (epCfg.getHeaders() != null) {
+                    mergedHeaders.putAll(epCfg.getHeaders());
+                }
+            }
+        }
+
+        return new ProbeSnapshot(
+                provider.getId(),
+                provider.getScope(),
                 provider.getBaseUrl(),
-                decryptApiKey(provider),
-                provider.getModel(),
-                provider.getEmbeddingModel(),
-                resolveEmbeddingDimensions(provider.getEmbeddingDimensions()),
-                provider.isSupportsEmbedding(),
-                provider.getTemperature()
+                plainApiKey,
+                effectiveProtocol,
+                customEndpointPath,
+                provider.getSupportedProtocols() != null ? List.copyOf(provider.getSupportedProtocols()) : List.of(),
+                mergedHeaders,
+                targetModel.getModelName(),
+                provider.getTimeoutMs() != null ? provider.getTimeoutMs() : 10000
         );
     }
 
-    /**
-     * 解密 Provider 的 API Key。
-     * <p>密文格式为 {@code Base64(IV + 密文 + AuthTag)}，IV 已包含在密文串内；
-     * 密文为空时返回空串，表示该 Provider 尚未配置密钥。
-     *
-     * @param provider AI 提供商实体
-     * @return 解密后的 API Key
-     */
-    private String decryptApiKey(AiProvider provider) {
-        String ciphertext = provider.getApiKeyCiphertext();
-        if (ciphertext == null || ciphertext.isBlank()) {
-            return "";
+    private ProviderTestResult executeProbeHttp(ProbeSnapshot snapshot) {
+        try {
+            int readTimeoutMs = Math.clamp(snapshot.timeoutMs(), 3000, 15000);
+            HttpClientSettings settings = HttpClientSettings.defaults()
+                    .withConnectTimeout(Duration.ofSeconds(5))
+                    .withReadTimeout(Duration.ofMillis(readTimeoutMs))
+                    .withRedirects(HttpRedirects.DONT_FOLLOW)
+                    .withInetAddressFilter(buildInetAddressFilter(snapshot.scope()));
+
+            RestClient.Builder builder = RestClient.builder()
+                    .requestFactory(ClientHttpRequestFactoryBuilder.jdk().build(settings));
+
+            // 鉴权头：Anthropic 默认 x-api-key，其余默认 Bearer（若有密钥）
+            if (StringUtils.hasText(snapshot.plainApiKey())) {
+                if (AiProtocol.ANTHROPIC_MESSAGES.name().equals(snapshot.effectiveProtocol())) {
+                    builder.defaultHeader("x-api-key", snapshot.plainApiKey());
+                } else {
+                    builder.defaultHeader("Authorization", "Bearer " + snapshot.plainApiKey());
+                }
+            }
+            if (AiProtocol.ANTHROPIC_MESSAGES.name().equals(snapshot.effectiveProtocol())
+                    && !snapshot.headers().containsKey("anthropic-version")) {
+                builder.defaultHeader("anthropic-version", "2023-06-01");
+            }
+            snapshot.headers().forEach(builder::defaultHeader);
+
+            RestClient restClient = builder.build();
+            String targetUrl = resolveProbeUrl(snapshot.baseUrl(), snapshot.effectiveProtocol(), snapshot.customEndpointPath());
+            Map<String, Object> body = buildProbeRequestBody(snapshot.effectiveProtocol(), snapshot.modelName());
+
+            restClient.post()
+                    .uri(URI.create(targetUrl))
+                    .body(body)
+                    .retrieve()
+                    .toEntity(String.class);
+
+            log.info("AI 供应商连通性探测成功: providerId={}, protocol={}, url={}, model={}",
+                    snapshot.providerId(), snapshot.effectiveProtocol(), targetUrl, snapshot.modelName());
+            return ProviderTestResult.builder()
+                    .success(true)
+                    .message("连接成功")
+                    .model(snapshot.modelName())
+                    .build();
+        } catch (RestClientResponseException e) {
+            String summary = abbreviate(e.getResponseBodyAsString());
+            log.warn("AI 供应商连通性探测失败(HTTP {}): providerId={}, protocol={}, body={}",
+                    e.getStatusCode().value(), snapshot.providerId(), snapshot.effectiveProtocol(), summary);
+            return ProviderTestResult.builder()
+                    .success(false)
+                    .message("连接失败: HTTP " + e.getStatusCode().value() + ", body=" + summary)
+                    .model(snapshot.modelName())
+                    .build();
+        } catch (Exception e) {
+            log.warn("AI 供应商连通性探测异常: providerId={}, protocol={}, error={}",
+                    snapshot.providerId(), snapshot.effectiveProtocol(), e.getMessage());
+            return ProviderTestResult.builder()
+                    .success(false)
+                    .message("连接失败: " + e.getMessage())
+                    .model(snapshot.modelName())
+                    .build();
         }
-        return cryptoService.decrypt(ciphertext);
     }
 
-    /**
-     * API Key 脱敏：保留前 3 位与后 3 位，中间用 {@code ***} 代替。
-     * <p>长度不足 7 位时整体返回 {@code ***}，避免泄露短密钥的全部内容。
-     *
-     * @param apiKey 明文 API Key
-     * @return 脱敏后的字符串
-     */
-    String maskApiKey(String apiKey) {
-        if (apiKey == null || apiKey.length() <= 6) {
-            return "***";
+    private InetAddressFilter buildInetAddressFilter(AiScope scope) {
+        if (scope == AiScope.USER) {
+            return InetAddressFilter.externalAddresses();
         }
-        return apiKey.substring(0, 3) + "***" + apiKey.substring(apiKey.length() - 3);
+        return InetAddressFilter.externalAddresses()
+                .or(InetAddressFilter.adapt(InetAddress::isLoopbackAddress))
+                .or(InetAddressFilter.adapt(InetAddress::isSiteLocalAddress))
+                .or("198.18.0.0/15");
     }
 
-    /**
-     * 压缩响应体用于日志与前端展示：合并空白并截断到 200 字符。
-     *
-     * @param text 原始响应体
-     * @return 摘要文本
-     */
-    private String abbreviate(String text) {
-        if (text == null || text.isBlank()) {
-            return "[no body]";
+    private String resolveProbeUrl(String baseUrl, String protocol, String customEndpointPath) {
+        String normalizedBase = stripTrailingSlashes(baseUrl);
+        String endpointPath = StringUtils.hasText(customEndpointPath)
+                ? (customEndpointPath.startsWith("/") ? customEndpointPath : "/" + customEndpointPath)
+                : defaultEndpointPath(protocol);
+        return normalizedBase + endpointPath;
+    }
+
+    private String defaultEndpointPath(String protocol) {
+        return switch (protocol) {
+            case "OPENAI_RESPONSES" -> "/responses";
+            case "OPENAI_EMBEDDINGS" -> "/embeddings";
+            case "ANTHROPIC_MESSAGES" -> "/messages";
+            case "OLLAMA_CHAT" -> "/api/chat";
+            case "OLLAMA_EMBED" -> "/api/embed";
+            default -> "/chat/completions";
+        };
+    }
+
+    private Map<String, Object> buildProbeRequestBody(String protocol, String modelName) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", modelName);
+        switch (protocol) {
+            case "OPENAI_EMBEDDINGS", "OLLAMA_EMBED" -> body.put("input", "ping");
+            case "OPENAI_RESPONSES" -> {
+                body.put("input", "Reply OK");
+                body.put("max_output_tokens", 1);
+            }
+            case "OLLAMA_CHAT" -> {
+                body.put("messages", List.of(Map.of("role", "user", "content", "Reply OK")));
+                body.put("stream", false);
+            }
+            default -> {
+                body.put("messages", List.of(Map.of("role", "user", "content", "Reply with OK only.")));
+                body.put("max_tokens", 1);
+            }
         }
-        String normalized = text.replaceAll("\\s+", " ").trim();
-        if (normalized.length() <= 200) {
-            return normalized;
+        return body;
+    }
+
+    // ==================== 辅助方法 ====================
+
+    AiProviderConfig getProviderOrThrow(Long id) {
+        return providerConfigRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PROVIDER_NOT_FOUND, "AI 供应商不存在: " + id));
+    }
+
+    private Long resolveOwnerKeyForScope(AiScope scope) {
+        if (scope == AiScope.SYSTEM) {
+            return CurrentUserContext.SYSTEM_OWNER_KEY;
         }
-        return normalized.substring(0, 200) + "...";
+        return currentUserContext.currentUserId();
     }
 
-    /**
-     * 构造连通性测试的候选地址：统一补齐 {@code /v1} 后追加 {@code /chat/completions}。
-     *
-     * @param baseUrl Provider 根地址
-     * @return 候选地址列表（用 LinkedHashSet 去重并保持顺序）
-     */
-    private List<String> buildConnectivityTestUrls(String baseUrl) {
-        String normalizedBaseUrl = OpenAiClientFactory.normalizeBaseUrl(baseUrl);
-        LinkedHashSet<String> candidateUrls = new LinkedHashSet<>();
-        candidateUrls.add(normalizedBaseUrl + "/chat/completions");
-        return List.copyOf(candidateUrls);
+    private ProviderConfigDTO toDTO(AiProviderConfig entity) {
+        return ProviderConfigDTO.builder()
+                .id(entity.getId())
+                .scope(entity.getScope())
+                .ownerUserId(entity.getOwnerUserId())
+                .providerCode(entity.getProviderCode())
+                .displayName(entity.getDisplayName())
+                .vendorType(entity.getVendorType())
+                .baseUrl(entity.getBaseUrl())
+                .apiKeyMask(entity.getApiKeyMask())
+                .hasApiKey(StringUtils.hasText(entity.getApiKeyEncrypted()))
+                .defaultProtocol(entity.getDefaultProtocol())
+                .supportedProtocols(entity.getSupportedProtocols() != null ? List.copyOf(entity.getSupportedProtocols()) : List.of())
+                .protocolConfigs(copyProtocolConfigs(entity.getProtocolConfigs()))
+                .extraHeaders(copyStringMap(entity.getExtraHeaders()))
+                .extraConfig(copyObjectMap(entity.getExtraConfig()))
+                .timeoutMs(entity.getTimeoutMs())
+                .maxRetries(entity.getMaxRetries())
+                .enabled(entity.isEnabled())
+                .defaultProvider(entity.isDefaultProvider())
+                .priority(entity.getPriority())
+                .lastTestedAt(entity.getLastTestedAt())
+                .lastTestStatus(entity.getLastTestStatus())
+                .version(entity.getVersion())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
     }
 
-    /**
-     * 构造连通性测试的请求体：最小代价的一次对话（{@code max_tokens=1}）。
-     *
-     * @param model 模型名
-     * @return OpenAI 兼容格式的请求体
-     */
-    private Map<String, Object> buildConnectivityTestRequestBody(String model) {
-        Map<String, Object> requestBody = new LinkedHashMap<>();
-        requestBody.put("model", model);
-        requestBody.put("messages", List.of(Map.of(
-                "role", "user",
-                "content", "Reply with OK only."
-        )));
-        requestBody.put("max_tokens", 1);
-        return requestBody;
+    private List<String> normalizeProtocols(List<String> raw) {
+        if (raw == null) {
+            return new ArrayList<>();
+        }
+        LinkedHashSet<String> dedup = new LinkedHashSet<>();
+        for (String item : raw) {
+            String trimmed = trimOrNull(item);
+            if (trimmed != null) {
+                dedup.add(trimmed);
+            }
+        }
+        return new ArrayList<>(dedup);
     }
 
-    /**
-     * 去除首尾空白；空白字符串视为 {@code null}（即“未提供该值”）。
-     *
-     * @param value 原始值
-     * @return 规范化后的值
-     */
+    private Map<String, AiProviderConfig.ProtocolEndpointConfig> copyProtocolConfigs(
+            Map<String, AiProviderConfig.ProtocolEndpointConfig> source) {
+        return source == null ? new LinkedHashMap<>() : new LinkedHashMap<>(source);
+    }
+
+    private Map<String, String> copyStringMap(Map<String, String> source) {
+        return source == null ? new LinkedHashMap<>() : new LinkedHashMap<>(source);
+    }
+
+    private Map<String, Object> copyObjectMap(Map<String, Object> source) {
+        return source == null ? new LinkedHashMap<>() : new LinkedHashMap<>(source);
+    }
+
+    private String stripTrailingSlashes(String value) {
+        String trimmed = trimOrNull(value);
+        if (trimmed == null) {
+            return null;
+        }
+        int end = trimmed.length();
+        while (end > 0 && trimmed.charAt(end - 1) == '/') {
+            end--;
+        }
+        return trimmed.substring(0, end);
+    }
+
     private String trimOrNull(String value) {
         if (value == null) {
             return null;
         }
-        String normalized = value.trim();
-        return normalized.isEmpty() ? null : normalized;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
-    /**
-     * 取必填字段，缺失或为空白时抛业务异常。
-     *
-     * @param value     原始值
-     * @param fieldName 字段名，用于异常信息
-     * @return 规范化后的值
-     */
-    private String requireNonBlank(String value, String fieldName) {
-        String normalized = trimOrNull(value);
-        if (normalized == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, fieldName + " 不能为空");
+    private String abbreviate(String text) {
+        if (!StringUtils.hasText(text)) {
+            return "[no body]";
         }
-        return normalized;
+        String normalized = text.replaceAll("\\s+", " ").trim();
+        return normalized.length() <= 200 ? normalized : normalized.substring(0, 200) + "...";
     }
 
-    /**
-     * 校验向量相关配置的一致性。
-     * <p>声明支持 Embedding 时，必须同时给出向量模型名与正整数向量维度。
-     *
-     * @param supportsEmbedding   是否支持向量
-     * @param embeddingModel      向量模型名
-     * @param embeddingDimensions 向量维度
-     */
-    private void validateEmbeddingConfig(
-            boolean supportsEmbedding,
-            String embeddingModel,
-            Integer embeddingDimensions) {
-        String normalizedModel = trimOrNull(embeddingModel);
-        if (!supportsEmbedding) {
-            return;
-        }
-        if (normalizedModel == null) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST,
-                    "支持 Embedding 的 Provider 必须填写 embeddingModel");
-        }
-        // 模型名和自定义别名不能证明能力；实际支持情况由 Embedding 接口确认。
-        if (embeddingDimensions == null || embeddingDimensions <= 0) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST, "向量维度必须为正整数");
-        }
-    }
-
-    /**
-     * 解析向量维度：优先取 Provider 自身配置，未配置时回落到全局向量维度。
-     *
-     * @param configuredDimensions Provider 维度配置，可为空
-     * @return 生效的向量维度
-     */
-    private Integer resolveEmbeddingDimensions(Integer configuredDimensions) {
-        if (configuredDimensions != null && configuredDimensions > 0) {
-            return configuredDimensions;
-        }
-        return properties.getEmbeddingDimensions();
-    }
-
-    /**
-     * 执行 Provider 连通性测试的实际逻辑（调用方已持有读锁）。
-     * <p>使用 5 秒连接超时、10 秒读取超时；地址过滤只允许外部地址、回环地址与
-     * {@code 198.18.0.0/15}（基准测试网段），避免测试请求打到内网非法地址。
-     * <p>HTTP 错误与网络异常都会被收敛为失败结果，不会向上抛。
-     *
-     * @param config 运行时配置
-     * @param id     Provider ID，仅用于日志
-     * @return 测试结果
-     */
-    private ProviderTestResult doTestProvider(ProviderRuntimeConfig config, String id) {
-        try {
-            HttpClientSettings settings = HttpClientSettings.defaults()
-                    .withConnectTimeout(Duration.ofSeconds(5))
-                    .withReadTimeout(Duration.ofSeconds(10))
-                    .withInetAddressFilter(
-                            InetAddressFilter.externalAddresses()
-                                    .or(InetAddressFilter.adapt(InetAddress::isLoopbackAddress))
-                                    .or("198.18.0.0/15"));
-
-            RestClient restClient = RestClient.builder()
-                    .defaultHeader("Authorization", "Bearer " + config.apiKey())
-                    .requestFactory(ClientHttpRequestFactoryBuilder.jdk().build(settings))
-                    .build();
-
-            Map<String, Object> requestBody = buildConnectivityTestRequestBody(config.model());
-
-            List<String> candidateUrls = buildConnectivityTestUrls(config.baseUrl());
-            String lastFailureMessage = "Unknown error";
-
-            for (String targetUrl : candidateUrls) {
-                try {
-                    restClient.post()
-                            .uri(URI.create(targetUrl))
-                            .body(requestBody)
-                            .retrieve()
-                            .toEntity(String.class);
-                    log.info("Provider connectivity test succeeded: providerId={}, baseUrl={}, targetUrl={}, model={}",
-                            id, config.baseUrl(), targetUrl, config.model());
-                    return ProviderTestResult.builder()
-                            .success(true)
-                            .message("连接成功")
-                            .model(config.model())
-                            .build();
-                } catch (RestClientResponseException e) {
-                    String responseBody = abbreviate(e.getResponseBodyAsString());
-                    lastFailureMessage = String.format(
-                            "HTTP %s on %s, body=%s",
-                            e.getStatusCode().value(),
-                            targetUrl,
-                            responseBody
-                    );
-                    log.warn(
-                            "Provider connectivity test failed with response: providerId={}, baseUrl={}, targetUrl={}, model={}, status={}, body={}",
-                            id,
-                            config.baseUrl(),
-                            targetUrl,
-                            config.model(),
-                            e.getStatusCode().value(),
-                            responseBody,
-                            e
-                    );
-                } catch (Exception e) {
-                    lastFailureMessage = String.format(
-                            "%s on %s: %s",
-                            e.getClass().getSimpleName(),
-                            targetUrl,
-                            e.getMessage()
-                    );
-                    log.warn(
-                            "Provider connectivity test failed: providerId={}, baseUrl={}, targetUrl={}, model={}, error={}",
-                            id,
-                            config.baseUrl(),
-                            targetUrl,
-                            config.model(),
-                            e.getMessage(),
-                            e
-                    );
-                }
-            }
-            return ProviderTestResult.builder()
-                    .success(false)
-                    .message("连接失败: " + lastFailureMessage)
-                    .model(config.model())
-                    .build();
-        } catch (Exception e) {
-            log.warn("Provider connectivity test setup failed: providerId={}, baseUrl={}, model={}, error={}",
-                    id, config.baseUrl(), config.model(), e.getMessage(), e);
-            return ProviderTestResult.builder()
-                    .success(false)
-                    .message("连接失败: " + e.getMessage())
-                    .model(config.model())
-                    .build();
-        }
-    }
-
-    /**
-     * Provider 运行时配置：把数据库实体与配置属性统一成同一结构，
-     * 供连通性测试等需要「地址 + 明文密钥 + 模型」的场景使用。
-     *
-     * @param baseUrl             根地址
-     * @param apiKey              明文 API Key
-     * @param model               对话模型
-     * @param embeddingModel      向量模型
-     * @param embeddingDimensions 向量维度
-     * @param supportsEmbedding   是否支持向量
-     * @param temperature         采样温度
-     */
-    private record ProviderRuntimeConfig(
+    private record ProbeSnapshot(
+            Long providerId,
+            AiScope scope,
             String baseUrl,
-            String apiKey,
-            String model,
-            String embeddingModel,
-            Integer embeddingDimensions,
-            boolean supportsEmbedding,
-            Double temperature
+            String plainApiKey,
+            String effectiveProtocol,
+            String customEndpointPath,
+            List<String> supportedProtocols,
+            Map<String, String> headers,
+            String modelName,
+            int timeoutMs
     ) {
     }
 }
