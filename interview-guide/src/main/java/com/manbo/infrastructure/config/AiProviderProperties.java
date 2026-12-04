@@ -2,8 +2,6 @@ package com.manbo.infrastructure.config;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -31,7 +29,6 @@ public class AiProviderProperties {
     /**
      * 默认对话 Provider ID（对应 providers 的键）。
      */
-    @NotBlank(message = "app.ai.default-provider 不能为空")
     private String defaultProvider;
 
     /**
@@ -45,15 +42,13 @@ public class AiProviderProperties {
     /**
      * 全局向量维度，供未单独指定维度的 Provider 回落使用；必须为正整数。
      */
-    @NotNull(message = "app.ai.embedding-dimensions 不能为空")
     @Min(value = 1, message = "app.ai.embedding-dimensions 必须为正整数")
-    private Integer embeddingDimensions;
+    private Integer embeddingDimensions = 1024;
 
     /**
      * 静态 Provider 映射表。
      */
-    @Valid
-    private Map<String, Provider> providers = new LinkedHashMap<>();
+    private Map<String, @Valid Provider> providers = new LinkedHashMap<>();
 
     /**
      * 单个 OpenAI 兼容 AI Provider 的连接与模型配置。

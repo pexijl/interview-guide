@@ -18,11 +18,12 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: validate
-    show-sql: false
+      ddl-auto: validate # validate: 校验数据库表结构是否与实体类匹配，create: 启动时创建表，update: 启动时更新表结构，none: 不做任何操作
+    show-sql: false # 是否在控制台打印 SQL 语句
     properties:
       hibernate:
-        format_sql: true
+        format_sql: true # 是否格式化 SQL 语句
+    open-in-view: false # 禁用 Open Session In View，避免懒加载问题
 
   data:
     redis:
