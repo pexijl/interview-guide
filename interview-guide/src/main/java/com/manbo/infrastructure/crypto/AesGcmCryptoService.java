@@ -4,6 +4,7 @@ import com.manbo.common.exception.CryptoException;
 import com.manbo.infrastructure.config.CryptoProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -13,6 +14,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
 
 /**
@@ -35,10 +37,11 @@ public class AesGcmCryptoService {
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AesGcmCryptoService(CryptoProperties properties) {
-        String base64Key = properties.getAesKey().trim();
-        if (base64Key.isBlank()) {
-            throw new IllegalStateException("app.crypto.aes-key 未配置");
+        String rawKey = properties.getAesKey();
+        if (!StringUtils.hasText(rawKey)) {
+            throw new IllegalStateException("app.crypto.aes-key 未配置或为空白");
         }
+        String base64Key = rawKey.strip();
 
         byte[] keyBytes;
         try {
@@ -48,11 +51,14 @@ public class AesGcmCryptoService {
         }
 
         if (keyBytes.length != KEY_LENGTH_BYTES) {
-            throw new IllegalStateException(
-                    "AES-256 密钥解码后必须为 32 字节，当前长度: " + keyBytes.length);
+            throw new IllegalStateException("AES-256 密钥解码后必须为 " + KEY_LENGTH_BYTES + " 字节，当前长度: " + keyBytes.length);
         }
 
-        this.secretKey = new SecretKeySpec(keyBytes, "AES");
+        try {
+            this.secretKey = new SecretKeySpec(keyBytes, "AES");
+        } finally {
+            Arrays.fill(keyBytes, (byte) 0);
+        }
     }
 
     /**

@@ -78,8 +78,6 @@ public class AiProviderConfigService {
      */
     private final QwenTtsService ttsService;
 
-    // ===== Read operations (read lock) =====
-
     /**
      * 列出全部 Provider。
      * <p>API Key 只返回脱敏后的掩码值；默认 Provider 标记来自当前全局设置。
@@ -711,8 +709,6 @@ public class AiProviderConfigService {
         return properties.getEmbeddingDimensions();
     }
 
-    // ===== Provider test logic (called under read lock) =====
-
     /**
      * 执行 Provider 连通性测试的实际逻辑（调用方已持有读锁）。
      * <p>使用 5 秒连接超时、10 秒读取超时；地址过滤只允许外部地址、回环地址与
@@ -808,12 +804,6 @@ public class AiProviderConfigService {
                     .build();
         }
     }
-
-    // ===== YAML text editing (preserves comments & formatting) =====
-
-    // ===== .env file operations =====
-
-    // ===== YamlTextEditor: text-based YAML editing that preserves comments & formatting =====
 
     /**
      * Provider 运行时配置：把数据库实体与配置属性统一成同一结构，

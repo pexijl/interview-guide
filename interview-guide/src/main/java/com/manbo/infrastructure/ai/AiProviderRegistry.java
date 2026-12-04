@@ -10,8 +10,8 @@ import com.manbo.modules.aiprovider.repository.AiGlobalSettingRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderRepository;
 import com.openai.client.OpenAIClient;
 import io.micrometer.observation.ObservationRegistry;
+import jakarta.annotation.Nullable;
 import jakarta.annotation.PreDestroy;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
@@ -23,7 +23,10 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
 import org.springframework.ai.openai.OpenAiEmbeddingOptions;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -35,7 +38,6 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class AiProviderRegistry {
 
     private final AiProviderProperties properties;
@@ -46,6 +48,42 @@ public class AiProviderRegistry {
     private final ToolCallingManager toolCallingManager;
     private final ObservationRegistry observationRegistry;
     private final ToolCallback interviewSkillsToolCallback;
+
+    @Autowired
+    public AiProviderRegistry(
+            AiProviderProperties properties,
+            AiProviderRepository providerRepository,
+            AiGlobalSettingRepository globalSettingRepository,
+            AesGcmCryptoService cryptoService,
+            ToolCallingManager toolCallingManager,
+            @Nullable ObservationRegistry observationRegistry,
+            @Qualifier("interviewSkillsToolCallback") ToolCallback interviewSkillsToolCallback
+    ) {
+        this.properties = properties;
+        this.providerRepository = providerRepository;
+        this.globalSettingRepository = globalSettingRepository;
+        this.cryptoService = cryptoService;
+        this.toolCallingManager = toolCallingManager;
+        this.observationRegistry = observationRegistry;
+        this.interviewSkillsToolCallback = interviewSkillsToolCallback;
+    }
+
+    public AiProviderRegistry(
+            AiProviderProperties properties,
+            ToolCallingManager toolCallingManager,
+            @Nullable ObservationRegistry observationRegistry,
+            @Qualifier("interviewSkillsToolCallback") ToolCallback interviewSkillsToolCallback
+    ) {
+        this(
+                properties,
+                null,
+                null,
+                null,
+                toolCallingManager,
+                observationRegistry,
+                interviewSkillsToolCallback
+        );
+    }
 
     /**
      * 获取指定提供商 ID 的 ChatClient。
@@ -216,12 +254,10 @@ public class AiProviderRegistry {
     private EmbeddingModel createEmbeddingModel(CacheState cache, String providerId) {
         ProviderSnapshot config = loadProviderOrThrow(providerId);
         if (!config.supportsEmbedding() || isBlank(config.embeddingModel())) {
-            throw new BusinessException(ErrorCode.PROVIDER_CONFIG_READ_FAILED,
-                    "Provider '" + providerId + "' 未配置可用的 Embedding 模型，无法执行知识库向量化");
+            throw new BusinessException(ErrorCode.PROVIDER_CONFIG_READ_FAILED, "Provider '" + providerId + "' 未配置可用的 Embedding 模型，无法执行知识库向量化");
         }
-        // 模型名和自定义别名不能证明能力；实际支持情况由 Embedding 接口确认。
-        log.info("[AiProviderRegistry] Building EmbeddingModel - Provider: {}, BaseUrl: {}, Model: {}",
-                providerId, config.baseUrl(), config.embeddingModel());
+
+        log.info("[AiProviderRegistry] Building EmbeddingModel - Provider: {}, BaseUrl: {}, Model: {}", providerId, config.baseUrl(), config.embeddingModel());
 
         OpenAIClient openAiClient = getOpenAiClient(cache, config);
         OpenAiEmbeddingOptions options = OpenAiEmbeddingOptions.builder()
@@ -237,9 +273,11 @@ public class AiProviderRegistry {
                 .build();
     }
 
+    /**
+     * 获取 OpenAIClient 实例，如果缓存中不存在则创建新的实例。
+     */
     private OpenAIClient getOpenAiClient(CacheState cache, ProviderSnapshot config) {
-        return cache.openAiClients.computeIfAbsent(config.id(),
-                id -> OpenAiClientFactory.create(config.baseUrl(), config.apiKey()));
+        return cache.openAiClients.computeIfAbsent(config.id(), id -> OpenAiClientFactory.create(config.baseUrl(), config.apiKey()));
     }
 
     private void closeClients(CacheState cache) {
@@ -316,8 +354,7 @@ public class AiProviderRegistry {
                 .orElseThrow(() -> new IllegalArgumentException("未知 AI 供应商: " + providerId));
 
         String ciphertext = entity.getApiKeyCiphertext();
-        // TODO: 不知道有没有问题, 先放个tod0
-        String apiKey = ciphertext == null ? null : cryptoService.decrypt(ciphertext);
+        String apiKey = StringUtils.hasText(ciphertext) ? null : cryptoService.decrypt(ciphertext);
 
         return new ProviderSnapshot(
                 entity.getId(),
