@@ -1,0 +1,14 @@
+package com.manbo.modules.knowledgebase.dto;
+
+import java.util.List;
+
+public record KnowledgeBaseQuestionFollowUpDTO(
+    String question,
+    String referenceAnswer,
+    List<String> keyPoints,
+    String scoringRubric
+) {
+  public KnowledgeBaseQuestionFollowUpDTO(String question) {
+    this(question, null, List.of(), null);
+  }
+}

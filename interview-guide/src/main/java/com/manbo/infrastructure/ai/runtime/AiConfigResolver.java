@@ -2,6 +2,9 @@ package com.manbo.infrastructure.ai.runtime;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
 import com.manbo.infrastructure.ai.protocol.AiProtocolAdapter;
 import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
@@ -229,7 +232,7 @@ public class AiConfigResolver {
         Map<String, String> mergedHeaders = new LinkedHashMap<>();
         putNonNullStrings(mergedHeaders, provider.getExtraHeaders());
 
-        AiProviderConfig.ProtocolEndpointConfig endpointConfig =
+        ProtocolEndpointConfig endpointConfig =
                 findProtocolEndpointConfig(provider.getProtocolConfigs(), effectiveProtocol);
         String endpointPath = adapter.descriptor().defaultEndpointPath();
         if (endpointConfig != null) {
@@ -310,17 +313,17 @@ public class AiConfigResolver {
                 || (scope == AiScope.USER && Objects.equals(ownerUserId, currentUserId));
     }
 
-    private AiProviderConfig.ProtocolEndpointConfig findProtocolEndpointConfig(
-            Map<String, AiProviderConfig.ProtocolEndpointConfig> protocolConfigs,
+    private ProtocolEndpointConfig findProtocolEndpointConfig(
+            Map<String, ProtocolEndpointConfig> protocolConfigs,
             String effectiveProtocol) {
         if (protocolConfigs == null || protocolConfigs.isEmpty()) {
             return null;
         }
-        AiProviderConfig.ProtocolEndpointConfig exact = protocolConfigs.get(effectiveProtocol);
+        ProtocolEndpointConfig exact = protocolConfigs.get(effectiveProtocol);
         if (exact != null) {
             return exact;
         }
-        for (Map.Entry<String, AiProviderConfig.ProtocolEndpointConfig> entry : protocolConfigs.entrySet()) {
+        for (Map.Entry<String, ProtocolEndpointConfig> entry : protocolConfigs.entrySet()) {
             if (entry.getKey() != null && entry.getKey().trim().equalsIgnoreCase(effectiveProtocol)) {
                 return entry.getValue();
             }

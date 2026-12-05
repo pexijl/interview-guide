@@ -2,7 +2,7 @@ package com.manbo.infrastructure.ai.protocol;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.modules.aiprovider.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiModelType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 

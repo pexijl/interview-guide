@@ -1,4 +1,4 @@
-package com.manbo.common.config;
+package com.manbo.modules.resume.config;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;

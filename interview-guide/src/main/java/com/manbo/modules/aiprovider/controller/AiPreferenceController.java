@@ -7,7 +7,7 @@ import com.manbo.infrastructure.ai.protocol.ProtocolDescriptor;
 import com.manbo.modules.aiprovider.dto.AvailableProviderModelsDTO;
 import com.manbo.modules.aiprovider.dto.SwitchActiveModelRequest;
 import com.manbo.modules.aiprovider.dto.UserAiPreferenceDTO;
-import com.manbo.modules.aiprovider.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.modules.aiprovider.service.AiModelConfigService;
 import com.manbo.modules.aiprovider.service.UserAiPreferenceService;
 import jakarta.validation.Valid;

@@ -1,6 +1,6 @@
 package com.manbo.infrastructure.ai.protocol;
 
-import com.manbo.modules.aiprovider.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiScope;
 import com.openai.core.http.HttpClient;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.web.client.RestClient;

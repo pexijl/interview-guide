@@ -1,7 +1,7 @@
 package com.manbo.infrastructure.ai.protocol;
 
 import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
-import com.manbo.modules.aiprovider.dto.ProviderTestResult;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.openai.client.OpenAIClient;
 import com.openai.client.OpenAIClientImpl;
 import com.openai.core.ClientOptions;

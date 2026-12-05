@@ -3,7 +3,7 @@ package com.manbo.infrastructure.ai.protocol;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
-import com.manbo.modules.aiprovider.dto.ProviderTestResult;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.modules.aiprovider.model.AiModel;
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
 import org.springframework.ai.chat.model.ChatModel;

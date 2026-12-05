@@ -2,6 +2,7 @@ package com.manbo.modules.aiprovider.controller;
 
 import com.manbo.common.annotation.RateLimit;
 import com.manbo.common.api.Result;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.modules.aiprovider.dto.*;
 import com.manbo.modules.aiprovider.service.VoiceConfigService;
 import lombok.RequiredArgsConstructor;

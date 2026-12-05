@@ -1,6 +1,6 @@
 package com.manbo.infrastructure.ai.runtime;
 
-import com.manbo.modules.aiprovider.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.modules.aiprovider.model.UserAiPreference;
 import com.manbo.modules.aiprovider.service.CurrentUserContext;
 import lombok.Builder;

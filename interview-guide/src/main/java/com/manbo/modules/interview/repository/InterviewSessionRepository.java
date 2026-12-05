@@ -1,0 +1,78 @@
+package com.manbo.modules.interview.repository;
+
+import com.manbo.common.model.SessionStatus;
+import com.manbo.modules.interview.model.InterviewSession;
+import com.manbo.modules.resume.model.ResumeEntity;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 面试会话Repository
+ */
+@Repository
+public interface InterviewSessionRepository extends JpaRepository<InterviewSession, Long> {
+
+    /**
+     * 根据会话ID查找
+     */
+    Optional<InterviewSession> findBySessionId(String sessionId);
+
+    Optional<InterviewSession> findByRequestId(String requestId);
+
+    /**
+     * 根据会话ID查找（同时加载关联的简历）
+     */
+    @Query("SELECT s FROM InterviewSession s LEFT JOIN FETCH s.resume WHERE s.sessionId = :sessionId")
+    Optional<InterviewSession> findBySessionIdWithResume(@Param("sessionId") String sessionId);
+    
+    /**
+     * 根据简历查找所有面试记录
+     */
+    List<InterviewSession> findByResumeOrderByCreatedAtDesc(ResumeEntity resume);
+    
+    /**
+     * 根据简历ID查找所有面试记录
+     */
+    List<InterviewSession> findByResumeIdOrderByCreatedAtDesc(Long resumeId);
+
+    /**
+     * 根据简历ID查找最近的面试记录（用于历史题去重）
+     */
+    List<InterviewSession> findTop10ByResumeIdOrderByCreatedAtDesc(Long resumeId);
+    
+    /**
+     * 查找简历的未完成面试（CREATED或IN_PROGRESS状态）
+     */
+    Optional<InterviewSession> findFirstByResumeIdAndStatusInOrderByCreatedAtDesc(
+        Long resumeId, 
+        List<SessionStatus> statuses
+    );
+    
+    /**
+     * 根据简历ID和状态查找会话
+     */
+    Optional<InterviewSession> findByResumeIdAndStatusIn(
+        Long resumeId,
+        List<SessionStatus> statuses
+    );
+
+    /**
+     * 查找所有面试会话（按创建时间倒序）
+     */
+    List<InterviewSession> findAllByOrderByCreatedAtDesc();
+
+    /**
+     * 根据 skillId 查找最近的面试记录（用于通用模式历史题去重）
+     */
+    List<InterviewSession> findTop10BySkillIdOrderByCreatedAtDesc(String skillId);
+
+    /**
+     * 根据 resumeId + skillId 查找最近的面试记录（精确匹配）
+     */
+    List<InterviewSession> findTop10ByResumeIdAndSkillIdOrderByCreatedAtDesc(Long resumeId, String skillId);
+}

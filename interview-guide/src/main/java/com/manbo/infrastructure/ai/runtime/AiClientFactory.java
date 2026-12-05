@@ -6,7 +6,7 @@ import com.manbo.infrastructure.ai.AdvisorPolicy;
 import com.manbo.infrastructure.ai.protocol.AiProtocolAdapter;
 import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
 import com.manbo.infrastructure.ai.protocol.ModelBuildContext;
-import com.manbo.modules.aiprovider.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiScope;
 import com.openai.core.http.HttpClient;
 import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.Nullable;
