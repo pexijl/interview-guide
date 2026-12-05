@@ -1,12 +1,13 @@
 package com.manbo.modules.interviewschedule.service;
 
-import com.manbo.infrastructure.ai.AiProviderRegistry;
 import com.manbo.infrastructure.ai.PromptSanitizer;
+import com.manbo.infrastructure.ai.gateway.AiChatRequest;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.constant.PromptSecurityConstants;
 import com.manbo.modules.interviewschedule.dto.CreateInterviewScheduleRequest;
 import com.manbo.modules.interviewschedule.dto.ParseResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -76,12 +77,14 @@ public class InterviewParseService {
             纯 JSON 格式，不要包含```json标记，示例：
             {"companyName":"阿里巴巴","position":"Java工程师","interviewTime":"2026-04-10T14:00:00","interviewType":"VIDEO","meetingLink":"https://meeting.feishu.cn/xxx","roundNumber":2,"interviewer":"张三","notes":"技术面"}
             """;
-    private final AiProviderRegistry aiProviderRegistry;
+    private final AiGatewayService aiGatewayService;
     private final JsonMapper jsonMapper;
     private final PromptSanitizer promptSanitizer;
 
-    public InterviewParseService(AiProviderRegistry aiProviderRegistry, JsonMapper jsonMapper, PromptSanitizer promptSanitizer) {
-        this.aiProviderRegistry = aiProviderRegistry;
+    public InterviewParseService(AiGatewayService aiGatewayService,
+                                 JsonMapper jsonMapper,
+                                 PromptSanitizer promptSanitizer) {
+        this.aiGatewayService = aiGatewayService;
         this.jsonMapper = jsonMapper;
         this.promptSanitizer = promptSanitizer;
     }
@@ -300,12 +303,15 @@ public class InterviewParseService {
                     PromptSecurityConstants.DATA_BOUNDARY_INSTRUCTION + "\n" +
                             promptSanitizer.wrapWithDelimiters("parse-input", safeRawText));
 
-            ChatClient chatClient = aiProviderRegistry.getChatClientOrDefault(provider);
 
-            String content = chatClient.prompt()
-                    .user(prompt)
-                    .call()
-                    .content();
+            String content = aiGatewayService.chat(AiChatRequest.builder()
+                    .scene("INTERVIEW_SCHEDULE")
+                    .providerCode(provider)
+                    .chatProfile(ChatProfile.DEFAULT)
+                    .userPrompt(prompt)
+                    .antiInjectionEnabled(false) // prompt 内已含 DATA_BOUNDARY_INSTRUCTION
+                    .logContext("interview_schedule_parse")
+                    .build());
 
             if (content == null || content.trim().isEmpty()) {
                 log.error("AI 解析返回内容为空");

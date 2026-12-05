@@ -2,14 +2,15 @@ package com.manbo.modules.knowledgebase.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
+import com.manbo.infrastructure.ai.gateway.AiChatRequest;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.constant.PromptSecurityConstants;
 import com.manbo.modules.knowledgebase.config.KnowledgeBaseQueryProperties;
-import com.manbo.modules.knowledgebase.metrics.RagMetrics;
 import com.manbo.modules.knowledgebase.dto.QueryRequest;
 import com.manbo.modules.knowledgebase.dto.QueryResponse;
+import com.manbo.modules.knowledgebase.metrics.RagMetrics;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -37,7 +38,7 @@ public class KnowledgeBaseQueryService {
     private static final int STREAM_PROBE_CHARS = 120;
     private static final int MAX_REWRITE_HISTORY_CHAR = 200;
 
-    private final AiProviderRegistry aiProviderRegistry;
+    private final AiGatewayService aiGatewayService;
     private final RagMetrics ragMetrics;
     private final KnowledgeBaseVectorService vectorService;
     private final KnowledgeBaseListService listService;
@@ -55,14 +56,14 @@ public class KnowledgeBaseQueryService {
     private final double minScoreDefault;
 
     public KnowledgeBaseQueryService(
-            AiProviderRegistry aiProviderRegistry,
+            AiGatewayService aiGatewayService,
             RagMetrics ragMetrics,
             KnowledgeBaseVectorService vectorService,
             KnowledgeBaseListService listService,
             KnowledgeBaseCountService countService,
             KnowledgeBaseQueryProperties queryProperties,
             ResourceLoader resourceLoader) throws IOException {
-        this.aiProviderRegistry = aiProviderRegistry;
+        this.aiGatewayService = aiGatewayService;
         this.ragMetrics = ragMetrics;
         this.vectorService = vectorService;
         this.listService = listService;
@@ -119,21 +120,6 @@ public class KnowledgeBaseQueryService {
         return Double.compare(scoreB, scoreA);
     }
 
-    private ChatClient getChatClient() {
-        return aiProviderRegistry.getPlainChatClient();
-    }
-
-    /**
-     * 基于单个知识库回答用户问题
-     *
-     * @param knowledgeBaseId 知识库ID
-     * @param question        用户问题
-     * @return AI回答
-     */
-    public String answerQuestion(Long knowledgeBaseId, String question) {
-        return answerQuestion(List.of(knowledgeBaseId), question);
-    }
-
     /**
      * 基于多个知识库回答用户问题（RAG）
      *
@@ -177,11 +163,13 @@ public class KnowledgeBaseQueryService {
             String userPrompt = buildUserPrompt(context, question);
 
             long generationStart = System.nanoTime();
-            String answer = getChatClient().prompt()
-                    .system(systemPrompt)
-                    .user(userPrompt)
-                    .call()
-                    .content();
+            String answer = aiGatewayService.chat(AiChatRequest.builder()
+                    .scene("RAG_QUERY")
+                    .chatProfile(ChatProfile.PLAIN)
+                    .systemPrompt(systemPrompt)
+                    .userPrompt(userPrompt)
+                    .logContext("kb_rag_sync")
+                    .build());
             answer = normalizeAnswer(answer);
             long generationNanos = System.nanoTime() - generationStart;
 
@@ -325,15 +313,14 @@ public class KnowledgeBaseQueryService {
             String systemPrompt = buildSystemPrompt();
             String userPrompt = buildUserPrompt(context, question);
 
-            // 5. 流式调用（带历史上下文）+ 探测窗口归一化
-            var promptSpec = getChatClient().prompt().system(systemPrompt);
-            if (!effectiveHistory.isEmpty()) {
-                promptSpec = promptSpec.messages(effectiveHistory);
-            }
-            Flux<String> responseFlux = promptSpec
-                    .user(userPrompt)
-                    .stream()
-                    .content();
+            Flux<String> responseFlux = aiGatewayService.stream(AiChatRequest.builder()
+                    .scene("RAG_QUERY")
+                    .chatProfile(ChatProfile.PLAIN)
+                    .systemPrompt(systemPrompt)
+                    .historyMessages(effectiveHistory)
+                    .userPrompt(userPrompt)
+                    .logContext("kb_rag_stream")
+                    .build());
 
             log.info("开始流式输出知识库回答(探测窗口): kbIds={}", knowledgeBaseIds);
             long generationStart = System.nanoTime();
@@ -617,10 +604,13 @@ public class KnowledgeBaseQueryService {
             variables.put("question", question);
             variables.put("history", formatHistoryForRewrite(history));
             String rewritePrompt = rewritePromptTemplate.render(variables);
-            String rewritten = getChatClient().prompt()
-                    .user(rewritePrompt)
-                    .call()
-                    .content();
+            String rewritten = aiGatewayService.chat(AiChatRequest.builder()
+                    .scene("RAG_QUERY")
+                    .chatProfile(ChatProfile.PLAIN)
+                    .userPrompt(rewritePrompt)
+                    .antiInjectionEnabled(false)
+                    .logContext("kb_query_rewrite")
+                    .build());
             if (rewritten == null || rewritten.isBlank()) {
                 return question;
             }

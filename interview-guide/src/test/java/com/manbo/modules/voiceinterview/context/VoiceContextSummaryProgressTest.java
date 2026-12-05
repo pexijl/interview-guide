@@ -1,6 +1,7 @@
 package com.manbo.modules.voiceinterview.context;
 
 import com.manbo.infrastructure.ai.AiProviderRegistry;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewMessageRepository;
@@ -42,7 +43,8 @@ class VoiceContextSummaryProgressTest {
   private VoiceInterviewMessageRepository repository;
   @Mock
   private VoiceInterviewService service;
-
+  @Mock
+  private AiGatewayService aiGatewayService;
   private VoiceInterviewProperties properties;
   private VoiceContextCompressor compressor;
   private VoiceHistoryLoader loader;
@@ -50,7 +52,7 @@ class VoiceContextSummaryProgressTest {
   @BeforeEach
   void setUp() {
     properties = new VoiceInterviewProperties();
-    compressor = new VoiceContextCompressor(registry, properties, new DefaultResourceLoader());
+    compressor = new VoiceContextCompressor(aiGatewayService, properties, new DefaultResourceLoader());
     loader = new VoiceHistoryLoader(repository, service, compressor, properties);
   }
 

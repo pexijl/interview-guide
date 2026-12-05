@@ -3,7 +3,7 @@ package com.manbo.modules.knowledgebase.stream;
 import com.manbo.infrastructure.async.AbstractStreamProducer;
 import com.manbo.common.constant.AsyncTaskStreamConstants;
 import com.manbo.infrastructure.redis.RedisService;
-import com.manbo.modules.knowledgebase.service.QuestionGenerationStateService;
+import com.manbo.modules.knowledgebase.service.QuestionGenStateService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -17,14 +17,14 @@ import java.util.Map;
 public class QuestionGenStreamProducer
     extends AbstractStreamProducer<QuestionGenStreamProducer.QuestionGenTaskPayload> {
 
-  private final QuestionGenerationStateService stateService;
+  private final QuestionGenStateService stateService;
 
   public record QuestionGenTaskPayload(Long kbId, String taskId, int retryCount) {
   }
 
   public QuestionGenStreamProducer(
       RedisService redisService,
-      QuestionGenerationStateService stateService
+      QuestionGenStateService stateService
   ) {
     super(redisService);
     this.stateService = stateService;

@@ -1,15 +1,14 @@
 package com.manbo.modules.resume.service;
 
-import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
-import com.manbo.infrastructure.ai.StructuredOutputInvoker;
+import com.manbo.infrastructure.ai.gateway.AiChatRequest;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.runtime.ChatProfile;
+import com.manbo.modules.resume.config.ResumeAnalysisProperties;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse.ScoreDetail;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse.Suggestion;
-import com.manbo.modules.resume.config.ResumeAnalysisProperties;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.core.io.ResourceLoader;
@@ -28,19 +27,16 @@ import java.util.Map;
 @Service
 public class ResumeGradingService {
 
-    private final AiProviderRegistry aiProviderRegistry;
+    private final AiGatewayService aiGatewayService;
     private final PromptTemplate systemPromptTemplate;
     private final PromptTemplate userPromptTemplate;
     private final BeanOutputConverter<ResumeAnalysisResponseDTO> outputConverter;
-    private final StructuredOutputInvoker structuredOutputInvoker;
 
     public ResumeGradingService(
-            AiProviderRegistry aiProviderRegistry,
-            StructuredOutputInvoker structuredOutputInvoker,
+            AiGatewayService aiGatewayService,
             ResumeAnalysisProperties properties,
             ResourceLoader resourceLoader) throws IOException {
-        this.aiProviderRegistry = aiProviderRegistry;
-        this.structuredOutputInvoker = structuredOutputInvoker;
+        this.aiGatewayService = aiGatewayService;
         this.systemPromptTemplate = new PromptTemplate(
                 resourceLoader.getResource(properties.getSystemPromptPath())
                         .getContentAsString(StandardCharsets.UTF_8)
@@ -74,24 +70,17 @@ public class ResumeGradingService {
             String systemPromptWithFormat = systemPrompt + "\n\n" + outputConverter.getFormat();
 
             // 调用AI
-            ResumeAnalysisResponseDTO dto;
-            try {
-                ChatClient chatClient = aiProviderRegistry.getDefaultChatClient();
-                dto = structuredOutputInvoker.invoke(
-                        chatClient,
-                        systemPromptWithFormat,
-                        userPrompt,
-                        outputConverter,
-                        ErrorCode.RESUME_ANALYSIS_FAILED,
-                        "简历分析失败：",
-                        "简历分析",
-                        log
-                );
-                log.debug("AI响应解析成功: overallScore={}", dto.overallScore());
-            } catch (Exception e) {
-                log.error("简历分析AI调用失败", e);
-                throw new BusinessException(ErrorCode.RESUME_ANALYSIS_FAILED, "简历分析失败");
-            }
+            ResumeAnalysisResponseDTO dto = aiGatewayService.structured(
+                    AiChatRequest.builder()
+                            .scene("RESUME_ANALYSIS")
+                            .chatProfile(ChatProfile.DEFAULT)
+                            .systemPrompt(systemPromptWithFormat)
+                            .userPrompt(userPrompt)
+                            .logContext("简历分析")
+                            .build(),
+                    outputConverter,
+                    ErrorCode.RESUME_ANALYSIS_FAILED, "简历分析失败：", log
+            );
 
             // 转换为业务对象
             ResumeAnalysisResponse result = convertToResponse(dto, resumeText);

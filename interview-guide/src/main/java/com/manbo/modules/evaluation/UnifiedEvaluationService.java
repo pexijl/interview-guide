@@ -1,12 +1,13 @@
 package com.manbo.modules.evaluation;
 
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.StructuredOutputInvoker;
+import com.manbo.infrastructure.ai.gateway.AiChatRequest;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.modules.evaluation.EvaluationReport.CategoryScore;
 import com.manbo.modules.evaluation.EvaluationReport.QuestionEvaluation;
 import com.manbo.modules.evaluation.EvaluationReport.ReferenceAnswer;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.core.io.Resource;
@@ -34,7 +35,7 @@ public class UnifiedEvaluationService {
     private final PromptTemplate summarySystemPromptTemplate;
     private final PromptTemplate summaryUserPromptTemplate;
     private final BeanOutputConverter<SummaryDTO> summaryOutputConverter;
-    private final StructuredOutputInvoker structuredOutputInvoker;
+    private final AiGatewayService aiGatewayService;
     private final int evaluationBatchSize;
     private final boolean fallbackSplitEnabled;
     private final int fallbackMaxExtraCalls;
@@ -42,10 +43,10 @@ public class UnifiedEvaluationService {
     private final ResourceLoader resourceLoader;
 
     public UnifiedEvaluationService(
-            StructuredOutputInvoker structuredOutputInvoker,
+            AiGatewayService aiGatewayService,
             ResourceLoader resourceLoader,
             InterviewEvaluationProperties evaluationProperties) throws IOException {
-        this.structuredOutputInvoker = structuredOutputInvoker;
+        this.aiGatewayService = aiGatewayService;
         this.resourceLoader = resourceLoader;
         this.systemPromptTemplate = new PromptTemplate(loadPrompt(evaluationProperties.getSystemPromptPath()));
         this.userPromptTemplate = new PromptTemplate(loadPrompt(evaluationProperties.getUserPromptPath()));
@@ -61,21 +62,15 @@ public class UnifiedEvaluationService {
 
     /**
      * 评估面试问答（文字和语音通用）
-     *
-     * @param chatClient LLM 客户端
-     * @param sessionId  会话ID（用于日志）
-     * @param qaRecords  问答记录列表
-     * @param resumeText 简历摘要（可选，可为 null）
-     * @return 评估报告
      */
-    public EvaluationReport evaluate(ChatClient chatClient,
+    public EvaluationReport evaluate(String providerCode,
                                      String sessionId,
                                      List<QaRecord> qaRecords,
                                      String resumeText) {
-        return evaluate(chatClient, sessionId, qaRecords, resumeText, null);
+        return evaluate(providerCode, sessionId, qaRecords, resumeText, null);
     }
 
-    public EvaluationReport evaluate(ChatClient chatClient,
+    public EvaluationReport evaluate(String providerCode,
                                      String sessionId,
                                      List<QaRecord> qaRecords,
                                      String resumeText,
@@ -95,7 +90,7 @@ public class UnifiedEvaluationService {
 
         // 分批评估
         List<BatchResult> batchResults = evaluateInBatches(
-                chatClient, sessionId, resumeContext, qaRecords, referenceBaseline
+                providerCode, sessionId, resumeContext, qaRecords, referenceBaseline
         );
 
         // 合并批次结果
@@ -106,7 +101,7 @@ public class UnifiedEvaluationService {
 
         // 二次汇总
         SummaryDTO summary = summarizeBatchResults(
-                chatClient, sessionId, resumeContext, referenceBaseline, qaRecords,
+                providerCode, sessionId, resumeContext, referenceBaseline, qaRecords,
                 mergedEvaluations, fallbackFeedback, fallbackStrengths, fallbackImprovements
         );
 
@@ -119,7 +114,7 @@ public class UnifiedEvaluationService {
         return resource.getContentAsString(StandardCharsets.UTF_8);
     }
 
-    private List<BatchResult> evaluateInBatches(ChatClient chatClient, String sessionId,
+    private List<BatchResult> evaluateInBatches(String providerCode, String sessionId,
                                                 String resumeContext, List<QaRecord> qaRecords,
                                                 String referenceContext) {
         List<BatchResult> results = new ArrayList<>();
@@ -127,10 +122,10 @@ public class UnifiedEvaluationService {
         for (List<QaGroup> batchGroups : packBatches(buildGroups(qaRecords))) {
             List<QaRecord> flattened = batchGroups.stream()
                     .flatMap(group -> group.records().stream()).toList();
-            BatchReportDTO report = evaluateBatch(chatClient, sessionId, resumeContext,
+            BatchReportDTO report = evaluateBatch(providerCode, sessionId, resumeContext,
                     referenceContext, flattened);
             if (report == null && fallbackSplitEnabled) {
-                report = recoverBatch(chatClient, sessionId, resumeContext, referenceContext,
+                report = recoverBatch(providerCode, sessionId, resumeContext, referenceContext,
                         batchGroups, extraBudget, 0);
             }
             results.add(new BatchResult(
@@ -144,7 +139,7 @@ public class UnifiedEvaluationService {
      * 可拆（组数 >= fallbackMinGroups）时立即二分，左右各自先 evaluate（耗预算）再对失败侧递归；
      * 不可拆时耗 1 次预算整段加试一次，仍失败则整段降级。追问组是不可拆分单元，永不逐题拆开。
      */
-    private BatchReportDTO recoverBatch(ChatClient chatClient, String sessionId, String resumeContext,
+    private BatchReportDTO recoverBatch(String providerCode, String sessionId, String resumeContext,
                                         String referenceContext, List<QaGroup> groups,
                                         int[] extraBudget, int depth) {
         List<Integer> indexes = groups.stream()
@@ -169,7 +164,7 @@ public class UnifiedEvaluationService {
                     continue;
                 }
                 extraBudget[0] = extraBudget[0] - 1;
-                halfReports[i] = evaluateBatch(chatClient, sessionId, resumeContext,
+                halfReports[i] = evaluateBatch(providerCode, sessionId, resumeContext,
                         referenceContext, flattened);
                 halfFailed[i] = halfReports[i] == null;
             }
@@ -178,7 +173,7 @@ public class UnifiedEvaluationService {
                 List<QaRecord> flattened = halves.get(i).stream()
                         .flatMap(g -> g.records().stream()).toList();
                 if (halfFailed[i]) {
-                    halfReports[i] = recoverBatch(chatClient, sessionId, resumeContext, referenceContext,
+                    halfReports[i] = recoverBatch(providerCode, sessionId, resumeContext, referenceContext,
                             halves.get(i), extraBudget, depth + 1);
                 }
                 merged.addAll(halfReports[i].questionEvaluations() != null
@@ -190,7 +185,7 @@ public class UnifiedEvaluationService {
         // 不可再拆：整段加试一次（耗预算），仍失败则该段降级
         List<QaRecord> flattened = groups.stream().flatMap(g -> g.records().stream()).toList();
         extraBudget[0] = extraBudget[0] - 1;
-        BatchReportDTO retried = evaluateBatch(chatClient, sessionId, resumeContext,
+        BatchReportDTO retried = evaluateBatch(providerCode, sessionId, resumeContext,
                 referenceContext, flattened);
         if (retried == null) {
             log.warn("评估批次恢复最终失败，降级: sessionId={}, groups={}, size={}, depth={}, failedIndexes={}",
@@ -266,7 +261,7 @@ public class UnifiedEvaluationService {
         return batches;
     }
 
-    private BatchReportDTO evaluateBatch(ChatClient chatClient, String sessionId,
+    private BatchReportDTO evaluateBatch(String providerCode, String sessionId,
                                          String resumeContext, String referenceContext,
                                          List<QaRecord> batch) {
         String qaRecords = buildQARecords(batch);
@@ -281,9 +276,17 @@ public class UnifiedEvaluationService {
 
         String systemPromptWithFormat = systemPrompt + "\n\n" + outputConverter.getFormat();
         try {
-            return structuredOutputInvoker.invoke(
-                    chatClient, systemPromptWithFormat, userPrompt, outputConverter,
-                    ErrorCode.INTERVIEW_EVALUATION_FAILED, "批次评估失败：", "批次评估", log
+            return aiGatewayService.structured(
+                    AiChatRequest.builder()
+                            .scene("INTERVIEW_EVALUATION")
+                            .providerCode(providerCode)
+                            .chatProfile(ChatProfile.DEFAULT)
+                            .systemPrompt(systemPromptWithFormat)
+                            .userPrompt(userPrompt)
+                            .logContext("批次评估")
+                            .build(),
+                    outputConverter,
+                    ErrorCode.INTERVIEW_EVALUATION_FAILED, "批次评估失败：", log
             );
         } catch (Exception e) {
             log.error("批次评估失败: sessionId={}, batchSize={}", sessionId, batch.size(), e);
@@ -392,7 +395,7 @@ public class UnifiedEvaluationService {
     }
 
     private SummaryDTO summarizeBatchResults(
-            ChatClient chatClient, String sessionId, String resumeContext, String referenceContext,
+            String providerCode, String sessionId, String resumeContext, String referenceContext,
             List<QaRecord> qaRecords, List<QuestionEvalDTO> evaluations,
             String fallbackFeedback, List<String> fallbackStrengths, List<String> fallbackImprovements) {
         try {
@@ -409,9 +412,18 @@ public class UnifiedEvaluationService {
             String summaryUser = summaryUserPromptTemplate.render(vars);
 
             String systemWithFormat = summarySystem + "\n\n" + summaryOutputConverter.getFormat();
-            SummaryDTO dto = structuredOutputInvoker.invoke(
-                    chatClient, systemWithFormat, summaryUser, summaryOutputConverter,
-                    ErrorCode.INTERVIEW_EVALUATION_FAILED, "总结评估失败：", "总结评估", log
+
+            SummaryDTO dto = aiGatewayService.structured(
+                    AiChatRequest.builder()
+                            .scene("INTERVIEW_SUMMARY")
+                            .providerCode(providerCode)
+                            .chatProfile(ChatProfile.DEFAULT)
+                            .systemPrompt(systemWithFormat)
+                            .userPrompt(summaryUser)
+                            .logContext("二次汇总评估")
+                            .build(),
+                    summaryOutputConverter,
+                    ErrorCode.INTERVIEW_EVALUATION_FAILED, "总结评估失败：", log
             );
 
             String feedback = dto != null && dto.overallFeedback() != null && !dto.overallFeedback().isBlank()

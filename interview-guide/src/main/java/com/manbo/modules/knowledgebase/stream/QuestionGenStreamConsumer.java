@@ -5,7 +5,7 @@ import com.manbo.common.constant.AsyncTaskStreamConstants;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.knowledgebase.config.QuestionGenerationConfig;
 import com.manbo.modules.knowledgebase.service.KnowledgeBaseQuestionGenerationService;
-import com.manbo.modules.knowledgebase.service.QuestionGenerationStateService;
+import com.manbo.modules.knowledgebase.service.QuestionGenStateService;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.stream.StreamMessageId;
 import org.springframework.stereotype.Component;
@@ -21,7 +21,7 @@ public class QuestionGenStreamConsumer
     extends AbstractStreamConsumer<QuestionGenStreamConsumer.QuestionGenPayload> {
 
   private final KnowledgeBaseQuestionGenerationService generationService;
-  private final QuestionGenerationStateService stateService;
+  private final QuestionGenStateService stateService;
   private final QuestionGenStreamProducer producer;
 
   public record QuestionGenPayload(Long kbId, String taskId) {
@@ -30,7 +30,7 @@ public class QuestionGenStreamConsumer
   public QuestionGenStreamConsumer(
       RedisService redisService,
       KnowledgeBaseQuestionGenerationService generationService,
-      QuestionGenerationStateService stateService,
+      QuestionGenStateService stateService,
       QuestionGenStreamProducer producer
   ) {
     super(redisService);

@@ -31,7 +31,7 @@ class KnowledgeBaseQuestionServiceTest {
   @Mock
   private QuestionGenStreamProducer questionGenStreamProducer;
   @Mock
-  private QuestionGenerationStateService questionGenerationStateService;
+  private QuestionGenStateService questionGenStateService;
 
   private final ObjectMapper objectMapper = new ObjectMapper();
   private KnowledgeBaseQuestionService service;
@@ -43,7 +43,7 @@ class KnowledgeBaseQuestionServiceTest {
         questionRepository,
         objectMapper,
         questionGenStreamProducer,
-        questionGenerationStateService
+            questionGenStateService
     );
   }
 

@@ -1,6 +1,7 @@
 package com.manbo.modules.voiceinterview.context;
 
 import com.manbo.infrastructure.ai.AiProviderRegistry;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,7 +34,8 @@ class VoiceContextCompressorTest {
 
     @Mock
     private AiProviderRegistry aiProviderRegistry;
-
+    @Mock
+    private AiGatewayService aiGatewayService;
     private VoiceInterviewProperties properties;
     private VoiceContextCompressor compressor;
 
@@ -41,8 +43,7 @@ class VoiceContextCompressorTest {
     void setUp() {
         properties = new VoiceInterviewProperties();
         properties.setContextCompression(new VoiceInterviewProperties.ContextCompressionConfig());
-        compressor = new VoiceContextCompressor(
-                aiProviderRegistry, properties, new DefaultResourceLoader());
+        compressor = new VoiceContextCompressor(aiGatewayService, properties, new DefaultResourceLoader());
     }
 
     private VoiceInterviewMessageEntity turn(int seq, String ai, String user) {

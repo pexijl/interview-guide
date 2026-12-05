@@ -3,7 +3,7 @@ package com.manbo.modules.knowledgebase.scheduler;
 import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
 import com.manbo.modules.knowledgebase.model.QuestionGenStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
-import com.manbo.modules.knowledgebase.service.QuestionGenerationStateService;
+import com.manbo.modules.knowledgebase.service.QuestionGenStateService;
 import com.manbo.modules.knowledgebase.stream.QuestionGenStreamProducer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,7 +25,7 @@ public class QuestionGenerationRecoveryScheduler {
   private static final long PROCESSING_STALE_MINUTES = 20;
 
   private final KnowledgeBaseRepository knowledgeBaseRepository;
-  private final QuestionGenerationStateService stateService;
+  private final QuestionGenStateService stateService;
   private final QuestionGenStreamProducer producer;
 
   @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)

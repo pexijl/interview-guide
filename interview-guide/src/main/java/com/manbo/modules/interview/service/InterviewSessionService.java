@@ -5,7 +5,6 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.common.model.SessionStatus;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.interview.cache.InterviewSessionCache;
 import com.manbo.modules.interview.cache.InterviewSessionCache.CachedSession;
@@ -16,10 +15,9 @@ import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.interview.stream.EvaluateStreamProducer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.List;
@@ -45,9 +43,8 @@ public class InterviewSessionService {
     private final AnswerEvaluationService evaluationService;
     private final InterviewPersistenceService persistenceService;
     private final InterviewSessionCache sessionCache;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final EvaluateStreamProducer evaluateStreamProducer;
-    private final AiProviderRegistry aiProviderRegistry;
     private final RedisService redisService;
 
     /**
@@ -304,7 +301,7 @@ public class InterviewSessionService {
     private CachedSession restoreSessionFromEntity(InterviewSession entity) {
         try {
             // 解析问题列表
-            List<InterviewQuestionDTO> questions = objectMapper.readValue(
+            List<InterviewQuestionDTO> questions = jsonMapper.readValue(
                     entity.getQuestionsJson(),
                     new TypeReference<>() {
                     }
@@ -367,7 +364,7 @@ public class InterviewSessionService {
      */
     public InterviewQuestionDTO getCurrentQuestion(String sessionId) {
         CachedSession session = getOrRestoreSession(sessionId);
-        List<InterviewQuestionDTO> questions = session.getQuestions(objectMapper);
+        List<InterviewQuestionDTO> questions = session.getQuestions(jsonMapper);
 
         if (session.getCurrentIndex() >= questions.size()) {
             return null; // 所有问题已回答完
@@ -396,7 +393,7 @@ public class InterviewSessionService {
      */
     public SubmitAnswerResponse submitAnswer(SubmitAnswerRequest request) {
         CachedSession session = getOrRestoreSession(request.sessionId());
-        List<InterviewQuestionDTO> questions = session.getQuestions(objectMapper);
+        List<InterviewQuestionDTO> questions = session.getQuestions(jsonMapper);
 
         int index = request.questionIndex();
         if (index < 0 || index >= questions.size()) {
@@ -473,7 +470,7 @@ public class InterviewSessionService {
      */
     public void saveAnswer(SubmitAnswerRequest request) {
         CachedSession session = getOrRestoreSession(request.sessionId());
-        List<InterviewQuestionDTO> questions = session.getQuestions(objectMapper);
+        List<InterviewQuestionDTO> questions = session.getQuestions(jsonMapper);
 
         int index = request.questionIndex();
         if (index < 0 || index >= questions.size()) {
@@ -571,7 +568,7 @@ public class InterviewSessionService {
 
         log.info("生成面试报告: {}", sessionId);
 
-        List<InterviewQuestionDTO> questions = session.getQuestions(objectMapper);
+        List<InterviewQuestionDTO> questions = session.getQuestions(jsonMapper);
 
         // 获取 LLM 客户端
         String provider = null;
@@ -579,10 +576,9 @@ public class InterviewSessionService {
         if (entityOpt.isPresent()) {
             provider = entityOpt.get().getAiProvider();
         }
-        ChatClient chatClient = aiProviderRegistry.getChatClientOrDefault(provider);
 
         InterviewReportDTO report = evaluationService.evaluateInterview(
-                chatClient,
+                provider,
                 sessionId,
                 session.getResumeText(),
                 questions
@@ -602,7 +598,7 @@ public class InterviewSessionService {
      * 将缓存会话转换为 DTO
      */
     private InterviewSessionDTO toDTO(CachedSession session) {
-        List<InterviewQuestionDTO> questions = session.getQuestions(objectMapper);
+        List<InterviewQuestionDTO> questions = session.getQuestions(jsonMapper);
         return new InterviewSessionDTO(
                 session.getSessionId(),
                 session.getResumeText(),

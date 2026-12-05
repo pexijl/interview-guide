@@ -1,14 +1,14 @@
 package com.manbo.modules.interview.skill;
 
-import com.manbo.infrastructure.ai.AiProviderRegistry;
-import com.manbo.infrastructure.ai.PromptSanitizer;
-import com.manbo.infrastructure.constant.PromptSecurityConstants;
-import com.manbo.infrastructure.ai.StructuredOutputInvoker;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.PromptSanitizer;
+import com.manbo.infrastructure.ai.gateway.AiChatRequest;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.runtime.ChatProfile;
+import com.manbo.infrastructure.constant.PromptSecurityConstants;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.core.io.Resource;
@@ -19,13 +19,7 @@ import org.yaml.snakeyaml.Yaml;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -33,7 +27,6 @@ import java.util.regex.Pattern;
 
 /**
  * 面试方向 Skill 管理：分类分配、References 注入、自定义 Skill 构建。
- *
  * 与 SkillsTool 互补：SkillsTool 负责 LLM 按需加载 persona（SKILL.md body），
  * 本类负责后端解析分类配置（skill.meta.yml）并批量注入 references 到 Prompt。
  */
@@ -56,8 +49,7 @@ public class InterviewSkillService {
     private static final int MAX_EVALUATION_REFERENCE_SECTION_CHARS = 6000;
     private static final int MAX_SINGLE_REFERENCE_CHARS = 3000;
 
-    private final AiProviderRegistry aiProviderRegistry;
-    private final StructuredOutputInvoker structuredOutputInvoker;
+    private final AiGatewayService aiGatewayService;
     private final BeanOutputConverter<CategoryListDTO> jdOutputConverter;
     private final PromptTemplate jdSystemPromptTemplate;
     private final ResourceLoader resourceLoader;
@@ -77,12 +69,10 @@ public class InterviewSkillService {
 
     record RefMapping(String ref, boolean shared, String sourceSkillId) {}
 
-    public InterviewSkillService(AiProviderRegistry aiProviderRegistry,
-                                 StructuredOutputInvoker structuredOutputInvoker,
+    public InterviewSkillService(AiGatewayService aiGatewayService,
                                  ResourceLoader resourceLoader,
                                  PromptSanitizer promptSanitizer) throws IOException {
-        this.aiProviderRegistry = aiProviderRegistry;
-        this.structuredOutputInvoker = structuredOutputInvoker;
+        this.aiGatewayService = aiGatewayService;
         this.resourceLoader = resourceLoader;
         this.promptSanitizer = promptSanitizer;
         this.jdOutputConverter = new BeanOutputConverter<>(CategoryListDTO.class) {};
@@ -186,7 +176,6 @@ public class InterviewSkillService {
 
         log.info("开始解析 JD，长度: {}", jdText.length());
 
-        ChatClient chatClient = aiProviderRegistry.getDefaultChatClient();
         String systemPrompt = jdSystemPromptTemplate.render(Map.of(
             "referenceFileList", cachedReferenceFileList
         )) + "\n\n" + jdOutputConverter.getFormat();
@@ -195,9 +184,16 @@ public class InterviewSkillService {
             promptSanitizer.wrapWithDelimiters("jd", promptSanitizer.sanitize(jdText));
 
         try {
-            CategoryListDTO result = structuredOutputInvoker.invoke(
-                chatClient, systemPrompt, userPrompt, jdOutputConverter,
-                ErrorCode.AI_SERVICE_ERROR, "JD 解析失败：", "JD 解析", log
+            CategoryListDTO result = aiGatewayService.structured(
+                    AiChatRequest.builder()
+                            .scene("INTERVIEW_SKILL")
+                            .chatProfile(ChatProfile.DEFAULT)
+                            .systemPrompt(systemPrompt)
+                            .userPrompt(userPrompt)
+                            .logContext("JD 解析")
+                            .build(),
+                    jdOutputConverter,
+                    ErrorCode.AI_SERVICE_ERROR, "JD 解析失败：", log
             );
 
             if (result == null || result.categories() == null || result.categories().isEmpty()) {
@@ -243,10 +239,6 @@ public class InterviewSkillService {
             sb.append(row);
         }
         return sb.toString();
-    }
-
-    public Map<String, Integer> calculateAllocation(String skillId, int totalQuestions) {
-        return calculateAllocation(getSkill(skillId).categories(), totalQuestions);
     }
 
     public Map<String, Integer> calculateAllocation(List<SkillCategoryDTO> categories, int totalQuestions) {
@@ -375,7 +367,7 @@ public class InterviewSkillService {
 
             // custom 模式下非 shared 的 ref 需要查原始 skillId 拼路径
             String effectiveSkillId = skill.id();
-            if (CUSTOM_SKILL_ID.equals(skill.id()) && !category.shared() && category.ref() != null) {
+            if (CUSTOM_SKILL_ID.equals(skill.id()) && !category.shared()) {
                 RefMapping mapping = categoryRefIndex.get(category.key());
                 if (mapping != null) {
                     effectiveSkillId = mapping.sourceSkillId();

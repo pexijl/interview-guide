@@ -1,6 +1,8 @@
 package com.manbo.modules.voiceinterview.context;
 
-import com.manbo.infrastructure.ai.AiProviderRegistry;
+import com.manbo.infrastructure.ai.gateway.AiChatRequest;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
 import lombok.extern.slf4j.Slf4j;
@@ -32,14 +34,14 @@ import java.util.Map;
 @Component
 public class VoiceContextCompressor {
 
-    private final AiProviderRegistry aiProviderRegistry;
+    private final AiGatewayService aiGatewayService;
     private final VoiceInterviewProperties properties;
     private final PromptTemplate summaryPromptTemplate;
 
-    public VoiceContextCompressor(AiProviderRegistry aiProviderRegistry,
+    public VoiceContextCompressor(AiGatewayService aiGatewayService,
                                   VoiceInterviewProperties properties,
                                   ResourceLoader resourceLoader) {
-        this.aiProviderRegistry = aiProviderRegistry;
+        this.aiGatewayService = aiGatewayService;
         this.properties = properties;
         this.summaryPromptTemplate = loadTemplate(resourceLoader);
     }
@@ -296,11 +298,14 @@ public class VoiceContextCompressor {
                     "newTurns", String.join("\n", earlyTurns)
             ));
             // 使用不带 SkillsTool / MemoryAdvisor 的 plain client：摘要是纯文本压缩，
-            // 不应混入面试素材工具，也不应让 MemoryAdvisor 重新注入完整历史（否则抵消压缩收益）
-            String result = (llmProvider == null
-                    ? aiProviderRegistry.getPlainChatClient()
-                    : aiProviderRegistry.getPlainChatClient(llmProvider))
-                    .prompt().user(prompt).call().content();
+            String result = aiGatewayService.chat(AiChatRequest.builder()
+                    .scene("FAST_SUMMARY")
+                    .providerCode(llmProvider)
+                    .chatProfile(ChatProfile.PLAIN)
+                    .userPrompt(prompt)
+                    .antiInjectionEnabled(false)
+                    .logContext("voice_context_summary")
+                    .build());
             return (result == null || result.isBlank()) ? null : result.trim();
         } catch (Exception e) {
             log.warn("上下文摘要生成失败", e);

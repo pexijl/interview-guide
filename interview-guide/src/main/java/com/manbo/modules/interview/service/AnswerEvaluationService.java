@@ -10,9 +10,9 @@ import com.manbo.modules.interview.dto.InterviewReportDTO;
 import com.manbo.modules.interview.dto.InterviewReportDTO.CategoryScore;
 import com.manbo.modules.interview.dto.InterviewReportDTO.QuestionEvaluation;
 import com.manbo.modules.interview.dto.InterviewReportDTO.ReferenceAnswer;
+import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.interview.skill.InterviewSkillService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -40,7 +40,7 @@ public class AnswerEvaluationService {
     /**
      * 评估完整面试并生成报告
      */
-    public InterviewReportDTO evaluateInterview(ChatClient chatClient, String sessionId, String resumeText,
+    public InterviewReportDTO evaluateInterview(String provider, String sessionId, String resumeText,
                                                 List<InterviewQuestionDTO> questions) {
         log.info("开始评估面试: {}, 共{}题", sessionId, questions.size());
 
@@ -55,14 +55,14 @@ public class AnswerEvaluationService {
             if (referenceContext.isBlank()) {
                 referenceContext = skillService.buildEvaluationReferenceSectionSafe(
                         persistenceService.findBySessionId(sessionId)
-                                .map(s -> s.getSkillId())
+                                .map(InterviewSession::getSkillId)
                                 .orElse(null)
                 );
             }
 
             // 调用通用评估服务
             EvaluationReport report = unifiedEvaluationService.evaluate(
-                    chatClient, sessionId, qaRecords, resumeText, referenceContext
+                    provider, sessionId, qaRecords, resumeText, referenceContext
             );
 
             // 转为文字面试专用 DTO

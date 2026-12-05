@@ -38,7 +38,7 @@ public class KnowledgeBaseQuestionService {
   private final KnowledgeBaseQuestionRepository questionRepository;
   private final ObjectMapper objectMapper;
   private final QuestionGenStreamProducer questionGenStreamProducer;
-  private final QuestionGenerationStateService questionGenerationStateService;
+  private final QuestionGenStateService questionGenStateService;
 
   @Transactional(readOnly = true)
   public List<KnowledgeBaseQuestionDTO> listQuestions(Long knowledgeBaseId,
@@ -163,15 +163,15 @@ public class KnowledgeBaseQuestionService {
         trimToNull(request.aiProvider())
     );
     QuestionGenStatusResponse response =
-        questionGenerationStateService.createTask(knowledgeBaseId, config);
+        questionGenStateService.createTask(knowledgeBaseId, config);
     boolean sent = questionGenStreamProducer.sendGenerateTask(
         knowledgeBaseId, response.questionGenTaskId());
-    return sent ? response : questionGenerationStateService.getStatus(knowledgeBaseId);
+    return sent ? response : questionGenStateService.getStatus(knowledgeBaseId);
   }
 
   @Transactional(readOnly = true)
   public QuestionGenStatusResponse getGenerationStatus(Long knowledgeBaseId) {
-    return questionGenerationStateService.getStatus(knowledgeBaseId);
+    return questionGenStateService.getStatus(knowledgeBaseId);
   }
 
   private void applyCreateRequest(KnowledgeBaseQuestionEntity question,

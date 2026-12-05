@@ -1,13 +1,13 @@
 package com.manbo.modules.voiceinterview.handler;
 
-import com.manbo.infrastructure.ai.AliyunAiService;
 import com.manbo.infrastructure.ai.QwenAsrService;
 import com.manbo.infrastructure.ai.QwenTtsService;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
-import com.manbo.modules.voiceinterview.context.VoiceContextCompressor;
+import com.manbo.modules.voiceinterview.context.VoiceHistoryLoader;
 import com.manbo.modules.voiceinterview.dto.WebSocketControlMessage;
 import com.manbo.modules.voiceinterview.dto.WebSocketSubtitleMessage;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
+import com.manbo.modules.voiceinterview.service.VoiceInterviewDialogueService;
 import com.manbo.modules.voiceinterview.service.VoiceInterviewService;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
@@ -35,25 +35,23 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * WebSocket Handler for Voice Interview
  * 语音面试 WebSocket 处理器
  * <p>
- * Handles real-time bidirectional audio streaming for voice interviews.
- * Processing pipeline: User Audio → STT → LLM → TTS → AI Audio
+ * 支持语音访谈所需的实时双向音频流传输。
+ * 处理流程：用户音频 → STT（语音转文字） → LLM（大语言模型） → TTS（文字转语音） → AI 音频
  * </p>
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
-@Slf4j
 public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler implements DisposableBean {
 
     private final JsonMapper jsonMapper;
     private final QwenAsrService sttService;
     private final QwenTtsService ttsService;
-    private final AliyunAiService aliyunAiService;
+    private final VoiceInterviewDialogueService voiceInterviewDialogueService;
     private final VoiceInterviewService interviewService;
-    private final VoiceContextCompressor voiceContextCompressor;
-    private final com.manbo.modules.voiceinterview.context.VoiceHistoryLoader voiceHistoryLoader;
+    private final VoiceHistoryLoader voiceHistoryLoader;
     private final VoiceInterviewProperties voiceInterviewProperties;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 
@@ -101,7 +99,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     @PostConstruct
     void warmupOpeningAudioCache() {
         if (!voiceInterviewProperties.isOpeningAudioWarmupEnabled()) {
-            log.info("Opening audio cache warmup is disabled");
+            log.info("音频缓存预热功能已禁用");
             return;
         }
         voicePipelineExecutor.execute(() -> {
@@ -119,9 +117,9 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                 for (String template : allTemplates) {
                     preloadOpeningAudio(template);
                 }
-                log.info("Opening audio cache warmed: {} entries", openingAudioCache.size());
+                log.info("音频缓存预热完成：{} 条条目", openingAudioCache.size());
             } catch (Exception e) {
-                log.warn("Opening audio cache warmup skipped: {}", e.getMessage());
+                log.warn("已跳过音频缓存预热：{}", e.getMessage());
             }
         });
     }
@@ -153,7 +151,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         sessions.put(sessionId, safeSession);
         sessionStates.put(sessionId, new SessionState());
         lastActivityTime.put(sessionId, System.currentTimeMillis());
-        log.info("WebSocket connection established for session: {}", sessionId);
+        log.info("已建立 Session 的 WebSocket 连接：{}", sessionId);
 
         try {
             startDashScopeStt(sessionId, safeSession);
@@ -163,7 +161,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
             // 自动开场：面试官先说开场语并直接提出第一个问题（仅首次连接、无历史消息时触发）
             triggerOpeningQuestionIfNeeded(sessionId, safeSession);
         } catch (Exception e) {
-            log.error("Error establishing WebSocket connection for session {}", sessionId, e);
+            log.error("建立 Session {} 的 WebSocket 连接时出错", sessionId, e);
             sendError(safeSession, "初始化语音识别失败: " + e.getMessage());
         }
     }
@@ -184,7 +182,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         try {
             return jsonMapper.writeValueAsString(obj);
         } catch (Exception e) {
-            log.error("Error serializing JSON", e);
+            log.error("序列化 JSON 时出错", e);
             return "{}";
         }
     }
@@ -196,12 +194,12 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         try {
             if (session.isOpen()) {
                 session.sendMessage(new TextMessage(message));
-                log.debug("Message sent to session: length={}", message.length());
+                log.debug("已向 Session 发送消息：长度={}", message.length());
             } else {
-                log.warn("Session is closed, cannot send message");
+                log.warn("Session 已关闭，无法发送消息");
             }
         } catch (Exception e) {
-            log.error("Error sending message to session", e);
+            log.error("向 Session 发送消息时出错", e);
         }
     }
 
@@ -214,7 +212,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
 
                 VoiceInterviewSession sessionEntity = getSessionEntity(sessionId);
                 if (sessionEntity == null) {
-                    log.warn("Session entity not found when sending opening question: {}", sessionId);
+                    log.warn("发送开场问题时未找到 Session 实体：{}", sessionId);
                     return;
                 }
 
@@ -243,9 +241,9 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                     sendAudio(session, wavAudio, aiReply);
                 }
 
-                log.info("Opening question sent for session {}", sessionId);
+                log.info("已发送 Session {} 的开场问题", sessionId);
             } catch (Exception e) {
-                log.error("Failed to send opening question for session {}", sessionId, e);
+                log.error("未能发送 Session {} 的开场问题", sessionId, e);
             }
         });
     }
@@ -297,7 +295,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     }
 
     @Override
-    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws Exception {
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) {
         String sessionId = extractSessionId(session);
 
         try {
@@ -306,14 +304,14 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
             int messageSize = message.getPayload().length();
             int messageSizeKB = messageSize / 1024;
             if ("audio".equals(type)) {
-                log.trace("[WebSocket] Received audio: sessionId={}, size={}KB", sessionId, messageSizeKB);
+                log.trace("[WebSocket] 收到音频：sessionId={}，大小={}KB", sessionId, messageSizeKB);
             } else {
-                log.info("[WebSocket] Received message: sessionId={}, type={}, size={}KB ({} bytes)",
+                log.info("[WebSocket] 收到消息：sessionId={}，type={}，size={}KB ({} 字节)",
                     sessionId, type, messageSizeKB, messageSize);
             }
 
             if (messageSizeKB > 200) {
-                log.warn("[WebSocket] Large message detected: {}KB", messageSizeKB);
+                log.warn("[WebSocket] 检测到大型消息：{}KB", messageSizeKB);
             }
 
             // Update last activity time for pause timeout detection
@@ -326,23 +324,23 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                     if (audioData != null && !audioData.isEmpty()) {
                         handleUserAudio(sessionId, audioData);
                     } else {
-                        log.warn("Received audio message without data");
+                        log.warn("收到不含数据的音频消息");
                     }
                     break;
                 case "control":
                     try {
                         handleControl(sessionId, jsonMapper.treeToValue(msg, WebSocketControlMessage.class));
                     } catch (Exception e) {
-                        log.error("Error handling control message for session {}", sessionId, e);
+                        log.error("Session {} 的错误处理控制消息", sessionId, e);
                         sendError(session, "控制消息处理失败: " + e.getMessage());
                     }
                     break;
                 default:
-                    log.warn("Unknown message type: {} for session {}", type, sessionId);
+                    log.warn("Session {} 出现未知消息类型：{}", type, sessionId);
             }
 
         } catch (Exception e) {
-            log.error("Error handling message for session {}", sessionId, e);
+            log.error("Session {} 的错误处理消息", sessionId, e);
             sendError(session, "消息处理失败: " + e.getMessage());
         }
     }
@@ -353,7 +351,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         utteranceMergeScheduler.shutdownNow();
         try {
             if (!voicePipelineExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
-                log.warn("voicePipelineExecutor did not terminate within 5s");
+                log.warn("voicePipelineExecutor 未能在 5 秒内终止");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -361,7 +359,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     }
 
     @Override
-    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
+    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         String sessionId = extractSessionId(session);
         try {
             sessions.remove(sessionId);
@@ -376,13 +374,13 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
 
             // Stop STT transcription
             sttService.stopTranscription(sessionId);
-            log.info("WebSocket connection closed for session: {}, status: {}", sessionId, status);
+            log.info("Session 的 WebSocket 连接已关闭：{}，状态：{}", sessionId, status);
 
             // WebSocket 异常断开时自动结束会话，防止状态永远停留在 IN_PROGRESS
             try {
                 interviewService.endSessionIfInProgress(sessionId);
             } catch (Exception endEx) {
-                log.warn("Failed to auto-end session {} after disconnect: {}", sessionId, endEx.getMessage());
+                log.warn("断开连接后，未能自动结束 Session {}：{}", sessionId, endEx.getMessage());
             }
         } catch (Exception e) {
             log.error("Error cleaning up session {} after close", sessionId, e);
@@ -390,8 +388,8 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     }
 
     @Override
-    public void handleTransportError(WebSocketSession session, Throwable exception) throws Exception {
-        log.error("WebSocket transport error for session {}", extractSessionId(session), exception);
+    public void handleTransportError(WebSocketSession session, Throwable exception) {
+        log.error("Session {} 的 WebSocket 传输错误", extractSessionId(session), exception);
     }
 
     /** 无会话、append 失败等均可重连 ASR */
@@ -415,7 +413,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                 text -> handleSttResult(sessionId, text, false),
                 () -> sendAsrReady(session),
                 error -> {
-                    log.error("STT error for session {}", sessionId, error);
+                    log.error("Session {} 的 STT 错误", sessionId, error);
                     sendError(session, "语音识别失败: " + error.getMessage());
                 }
         );
@@ -438,7 +436,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
 
         if (retryCount < MAX_ASR_READY_RETRY) {
             int nextRetry = retryCount + 1;
-            log.warn("[Session: {}] ASR not ready after {}s, retrying ({}/{})",
+            log.warn("[Session: {}] ASR 在 {} 秒后仍未就绪，正在重试 ({}/{})",
                 sessionId, ASR_READY_CHECK_DELAY_SECONDS, nextRetry, MAX_ASR_READY_RETRY);
             sendAsrStatus(session, "asr_reconnecting", "语音识别连接较慢，正在自动重连");
             restartDashScopeStt(sessionId);
@@ -446,7 +444,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
             return;
         }
 
-        log.warn("[Session: {}] ASR still not ready after {} retries", sessionId, retryCount);
+        log.warn("[Session：{}] 经过 {} 次重试，ASR 仍未就绪", sessionId, retryCount);
         sendError(session, "语音识别连接准备超时，请检查语音服务配置或稍后重试");
     }
 
@@ -464,7 +462,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                 text -> handleSttResult(sessionId, text, false),
                 () -> sendAsrReady(session),
                 error -> {
-                    log.error("STT error for session {}", sessionId, error);
+                    log.error("Session {} 的 STT 错误", sessionId, error);
                     sendError(session, "语音识别失败: " + error.getMessage());
                 }
         );
@@ -496,7 +494,6 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
             } catch (IllegalStateException ex) {
                 if (isAsrNotReady(ex)) {
                     log.debug("[Session: {}] Dropping audio chunk before ASR ready", sessionId);
-                    return;
                 } else if (shouldRecoverAsrConnection(ex)) {
                     log.warn("[Session: {}] ASR send failed ({}), restarting DashScope and retrying chunk",
                             sessionId, ex.getMessage() != null ? ex.getMessage() : "unknown");
@@ -654,7 +651,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                     : null;
                 List<CompletableFuture<byte[]>> ttsFutures = new ArrayList<>();
 
-                aiReply = aliyunAiService.chatStreamSentences(
+                aiReply = voiceInterviewDialogueService.chatStreamSentences(
                     userText,
                     partialText -> {
                         if (partialText == null || partialText.isBlank() || !session.isOpen()) {
@@ -786,7 +783,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                     }
                 }
             } else {
-                aiReply = aliyunAiService.chat(userText, sessionEntity, conversationHistory);
+                aiReply = voiceInterviewDialogueService.chat(userText, sessionEntity, conversationHistory);
                 recordTimerSinceNanos("app.voice.interview.llm.duration", llmStartNanos, "status", "success");
                 incrementCounter("app.voice.interview.llm.calls", "status", "success", "streaming", "false");
                 log.info("LLM response for session {}: replyLength={}", sessionId, aiReply.length());
@@ -910,10 +907,6 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                 "data", base64Audio,
                 "text", text
         )));
-    }
-
-    private void sendTextMessage(WebSocketSession session, String text) {
-        sendTextMessage(session, text, false);
     }
 
     private void sendTextMessage(WebSocketSession session, String text, boolean isFinal) {

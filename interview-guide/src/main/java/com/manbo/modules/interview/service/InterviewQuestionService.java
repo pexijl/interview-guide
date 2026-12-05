@@ -3,20 +3,20 @@ package com.manbo.modules.interview.service;
 import com.manbo.common.constant.CommonConstants.InterviewDefaults;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
 import com.manbo.infrastructure.ai.PromptSanitizer;
+import com.manbo.infrastructure.ai.gateway.AiChatRequest;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.constant.PromptSecurityConstants;
-import com.manbo.infrastructure.ai.StructuredOutputInvoker;
 import com.manbo.modules.interview.config.InterviewQuestionProperties;
-import com.manbo.modules.interview.model.HistoricalQuestion;
 import com.manbo.modules.interview.dto.InterviewQuestionDTO;
+import com.manbo.modules.interview.model.HistoricalQuestion;
 import com.manbo.modules.interview.skill.InterviewSkillService;
 import com.manbo.modules.interview.skill.InterviewSkillService.CategoryDTO;
 import com.manbo.modules.interview.skill.InterviewSkillService.SkillCategoryDTO;
 import com.manbo.modules.interview.skill.InterviewSkillService.SkillDTO;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.core.io.ResourceLoader;
@@ -48,7 +48,8 @@ public class InterviewQuestionService {
     private static final double RESUME_QUESTION_RATIO = 0.6;
 
     private static final String GENERIC_MODE_SYSTEM_APPEND = """
-            \n\n# 通用面试模式
+            \n
+            # 通用面试模式
             本次面试无候选人简历，请出该方向的标准面试题。
             - 禁止出现"你在简历中提到..."、"你在项目中..."等暗示存在简历的表述
             - 问题表述应与简历无关，直接考察该方向的技术能力
@@ -74,23 +75,20 @@ public class InterviewQuestionService {
     private final PromptTemplate resumeSystemPromptTemplate;
     private final PromptTemplate resumeUserPromptTemplate;
     private final BeanOutputConverter<QuestionListDTO> outputConverter;
-    private final StructuredOutputInvoker structuredOutputInvoker;
     private final InterviewSkillService skillService;
-    private final AiProviderRegistry aiProviderRegistry;
+    private final AiGatewayService aiGatewayService;
     private final PromptSanitizer promptSanitizer;
     private final ExecutorService questionExecutor;
     private final int followUpCount;
 
     public InterviewQuestionService(
-            StructuredOutputInvoker structuredOutputInvoker,
             InterviewSkillService skillService,
             InterviewQuestionProperties properties,
             ResourceLoader resourceLoader,
-            AiProviderRegistry aiProviderRegistry,
+            AiGatewayService aiGatewayService,
             PromptSanitizer promptSanitizer) throws IOException {
-        this.structuredOutputInvoker = structuredOutputInvoker;
         this.skillService = skillService;
-        this.aiProviderRegistry = aiProviderRegistry;
+        this.aiGatewayService = aiGatewayService;
         this.promptSanitizer = promptSanitizer;
         this.questionExecutor = Executors.newVirtualThreadPerTaskExecutor();
         this.skillSystemPromptTemplate = loadTemplate(resourceLoader, properties.getQuestionSystemPromptPath());
@@ -98,7 +96,7 @@ public class InterviewQuestionService {
         this.resumeSystemPromptTemplate = loadTemplate(resourceLoader, properties.getResumeQuestionSystemPromptPath());
         this.resumeUserPromptTemplate = loadTemplate(resourceLoader, properties.getResumeQuestionUserPromptPath());
         this.outputConverter = new BeanOutputConverter<>(QuestionListDTO.class);
-        this.followUpCount = Math.max(0, Math.min(properties.getFollowUpCount(), MAX_FOLLOW_UP_COUNT));
+        this.followUpCount = Math.clamp(properties.getFollowUpCount(), 0, MAX_FOLLOW_UP_COUNT);
     }
 
     private static PromptTemplate loadTemplate(ResourceLoader loader, String location) throws IOException {
@@ -122,30 +120,25 @@ public class InterviewQuestionService {
 
         SkillDTO skill = resolveSkill(skillId, customCategories, jdText);
         String difficultyDesc = resolveDifficulty(difficulty);
-        ChatClient questionChatClient =
-                aiProviderRegistry.getPlainChatClient(aiProvider);
 
         boolean hasResume = resumeText != null && !resumeText.isBlank();
         String historicalSection = buildHistoricalSection(historicalQuestions);
         if (!hasResume) {
-            return generateDirectionOnly(questionChatClient, skill, difficultyDesc, questionCount,
+            return generateDirectionOnly(aiProvider, skill, difficultyDesc, questionCount,
                     historicalSection);
         }
 
         int resumeCount = Math.max(1, (int) Math.round(questionCount * RESUME_QUESTION_RATIO));
         int directionCount = questionCount - resumeCount;
 
-        log.info("并行出题: skill={}, total={}, resumeCount={}, directionCount={}",
-                skillId, questionCount, resumeCount, directionCount);
+        log.info("并行出题: skill={}, total={}, resumeCount={}, directionCount={}", skillId, questionCount, resumeCount, directionCount);
 
         CompletableFuture<List<InterviewQuestionDTO>> resumeFuture = CompletableFuture.supplyAsync(
-                () -> generateResumeQuestions(questionChatClient, resumeText, resumeCount, skill,
-                        difficultyDesc, historicalSection),
+                () -> generateResumeQuestions(aiProvider, resumeText, resumeCount, skill, difficultyDesc, historicalSection),
                 questionExecutor);
 
         CompletableFuture<List<InterviewQuestionDTO>> directionFuture = CompletableFuture.supplyAsync(
-                () -> generateDirectionOnly(questionChatClient, skill, difficultyDesc, directionCount,
-                        historicalSection),
+                () -> generateDirectionOnly(aiProvider, skill, difficultyDesc, directionCount, historicalSection),
                 questionExecutor);
 
         List<InterviewQuestionDTO> resumeQuestions;
@@ -155,8 +148,7 @@ public class InterviewQuestionService {
         } catch (CompletionException e) {
             log.error("简历题生成失败，降级为全方向题", e);
             directionFuture.cancel(true);
-            return generateDirectionOnly(questionChatClient, skill, difficultyDesc, questionCount,
-                    historicalSection);
+            return generateDirectionOnly(aiProvider, skill, difficultyDesc, questionCount, historicalSection);
         }
 
         try {
@@ -181,7 +173,7 @@ public class InterviewQuestionService {
     }
 
     private List<InterviewQuestionDTO> generateResumeQuestions(
-            ChatClient questionClient, String resumeText, int questionCount,
+            String aiProvider, String resumeText, int questionCount,
             SkillDTO skill, String difficultyDesc, String historicalSection) {
         try {
             Map<String, Object> variables = new HashMap<>();
@@ -198,10 +190,18 @@ public class InterviewQuestionService {
                     + "\n\n" + outputConverter.getFormat();
             String userPrompt = resumeUserPromptTemplate.render(variables);
 
-            QuestionListDTO dto = structuredOutputInvoker.invoke(
-                    questionClient, systemPrompt, userPrompt, outputConverter,
-                    ErrorCode.INTERVIEW_QUESTION_GENERATION_FAILED,
-                    "简历题生成失败：", "简历题", log);
+            QuestionListDTO dto = aiGatewayService.structured(
+                    AiChatRequest.builder()
+                            .scene("INTERVIEW_QUESTION")
+                            .providerCode(aiProvider)
+                            .chatProfile(ChatProfile.PLAIN)
+                            .systemPrompt(systemPrompt)
+                            .userPrompt(userPrompt)
+                            .logContext("简历题")
+                            .build(),
+                    outputConverter,
+                    ErrorCode.INTERVIEW_QUESTION_GENERATION_FAILED, "简历题生成失败: ", log
+            );
 
             List<InterviewQuestionDTO> questions = convertToQuestions(dto);
             questions = capToMainCount(questions, questionCount);
@@ -217,7 +217,7 @@ public class InterviewQuestionService {
     }
 
     private List<InterviewQuestionDTO> generateDirectionOnly(
-            ChatClient questionClient, SkillDTO skill, String difficultyDesc,
+            String aiProvider, SkillDTO skill, String difficultyDesc,
             int questionCount, String historicalSection) {
         Map<String, Integer> allocation = skillService.calculateAllocation(skill.categories(), questionCount);
         String allocationTable = skillService.buildAllocationDescription(allocation, skill.categories());
@@ -243,13 +243,21 @@ public class InterviewQuestionService {
                     + outputConverter.getFormat();
             String userPrompt = skillUserPromptTemplate.render(variables);
 
-            QuestionListDTO dto = structuredOutputInvoker.invoke(
-                    questionClient, systemPrompt, userPrompt, outputConverter,
-                    ErrorCode.INTERVIEW_QUESTION_GENERATION_FAILED,
-                    "方向题生成失败：", "方向题", log);
+            QuestionListDTO dto = aiGatewayService.structured(
+                    AiChatRequest.builder()
+                            .scene("INTERVIEW_QUESTION")
+                            .providerCode(aiProvider)
+                            .chatProfile(ChatProfile.PLAIN)
+                            .systemPrompt(systemPrompt)
+                            .userPrompt(userPrompt)
+                            .logContext("方向题")
+                            .build(),
+                    outputConverter,
+                    ErrorCode.INTERVIEW_QUESTION_GENERATION_FAILED, "方向题生成失败: ", log
+            );
 
             List<InterviewQuestionDTO> questions = convertToQuestions(dto);
-            if (questions.stream().filter(q -> !q.isFollowUp()).count() == 0) {
+            if (questions.stream().allMatch(InterviewQuestionDTO::isFollowUp)) {
                 log.warn("方向题返回空题单，回退到默认问题");
                 return generateFallbackQuestions(skill, questionCount);
             }

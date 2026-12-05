@@ -4,19 +4,18 @@ import com.manbo.common.constant.CommonConstants.InterviewDefaults;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.dto.CreateSessionRequest;
 import com.manbo.modules.voiceinterview.dto.SessionMetaDTO;
 import com.manbo.modules.voiceinterview.dto.SessionResponseDTO;
 import com.manbo.modules.voiceinterview.dto.VoiceInterviewMessageDTO;
-import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
-import com.manbo.modules.voiceinterview.stream.VoiceEvaluateStreamProducer;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSessionStatus;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewEvaluationRepository;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewMessageRepository;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewSessionRepository;
+import com.manbo.modules.voiceinterview.stream.VoiceEvaluateStreamProducer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBucket;
@@ -48,33 +47,27 @@ import java.util.stream.Collectors;
 @Slf4j
 public class VoiceInterviewService {
 
+    private static final String SESSION_CACHE_KEY_PREFIX = "voice:interview:session:";
+    private static final int CACHE_TTL_HOURS = 1;
+    private static final String DEFAULT_USER_ID = "default";
+    private static final Duration PENDING_EVALUATION_REQUEUE_DELAY = Duration.ofMinutes(3);
+    private static final Duration PROCESSING_EVALUATION_TIMEOUT = Duration.ofMinutes(30);
     private final VoiceInterviewSessionRepository sessionRepository;
     private final VoiceInterviewMessageRepository messageRepository;
     private final VoiceInterviewEvaluationRepository evaluationRepository;
     private final RedissonClient redissonClient;
     private final VoiceInterviewProperties properties;
     private final VoiceEvaluateStreamProducer voiceEvaluateStreamProducer;
-    private final AiProviderRegistry aiProviderRegistry;
-
-    private static final String SESSION_CACHE_KEY_PREFIX = "voice:interview:session:";
-    private static final int CACHE_TTL_HOURS = 1;
-    private static final String DEFAULT_USER_ID = "default";
-    private static final Duration PENDING_EVALUATION_REQUEUE_DELAY = Duration.ofMinutes(3);
-    private static final Duration PROCESSING_EVALUATION_TIMEOUT = Duration.ofMinutes(30);
 
     /**
-     * Create a new voice interview session
      * 创建新的语音面试会话
-     *
-     * @param request Session creation request with role type and phase configuration
-     * @return SessionResponseDTO with session details and WebSocket URL
      */
     @Transactional
     public SessionResponseDTO createSession(CreateSessionRequest request) {
         String effectiveSkillId = request.getSkillId() != null ? request.getSkillId() : InterviewDefaults.SKILL_ID;
         String effectiveLlmProvider = (request.getAiProvider() != null && !request.getAiProvider().isBlank())
-            ? request.getAiProvider()
-            : null;
+                ? request.getAiProvider()
+                : null;
 
         VoiceInterviewSession session = VoiceInterviewSession.builder()
                 .userId(DEFAULT_USER_ID)
@@ -255,7 +248,7 @@ public class VoiceInterviewService {
         String normalizedAiText = VoiceInterviewMessageEntity.trimToNull(aiText);
 
         boolean answerAttached = normalizedUserText != null
-            && fillLatestUnansweredQuestion(sessionIdLong, normalizedUserText);
+                && fillLatestUnansweredQuestion(sessionIdLong, normalizedUserText);
         if (normalizedAiText == null) {
             return;
         }
@@ -265,8 +258,8 @@ public class VoiceInterviewService {
                 .messageType("DIALOGUE")
                 .phase(session.getCurrentPhase())
                 .userRecognizedText(normalizedUserText != null && !answerAttached
-                    ? normalizedUserText
-                    : null)
+                        ? normalizedUserText
+                        : null)
                 .aiGeneratedText(normalizedAiText)
                 .sequenceNum(getNextSequenceNum(sessionIdLong))
                 .build();
@@ -278,16 +271,16 @@ public class VoiceInterviewService {
 
     private boolean fillLatestUnansweredQuestion(Long sessionId, String userText) {
         return messageRepository
-            .findFirstBySessionIdAndUserRecognizedTextIsNullAndAiGeneratedTextIsNotNullOrderBySequenceNumDesc(
-                sessionId)
-            .map(message -> {
-                message.setUserRecognizedText(userText);
-                messageRepository.save(message);
-                log.debug("Filled answer for voice message: sessionId={}, sequence={}",
-                    sessionId, message.getSequenceNum());
-                return true;
-            })
-            .orElse(false);
+                .findFirstBySessionIdAndUserRecognizedTextIsNullAndAiGeneratedTextIsNotNullOrderBySequenceNumDesc(
+                        sessionId)
+                .map(message -> {
+                    message.setUserRecognizedText(userText);
+                    messageRepository.save(message);
+                    log.debug("Filled answer for voice message: sessionId={}, sequence={}",
+                            sessionId, message.getSequenceNum());
+                    return true;
+                })
+                .orElse(false);
     }
 
     /**
@@ -300,7 +293,7 @@ public class VoiceInterviewService {
     public List<VoiceInterviewMessageEntity> getConversationHistory(String sessionId) {
         Long sessionIdLong = parseSessionId(sessionId);
         return messageRepository.findBySessionIdAndMessageTypeNotOrderBySequenceNumAsc(
-            sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
+                sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
     }
 
     /**
@@ -309,7 +302,7 @@ public class VoiceInterviewService {
     public Optional<VoiceInterviewMessageEntity> loadSummaryRow(String sessionId) {
         Long sessionIdLong = parseSessionId(sessionId);
         return messageRepository.findFirstBySessionIdAndMessageTypeOrderBySequenceNumAsc(
-            sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
+                sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
     }
 
     /**
@@ -321,19 +314,19 @@ public class VoiceInterviewService {
     public void saveSummaryRow(String sessionId, String summary, int coveredSequenceNum) {
         Long sessionIdLong = parseSessionId(sessionId);
         sessionRepository.findByIdForUpdate(sessionIdLong)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
         VoiceInterviewMessageEntity row = messageRepository
-            .findFirstBySessionIdAndMessageTypeOrderBySequenceNumAsc(
-                sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
-            .orElseGet(() -> VoiceInterviewMessageEntity.builder()
-                .sessionId(sessionIdLong)
-                .messageType(VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
-                .sequenceNum(-1)
-                .build());
+                .findFirstBySessionIdAndMessageTypeOrderBySequenceNumAsc(
+                        sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
+                .orElseGet(() -> VoiceInterviewMessageEntity.builder()
+                        .sessionId(sessionIdLong)
+                        .messageType(VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
+                        .sequenceNum(-1)
+                        .build());
         Integer existingBoundary = row.getSummaryCoveredSequenceNum();
         if (existingBoundary != null && coveredSequenceNum < existingBoundary) {
             log.warn("摘要覆盖边界回退被拒绝: sessionId={}, existing={}, incoming={}",
-                sessionId, existingBoundary, coveredSequenceNum);
+                    sessionId, existingBoundary, coveredSequenceNum);
             return;
         }
         row.setAiGeneratedText(summary);
@@ -353,14 +346,14 @@ public class VoiceInterviewService {
     public void saveSummaryRowLegacy(String sessionId, String summary, int coveredTurns) {
         Long sessionIdLong = parseSessionId(sessionId);
         sessionRepository.findByIdForUpdate(sessionIdLong)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
         VoiceInterviewMessageEntity row = messageRepository
-            .findFirstBySessionIdAndMessageTypeOrderBySequenceNumAsc(
-                sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
-            .orElseGet(() -> VoiceInterviewMessageEntity.builder()
-                .sessionId(sessionIdLong)
-                .messageType(VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
-                .build());
+                .findFirstBySessionIdAndMessageTypeOrderBySequenceNumAsc(
+                        sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
+                .orElseGet(() -> VoiceInterviewMessageEntity.builder()
+                        .sessionId(sessionIdLong)
+                        .messageType(VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
+                        .build());
         row.setAiGeneratedText(summary);
         row.setSequenceNum(-(coveredTurns + 1));
         messageRepository.save(row);
@@ -371,17 +364,17 @@ public class VoiceInterviewService {
      */
     public List<VoiceInterviewMessageDTO> getConversationHistoryDTO(String sessionId) {
         return getConversationHistory(sessionId).stream()
-            .map(msg -> VoiceInterviewMessageDTO.builder()
-                .id(msg.getId())
-                .sessionId(msg.getSessionId())
-                .messageType(msg.getMessageType())
-                .phase(msg.getPhase() != null ? msg.getPhase().name() : null)
-                .userRecognizedText(msg.getUserRecognizedText())
-                .aiGeneratedText(msg.getAiGeneratedText())
-                .timestamp(msg.getTimestamp())
-                .sequenceNum(msg.getSequenceNum())
-                .build())
-            .collect(Collectors.toList());
+                .map(msg -> VoiceInterviewMessageDTO.builder()
+                        .id(msg.getId())
+                        .sessionId(msg.getSessionId())
+                        .messageType(msg.getMessageType())
+                        .phase(msg.getPhase() != null ? msg.getPhase().name() : null)
+                        .userRecognizedText(msg.getUserRecognizedText())
+                        .aiGeneratedText(msg.getAiGeneratedText())
+                        .timestamp(msg.getTimestamp())
+                        .sequenceNum(msg.getSequenceNum())
+                        .build())
+                .collect(Collectors.toList());
     }
 
     /**
@@ -389,18 +382,18 @@ public class VoiceInterviewService {
      * 暂停面试会话
      *
      * @param sessionId Session ID
-     * @param reason Pause reason (user_initiated or timeout)
+     * @param reason    Pause reason (user_initiated or timeout)
      */
     @Transactional
     public void pauseSession(String sessionId, String reason) {
         Long sessionIdLong = parseSessionId(sessionId);
 
         VoiceInterviewSession session = sessionRepository.findById(sessionIdLong)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
 
         if (session.getStatus() != VoiceInterviewSessionStatus.IN_PROGRESS) {
             throw new BusinessException(ErrorCode.BAD_REQUEST,
-                "会话状态为 " + session.getStatus() + "，无法暂停"
+                    "会话状态为 " + session.getStatus() + "，无法暂停"
             );
         }
 
@@ -425,11 +418,11 @@ public class VoiceInterviewService {
         Long sessionIdLong = parseSessionId(sessionId);
 
         VoiceInterviewSession session = sessionRepository.findById(sessionIdLong)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
 
         if (session.getStatus() != VoiceInterviewSessionStatus.PAUSED) {
             throw new BusinessException(ErrorCode.BAD_REQUEST,
-                "会话状态为 " + session.getStatus() + "，无法恢复"
+                    "会话状态为 " + session.getStatus() + "，无法恢复"
             );
         }
 
@@ -440,7 +433,7 @@ public class VoiceInterviewService {
         cacheSession(saved);
 
         log.info("Session {} resumed with {} messages in conversation history",
-            sessionId, countDialogueMessages(sessionIdLong));
+                sessionId, countDialogueMessages(sessionIdLong));
 
         return buildSessionResponse(saved);
     }
@@ -459,26 +452,26 @@ public class VoiceInterviewService {
         List<VoiceInterviewSession> sessions;
         if (status != null && !status.isEmpty()) {
             VoiceInterviewSessionStatus statusEnum =
-                VoiceInterviewSessionStatus.valueOf(status.toUpperCase());
+                    VoiceInterviewSessionStatus.valueOf(status.toUpperCase());
             sessions = sessionRepository.findByUserIdAndStatusOrderByUpdatedAtDesc(userId, statusEnum);
         } else {
             sessions = sessionRepository.findByUserIdOrderByUpdatedAtDesc(userId);
         }
 
         return sessions.stream()
-            .map(session -> SessionMetaDTO.builder()
-                .sessionId(session.getId())
-                .roleType(session.getRoleType())
-                .status(session.getStatus().name())
-                .currentPhase(session.getCurrentPhase().name())
-                .createdAt(session.getCreatedAt())
-                .updatedAt(session.getUpdatedAt())
-                .actualDuration(session.getActualDuration())
-                .messageCount(countDialogueMessages(session.getId()))
-                .evaluateStatus(session.getEvaluateStatus() != null ? session.getEvaluateStatus().name() : null)
-                .evaluateError(session.getEvaluateError())
-                .build())
-            .collect(Collectors.toList());
+                .map(session -> SessionMetaDTO.builder()
+                        .sessionId(session.getId())
+                        .roleType(session.getRoleType())
+                        .status(session.getStatus().name())
+                        .currentPhase(session.getCurrentPhase().name())
+                        .createdAt(session.getCreatedAt())
+                        .updatedAt(session.getUpdatedAt())
+                        .actualDuration(session.getActualDuration())
+                        .messageCount(countDialogueMessages(session.getId()))
+                        .evaluateStatus(session.getEvaluateStatus() != null ? session.getEvaluateStatus().name() : null)
+                        .evaluateError(session.getEvaluateError())
+                        .build())
+                .collect(Collectors.toList());
     }
 
     /**
@@ -630,7 +623,7 @@ public class VoiceInterviewService {
 
     private long countDialogueMessages(Long sessionId) {
         return messageRepository.countBySessionIdAndMessageTypeNot(
-            sessionId, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
+                sessionId, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
     }
 
     /**
@@ -740,25 +733,25 @@ public class VoiceInterviewService {
         LocalDateTime staleThreshold = LocalDateTime.now().minusHours(2);
 
         List<VoiceInterviewSession> staleSessions = sessionRepository
-            .findByStatusAndStartTimeBefore(VoiceInterviewSessionStatus.IN_PROGRESS, staleThreshold);
+                .findByStatusAndStartTimeBefore(VoiceInterviewSessionStatus.IN_PROGRESS, staleThreshold);
 
         int cleaned = 0;
         for (VoiceInterviewSession session : staleSessions) {
             log.info("Cleaning up stale IN_PROGRESS session {}, started at {}",
-                session.getId(), session.getStartTime());
+                    session.getId(), session.getStartTime());
             endSession(session);
             sendEvaluateTaskAfterCommit(session.getId());
             cleaned++;
         }
 
         LocalDateTime pendingStaleThreshold = LocalDateTime.now()
-            .minus(PENDING_EVALUATION_REQUEUE_DELAY);
+                .minus(PENDING_EVALUATION_REQUEUE_DELAY);
         List<VoiceInterviewSession> pendingEvals = sessionRepository
-            .findByEvaluateStatusAndUpdatedAtBefore(AsyncTaskStatus.PENDING, pendingStaleThreshold);
+                .findByEvaluateStatusAndUpdatedAtBefore(AsyncTaskStatus.PENDING, pendingStaleThreshold);
 
         for (VoiceInterviewSession session : pendingEvals) {
             log.warn("Requeueing stale PENDING evaluation for session {}, last updated at {}",
-                session.getId(), session.getUpdatedAt());
+                    session.getId(), session.getUpdatedAt());
             session.setEvaluateError(null);
             session.setUpdatedAt(LocalDateTime.now());
             sessionRepository.save(session);
@@ -768,9 +761,9 @@ public class VoiceInterviewService {
         }
 
         LocalDateTime evalStaleThreshold = LocalDateTime.now()
-            .minus(PROCESSING_EVALUATION_TIMEOUT);
+                .minus(PROCESSING_EVALUATION_TIMEOUT);
         List<VoiceInterviewSession> stuckEvals = sessionRepository
-            .findByEvaluateStatusAndUpdatedAtBefore(AsyncTaskStatus.PROCESSING, evalStaleThreshold);
+                .findByEvaluateStatusAndUpdatedAtBefore(AsyncTaskStatus.PROCESSING, evalStaleThreshold);
 
         for (VoiceInterviewSession session : stuckEvals) {
             log.info("Resetting stuck PROCESSING evaluation for session {}", session.getId());

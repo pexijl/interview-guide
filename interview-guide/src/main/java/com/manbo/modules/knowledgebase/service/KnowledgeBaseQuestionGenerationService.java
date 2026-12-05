@@ -3,19 +3,22 @@ package com.manbo.modules.knowledgebase.service;
 import com.manbo.common.constant.CommonConstants.InterviewDefaults;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
 import com.manbo.infrastructure.ai.PromptSanitizer;
+import com.manbo.infrastructure.ai.gateway.AiChatRequest;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.constant.PromptSecurityConstants;
-import com.manbo.infrastructure.ai.StructuredOutputInvoker;
 import com.manbo.modules.knowledgebase.config.QuestionGenerationConfig;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseQuestionFollowUpDTO;
-import com.manbo.modules.knowledgebase.model.*;
+import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestionEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestionStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository.CategoryCount;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.ai.document.Document;
@@ -48,10 +51,9 @@ public class KnowledgeBaseQuestionGenerationService {
     private final KnowledgeBaseRepository knowledgeBaseRepository;
     private final KnowledgeBaseQuestionRepository questionRepository;
     private final KnowledgeBaseVectorService vectorService;
-    private final AiProviderRegistry aiProviderRegistry;
-    private final StructuredOutputInvoker structuredOutputInvoker;
+    private final AiGatewayService aiGatewayService;
     private final PromptSanitizer promptSanitizer;
-    private final QuestionGenerationStateService stateService;
+    private final QuestionGenStateService stateService;
     private final ObjectMapper objectMapper;
     private final BeanOutputConverter<QuestionListDTO> outputConverter =
             new BeanOutputConverter<>(QuestionListDTO.class);
@@ -87,8 +89,8 @@ public class KnowledgeBaseQuestionGenerationService {
         String context = buildGenerationContext(kb);
 
         // 2. 调用 LLM（不在事务中）
-        ChatClient chatClient = aiProviderRegistry.getPlainChatClient(config.aiProvider());
-        QuestionListDTO generated = callLlm(kb, chatClient, normalizedDifficulty,
+
+        QuestionListDTO generated = callLlm(kb, config.aiProvider(), normalizedDifficulty,
                 Math.max(1, config.questionCount()), normalizedFollowUp, normalizedCategoryLimit, context);
 
         // 3. 校验生成结果
@@ -117,7 +119,7 @@ public class KnowledgeBaseQuestionGenerationService {
 
     private QuestionListDTO callLlm(
             KnowledgeBaseEntity kb,
-            ChatClient chatClient,
+            String aiProvider,
             String difficulty,
             int questionCount,
             int followUpCount,
@@ -144,15 +146,17 @@ public class KnowledgeBaseQuestionGenerationService {
                                     promptSanitizer.sanitize(context))
                     ));
 
-            return structuredOutputInvoker.invoke(
-                    chatClient,
-                    systemPrompt,
-                    userPrompt,
+            return aiGatewayService.structured(
+                    AiChatRequest.builder()
+                            .scene("KB_QUESTION_GEN")
+                            .providerCode(aiProvider)
+                            .chatProfile(ChatProfile.PLAIN)
+                            .systemPrompt(systemPrompt)
+                            .userPrompt(userPrompt)
+                            .logContext("知识库题库生成")
+                            .build(),
                     outputConverter,
-                    ErrorCode.INTERVIEW_QUESTION_GENERATION_FAILED,
-                    "知识库题库生成失败：",
-                    "知识库题库生成",
-                    log
+                    ErrorCode.INTERVIEW_QUESTION_GENERATION_FAILED, "知识库题库生成失败：", log
             );
         } catch (BusinessException e) {
             throw e;
@@ -290,10 +294,7 @@ public class KnowledgeBaseQuestionGenerationService {
     }
 
     private String trimToNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.trim();
+        return VoiceInterviewMessageEntity.trimToNull(value);
     }
 
     private String normalizeQuestionKey(String question) {

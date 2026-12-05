@@ -1,14 +1,13 @@
 package com.manbo.modules.voiceinterview.service;
 
 import com.manbo.common.model.AsyncTaskStatus;
-import com.manbo.infrastructure.ai.AiProviderRegistry;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
-import com.manbo.modules.voiceinterview.stream.VoiceEvaluateStreamProducer;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSessionStatus;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewEvaluationRepository;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewMessageRepository;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewSessionRepository;
+import com.manbo.modules.voiceinterview.stream.VoiceEvaluateStreamProducer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,9 +50,6 @@ class VoiceInterviewEvaluationRecoveryTest {
     private VoiceEvaluateStreamProducer voiceEvaluateStreamProducer;
 
     @Mock
-    private AiProviderRegistry aiProviderRegistry;
-
-    @Mock
     private RBucket<VoiceInterviewSession> sessionBucket;
 
     private VoiceInterviewService voiceInterviewService;
@@ -61,16 +57,14 @@ class VoiceInterviewEvaluationRecoveryTest {
     @BeforeEach
     void setUp() {
         voiceInterviewService = new VoiceInterviewService(
-            sessionRepository,
-            messageRepository,
-            evaluationRepository,
-            redissonClient,
-            properties,
-            voiceEvaluateStreamProducer,
-                aiProviderRegistry
+                sessionRepository,
+                messageRepository,
+                evaluationRepository,
+                redissonClient,
+                properties,
+                voiceEvaluateStreamProducer
         );
-        lenient().when(redissonClient.<VoiceInterviewSession>getBucket(anyString()))
-            .thenReturn(sessionBucket);
+        lenient().when(redissonClient.<VoiceInterviewSession>getBucket(anyString())).thenReturn(sessionBucket);
     }
 
     @Test
@@ -91,8 +85,8 @@ class VoiceInterviewEvaluationRecoveryTest {
     void shouldEnqueueEvaluationAfterCleaningStaleInterview() {
         VoiceInterviewSession session = inProgressSession(2L);
         when(sessionRepository.findByStatusAndStartTimeBefore(
-            eq(VoiceInterviewSessionStatus.IN_PROGRESS),
-            any(LocalDateTime.class)
+                eq(VoiceInterviewSessionStatus.IN_PROGRESS),
+                any(LocalDateTime.class)
         )).thenReturn(List.of(session));
         stubNoStaleEvaluations();
 
@@ -106,22 +100,22 @@ class VoiceInterviewEvaluationRecoveryTest {
     @DisplayName("长时间停留在 PENDING 的评估应自动重新投递")
     void shouldRequeueStalePendingEvaluation() {
         VoiceInterviewSession session = VoiceInterviewSession.builder()
-            .id(3L)
-            .status(VoiceInterviewSessionStatus.COMPLETED)
-            .evaluateStatus(AsyncTaskStatus.PENDING)
-            .updatedAt(LocalDateTime.now().minusMinutes(10))
-            .build();
+                .id(3L)
+                .status(VoiceInterviewSessionStatus.COMPLETED)
+                .evaluateStatus(AsyncTaskStatus.PENDING)
+                .updatedAt(LocalDateTime.now().minusMinutes(10))
+                .build();
         when(sessionRepository.findByStatusAndStartTimeBefore(
-            eq(VoiceInterviewSessionStatus.IN_PROGRESS),
-            any(LocalDateTime.class)
+                eq(VoiceInterviewSessionStatus.IN_PROGRESS),
+                any(LocalDateTime.class)
         )).thenReturn(List.of());
         when(sessionRepository.findByEvaluateStatusAndUpdatedAtBefore(
-            eq(AsyncTaskStatus.PENDING),
-            any(LocalDateTime.class)
+                eq(AsyncTaskStatus.PENDING),
+                any(LocalDateTime.class)
         )).thenReturn(List.of(session));
         when(sessionRepository.findByEvaluateStatusAndUpdatedAtBefore(
-            eq(AsyncTaskStatus.PROCESSING),
-            any(LocalDateTime.class)
+                eq(AsyncTaskStatus.PROCESSING),
+                any(LocalDateTime.class)
         )).thenReturn(List.of());
 
         int cleaned = voiceInterviewService.cleanupStaleSessions();
@@ -134,9 +128,9 @@ class VoiceInterviewEvaluationRecoveryTest {
     @DisplayName("评估状态更新后应清除会话缓存")
     void shouldInvalidateSessionCacheAfterEvaluationStatusChanges() {
         VoiceInterviewSession session = VoiceInterviewSession.builder()
-            .id(4L)
-            .evaluateStatus(AsyncTaskStatus.PENDING)
-            .build();
+                .id(4L)
+                .evaluateStatus(AsyncTaskStatus.PENDING)
+                .build();
         when(sessionRepository.findById(4L)).thenReturn(Optional.of(session));
 
         voiceInterviewService.updateEvaluateStatus(4L, AsyncTaskStatus.COMPLETED, null);
@@ -149,42 +143,42 @@ class VoiceInterviewEvaluationRecoveryTest {
     @DisplayName("PENDING 评估应在三分钟后进入自动恢复范围")
     void shouldUseThreeMinutePendingRecoveryThreshold() {
         when(sessionRepository.findByStatusAndStartTimeBefore(
-            eq(VoiceInterviewSessionStatus.IN_PROGRESS),
-            any(LocalDateTime.class)
+                eq(VoiceInterviewSessionStatus.IN_PROGRESS),
+                any(LocalDateTime.class)
         )).thenReturn(List.of());
         stubNoStaleEvaluations();
         ArgumentCaptor<LocalDateTime> thresholdCaptor =
-            ArgumentCaptor.forClass(LocalDateTime.class);
+                ArgumentCaptor.forClass(LocalDateTime.class);
 
         voiceInterviewService.cleanupStaleSessions();
 
         verify(sessionRepository).findByEvaluateStatusAndUpdatedAtBefore(
-            eq(AsyncTaskStatus.PENDING),
-            thresholdCaptor.capture()
+                eq(AsyncTaskStatus.PENDING),
+                thresholdCaptor.capture()
         );
         long thresholdAgeMinutes = Duration.between(
-            thresholdCaptor.getValue(),
-            LocalDateTime.now()
+                thresholdCaptor.getValue(),
+                LocalDateTime.now()
         ).toMinutes();
         assertThat(thresholdAgeMinutes).isEqualTo(3);
     }
 
     private VoiceInterviewSession inProgressSession(Long sessionId) {
         return VoiceInterviewSession.builder()
-            .id(sessionId)
-            .status(VoiceInterviewSessionStatus.IN_PROGRESS)
-            .startTime(LocalDateTime.now().minusMinutes(5))
-            .build();
+                .id(sessionId)
+                .status(VoiceInterviewSessionStatus.IN_PROGRESS)
+                .startTime(LocalDateTime.now().minusMinutes(5))
+                .build();
     }
 
     private void stubNoStaleEvaluations() {
         when(sessionRepository.findByEvaluateStatusAndUpdatedAtBefore(
-            eq(AsyncTaskStatus.PENDING),
-            any(LocalDateTime.class)
+                eq(AsyncTaskStatus.PENDING),
+                any(LocalDateTime.class)
         )).thenReturn(List.of());
         when(sessionRepository.findByEvaluateStatusAndUpdatedAtBefore(
-            eq(AsyncTaskStatus.PROCESSING),
-            any(LocalDateTime.class)
+                eq(AsyncTaskStatus.PROCESSING),
+                any(LocalDateTime.class)
         )).thenReturn(List.of());
     }
 }

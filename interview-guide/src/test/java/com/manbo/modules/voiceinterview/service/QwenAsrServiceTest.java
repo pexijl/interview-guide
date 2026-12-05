@@ -23,8 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @DisplayName("QwenAsrService Unit Tests")
 class QwenAsrServiceTest {
 
-    private static final JsonMapper jsonMapper = JsonMapper.builder()
-            .build();
+    private final JsonMapper jsonMapper = new JsonMapper();
 
     private QwenAsrService asrService;
 

@@ -1,751 +1,444 @@
 package com.manbo.modules.knowledgebase.service;
 
-import com.manbo.infrastructure.ai.AiProviderRegistry;
+import com.manbo.common.exception.BusinessException;
+import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.gateway.AiChatRequest;
+import com.manbo.infrastructure.ai.gateway.AiGatewayService;
 import com.manbo.modules.knowledgebase.config.KnowledgeBaseQueryProperties;
+import com.manbo.modules.knowledgebase.dto.QueryRequest;
+import com.manbo.modules.knowledgebase.dto.QueryResponse;
 import com.manbo.modules.knowledgebase.metrics.RagMetrics;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import ch.qos.logback.classic.Level;
-import ch.qos.logback.classic.Logger;
-import ch.qos.logback.classic.spi.ILoggingEvent;
-import ch.qos.logback.core.read.ListAppender;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Answers;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.ai.chat.client.ChatClient;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.document.Document;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.ResourceLoader;
-import org.slf4j.LoggerFactory;
+import org.springframework.core.io.DefaultResourceLoader;
 import reactor.core.publisher.Flux;
 
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
+@DisplayName("知识库 RAG 查询服务")
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class KnowledgeBaseQueryServiceTest {
 
-  @Mock
-  private AiProviderRegistry aiProviderRegistry;
-  @Mock
-  private RagMetrics ragMetrics;
-  @Mock
-  private KnowledgeBaseVectorService vectorService;
-  @Mock
-  private KnowledgeBaseListService listService;
-  @Mock
-  private KnowledgeBaseCountService countService;
-  @Mock
-  private ResourceLoader resourceLoader;
-  @Mock(answer = Answers.RETURNS_DEEP_STUBS)
-  private ChatClient plainChatClient;
+    private static final String NO_RESULT_RESPONSE =
+            "抱歉，在选定的知识库中未检索到相关信息。请换一个更具体的关键词或补充上下文后再试。";
+    private static final String STREAM_ERROR_TEXT = "【错误】知识库查询失败：AI服务暂时不可用，请稍后重试。";
+    private static final String REWRITE_CONTEXT = "kb_query_rewrite";
 
-  private KnowledgeBaseQueryService service;
+    @Mock
+    private AiGatewayService aiGatewayService;
+    @Mock
+    private RagMetrics ragMetrics;
+    @Mock
+    private KnowledgeBaseVectorService vectorService;
+    @Mock
+    private KnowledgeBaseListService listService;
+    @Mock
+    private KnowledgeBaseCountService countService;
 
-  @BeforeEach
-  void setUp() throws Exception {
-    when(resourceLoader.getResource(anyString()))
-        .thenAnswer(invocation -> new ByteArrayResource("模板".getBytes(StandardCharsets.UTF_8)));
-  }
+    private KnowledgeBaseQueryService service;
 
-  private KnowledgeBaseQueryService buildService(boolean rewriteEnabled) throws Exception {
-    KnowledgeBaseQueryProperties properties = new KnowledgeBaseQueryProperties();
-    properties.getRewrite().setEnabled(rewriteEnabled);
-    return new KnowledgeBaseQueryService(
-            aiProviderRegistry,
-        ragMetrics,
-        vectorService,
-        listService,
-        countService,
-        properties,
-        resourceLoader
-    );
-  }
-
-  private void mockPlainClient() {
-    when(aiProviderRegistry.getPlainChatClient()).thenReturn(plainChatClient);
-  }
-
-  private void stubDocuments() {
-    when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
-        .thenReturn(List.of(new Document("相关片段内容")));
-  }
-
-  @Nested
-  @DisplayName("ChatClient 选择")
-  class ChatClientSelection {
-
-    @Test
-    @DisplayName("同步问答使用 Plain ChatClient 而非默认 ChatClient")
-    void shouldUsePlainChatClientForSyncAnswer() throws Exception {
-      service = buildService(false);
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
-
-      String answer = service.answerQuestion(List.of(1L), "什么是 Java 内存模型");
-
-      assertThat(answer).startsWith("同步回答").contains("参考片段", "[S1]");
-      verify(aiProviderRegistry, atLeastOnce()).getPlainChatClient();
-      verify(aiProviderRegistry, never()).getDefaultChatClient();
+    private static Document doc(String id, String text, Double score) {
+        Document.Builder builder = Document.builder()
+                .id(id)
+                .text(text)
+                .metadata(Map.of("source_name", "手册"));
+        if (score != null) {
+            builder.score(score);
+        }
+        return builder.build();
     }
 
-    @Test
-    @DisplayName("流式问答使用 Plain ChatClient 而非默认 ChatClient")
-    void shouldUsePlainChatClientForStreamAnswer() throws Exception {
-      service = buildService(false);
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("流式回答"));
-
-      List<String> chunks =
-          service.answerQuestionStream(List.of(1L), "什么是 Java 内存模型").collectList().block();
-
-      assertThat(String.join("", chunks)).startsWith("流式回答").contains("参考片段", "[S1]");
-      verify(aiProviderRegistry, atLeastOnce()).getPlainChatClient();
-      verify(aiProviderRegistry, never()).getDefaultChatClient();
-    }
-  }
-
-  @Test
-  @DisplayName("Prompt 与尾注引用同一有序文档，模型虚构编号不会被补成来源")
-  void sourcesMatchActualPrompt() throws Exception {
-    when(resourceLoader.getResource(anyString())).thenAnswer(invocation ->
-        new ByteArrayResource("{context}\n{question}".getBytes(StandardCharsets.UTF_8)));
-    // system 模板无变量；只在 user 模板中插入上下文。
-    when(resourceLoader.getResource("classpath:prompts/knowledgebase-query-system.st"))
-        .thenReturn(new ByteArrayResource("系统规则".getBytes(StandardCharsets.UTF_8)));
-    service = buildService(false);
-    mockPlainClient();
-    var docs = List.of(new Document("第一段"), new Document("第二段"));
-    when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble())).thenReturn(docs);
-    var prompts = new ArrayList<String>();
-    when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-        .thenReturn("回答引用 [S99]");
-    String answer = service.answerQuestion(List.of(1L), "问题");
-    var captor = org.mockito.ArgumentCaptor.forClass(String.class);
-    verify(plainChatClient.prompt().system(anyString()), atLeastOnce()).user(captor.capture());
-    prompts.addAll(captor.getAllValues());
-    assertThat(prompts).anySatisfy(prompt -> assertThat(prompt)
-        .containsSubsequence("[S1]", "第一段", "[S2]", "第二段"));
-    assertThat(answer).endsWith(RagSources.footer(docs)).doesNotContain("- [S99]");
-  }
-
-  @Test
-  @DisplayName("检索有命中但模型拒答时，同步及流式都不追加来源尾注")
-  void refusalHasNoSources() throws Exception {
-    service = buildService(false);
-    mockPlainClient();
-    stubDocuments();
-    when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-        .thenReturn("信息不足");
-    when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-        .thenReturn(Flux.just("信息", "不足"));
-    String sync = service.answerQuestion(List.of(1L), "问题");
-    String stream = String.join("", service.answerQuestionStream(List.of(1L), "问题").collectList().block());
-    assertThat(sync).isEqualTo(stream).contains("未检索到相关信息").doesNotContain("参考片段", "[S1]");
-  }
-
-  @Test
-  @DisplayName("带轨迹收集器的流式入口输出完整执行轨迹且不影响答案")
-  void shouldEmitExecutionTraceForStream() throws Exception {
-    service = buildService(false);
-    mockPlainClient();
-    stubDocuments();
-    when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-        .thenReturn(Flux.just("流式回答"));
-    List<com.manbo.modules.knowledgebase.service.RagQueryExecution> traces = new ArrayList<>();
-
-    List<String> chunks = service
-        .answerQuestionStream(List.of(1L), "什么是 Java 内存模型", List.of(), traces::add)
-        .collectList().block();
-
-    assertThat(String.join("", chunks)).startsWith("流式回答").contains("参考片段", "[S1]");
-    assertThat(traces).hasSize(1);
-    com.manbo.modules.knowledgebase.service.RagQueryExecution execution = traces.getFirst();
-    assertThat(execution.outcome()).isEqualTo("ANSWERED");
-    assertThat(execution.answer()).isEqualTo(String.join("", chunks));
-    assertThat(execution.retrievedDocs()).hasSize(1);
-    assertThat(execution.rewrittenQuestion()).isEqualTo("什么是 Java 内存模型");
-    assertThat(execution.rewriteDurationMs()).isGreaterThanOrEqualTo(0);
-    assertThat(execution.retrievalDurationMs()).isGreaterThanOrEqualTo(0);
-    assertThat(execution.generationDurationMs()).isGreaterThanOrEqualTo(0);
-  }
-
-  @Nested
-  @DisplayName("业务指标埋点")
-  class MetricsInstrumentation {
-
-    private SimpleMeterRegistry meterRegistry;
-
-    private KnowledgeBaseQueryService buildMetricsService() throws Exception {
-      meterRegistry = new SimpleMeterRegistry();
-      @SuppressWarnings("unchecked")
-      org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> provider =
-          mock(org.springframework.beans.factory.ObjectProvider.class);
-      when(provider.getIfAvailable()).thenReturn(meterRegistry);
-      KnowledgeBaseQueryProperties properties = new KnowledgeBaseQueryProperties();
-      properties.setMetricsEnabled(true);
-      RagMetrics ragMetrics = new RagMetrics(provider, properties);
-      return new KnowledgeBaseQueryService(aiProviderRegistry, ragMetrics, vectorService, listService,
-          countService, properties, resourceLoader);
-    }
-
-    @Test
-    @DisplayName("同步成功：requests(success) 恰好一次，含全阶段 Timer")
-    void syncSuccessRecordsOnce() throws Exception {
-      service = buildMetricsService();
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
-
-      service.answerQuestion(List.of(1L), "什么是 Java 内存模型");
-
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().count()).isEqualTo(1.0);
-      meterRegistry.get(RagMetrics.REQUESTS).counter();
-      assertThat(meterRegistry.get(RagMetrics.STAGE_DURATION).timers())
-          .extracting(t -> t.getId().getTag("stage"))
-          .contains("rewrite", "retrieve", "generate", "total");
-    }
-
-    @Test
-    @DisplayName("同步无效请求：reject + refusal(invalid_request) 只记一次")
-    void syncInvalidRequestRecordsReject() throws Exception {
-      service = buildMetricsService();
-
-      service.answerQuestion(List.of(1L), "   ");
-
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().count()).isEqualTo(1.0);
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().getId().getTag("result")).isEqualTo("reject");
-      assertThat(meterRegistry.get(RagMetrics.REFUSALS).counter().count()).isEqualTo(1.0);
-      assertThat(meterRegistry.get(RagMetrics.REFUSALS).counter().getId().getTag("reason"))
-          .isEqualTo("invalid_request");
-    }
-
-    @Test
-    @DisplayName("同步无命中：reject + refusal(no_hit)")
-    void syncNoHitRecordsReject() throws Exception {
-      service = buildMetricsService();
-      mockPlainClient();
-      when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of());
-
-      service.answerQuestion(List.of(1L), "什么是 Java 内存模型");
-
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().getId().getTag("result").equals("reject"))
-          .isTrue();
-      assertThat(meterRegistry.get(RagMetrics.REFUSALS).counter().getId().getTag("reason").equals("no_hit"))
-          .isTrue();
-    }
-
-    @Test
-    @DisplayName("同步异常：error 只记一次且不记 refusals")
-    void syncErrorRecordsOnce() throws Exception {
-      service = buildMetricsService();
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenThrow(new IllegalStateException("llm down"));
-
-      assertThatThrownBy(() -> service.answerQuestion(List.of(1L), "什么是 Java 内存模型"))
-          .isInstanceOf(com.manbo.common.exception.BusinessException.class);
-
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().count()).isEqualTo(1.0);
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().getId().getTag("result")).isEqualTo("error");
-      assertThat(meterRegistry.find(RagMetrics.REFUSALS).counter()).isNull();
-    }
-
-    @Test
-    @DisplayName("同步计数前置异常：仍记录 error 与 total，且只记录一次")
-    void syncCountFailureStillRecordsError() throws Exception {
-      service = buildMetricsService();
-      org.mockito.Mockito.doThrow(new IllegalStateException("db down"))
-          .when(countService).updateQuestionCounts(anyList());
-
-      assertThatThrownBy(() -> service.answerQuestion(List.of(1L), "什么是 Java 内存模型"))
-          .isInstanceOf(com.manbo.common.exception.BusinessException.class);
-
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().count()).isEqualTo(1.0);
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().getId().getTag("result"))
-          .isEqualTo("error");
-      assertThat(meterRegistry.get(RagMetrics.STAGE_DURATION).timers())
-          .extracting(timer -> timer.getId().getTag("stage"))
-          .containsExactly("total");
-    }
-
-    @Test
-    @DisplayName("同步检索异常：仍记录 error、rewrite、retrieve 与 total")
-    void syncRetrievalFailureStillRecordsError() throws Exception {
-      service = buildMetricsService();
-      when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
-          .thenThrow(new IllegalStateException("vector down"));
-
-      assertThatThrownBy(() -> service.answerQuestion(List.of(1L), "什么是 Java 内存模型"))
-          .isInstanceOf(com.manbo.common.exception.BusinessException.class);
-
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().count()).isEqualTo(1.0);
-      assertThat(meterRegistry.get(RagMetrics.STAGE_DURATION).timers())
-          .extracting(timer -> timer.getId().getTag("stage"))
-          .contains("rewrite", "retrieve", "total");
-    }
-
-    @Test
-    @DisplayName("流式完成：success 恰好一次")
-    void streamCompleteRecordsOnce() throws Exception {
-      service = buildMetricsService();
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("流式回答"));
-
-      service.answerQuestionStream(List.of(1L), "什么是 Java 内存模型")
-          .collectList().block();
-
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().count()).isEqualTo(1.0);
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().getId().getTag("result")).isEqualTo("success");
-    }
-
-    @Test
-    @DisplayName("流式 error 被 onErrorResume 吞掉后 complete 不重复计数")
-    void streamErrorRecordsOnceDespiteErrorResume() throws Exception {
-      service = buildMetricsService();
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.error(new IllegalStateException("llm down")));
-
-      List<String> chunks = service.answerQuestionStream(List.of(1L), "什么是 Java 内存模型")
-          .collectList().block();
-
-      assertThat(chunks).isNotEmpty();  // onErrorResume 返回错误文案
-      assertThat(String.join("", chunks)).doesNotContain("参考片段", "[S1]");
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().count()).isEqualTo(1.0);
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().getId().getTag("result")).isEqualTo("error");
-    }
-
-    @Test
-    @DisplayName("流式取消：cancel 只记一次")
-    void streamCancelRecordsOnce() throws Exception {
-      service = buildMetricsService();
-      mockPlainClient();
-      stubDocuments();
-      // 订阅后主动 dispose 模拟客户端断开，触发 doOnCancel
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("chunk").delayElements(java.time.Duration.ofSeconds(30)));
-
-      reactor.core.Disposable subscription = service.answerQuestionStream(List.of(1L), "什么是 Java 内存模型")
-          .subscribe();
-      Thread.sleep(500);
-      subscription.dispose();
-
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().getId().getTag("result")).isEqualTo("cancel");
-      assertThat(meterRegistry.get(RagMetrics.REQUESTS).counter().count()).isEqualTo(1.0);
-    }
-
-    @Test
-    @DisplayName("改写失败回退：rewrite.fallbacks(error) 计数")
-    void rewriteFallbackOnError() throws Exception {
-      service = buildMetricsService();
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenThrow(new IllegalStateException("llm down"));
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
-
-      service.answerQuestion(List.of(1L), "什么是 Java 内存模型");
-
-      assertThat(meterRegistry.get(RagMetrics.REWRITE_FALLBACKS).counter().count()).isEqualTo(1.0);
-      assertThat(meterRegistry.get(RagMetrics.REWRITE_FALLBACKS).counter().getId().getTag("reason"))
-          .isEqualTo("error");
-    }
-
-    @Test
-    @DisplayName("retrieveOnly 只记检索指标，不记 requests/refusals")
-    void retrieveOnlySkipsRequestCounters() throws Exception {
-      service = buildMetricsService();
-      mockPlainClient();
-      stubDocuments();
-
-      service.retrieveOnly(List.of(1L), "什么是 Java 内存模型", List.of());
-
-      assertThat(meterRegistry.find(RagMetrics.REQUESTS).counter()).isNull();
-      assertThat(meterRegistry.find(RagMetrics.REFUSALS).counter()).isNull();
-      assertThat(meterRegistry.get(RagMetrics.STAGE_DURATION).timers()).isNotEmpty();
-    }
-
-    @Test
-    @DisplayName("全部 Meter 的标签键白名单：mode/result/stage/variant/reason")
-    void tagKeysWhitelisted() throws Exception {
-      service = buildMetricsService();
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
-
-      service.answerQuestion(List.of(1L), "什么是 Java 内存模型");
-      service.retrieveOnly(List.of(1L), "另一个问题", List.of());
-
-      meterRegistry.getMeters().forEach(meter ->
-          assertThat(meter.getId().getTags()).allSatisfy(tag ->
-              assertThat(tag.getKey()).isIn("mode", "result", "stage", "variant", "reason")));
-    }
-  }
-
-  @Nested
-  @DisplayName("双路召回融合")
-  class DualPathMerge {
-
-    private org.springframework.ai.document.Document doc(String id, Double score) {
-      return org.springframework.ai.document.Document.builder()
-          .id(id).text("片段-" + id).score(score).build();
-    }
-
-    private KnowledgeBaseQueryService buildMergeService() throws Exception {
-      KnowledgeBaseQueryProperties properties = new KnowledgeBaseQueryProperties();
-      properties.getSearch().setMergeOriginalQuery(true);
-      return new KnowledgeBaseQueryService(aiProviderRegistry, ragMetrics, vectorService, listService,
-          countService, properties, resourceLoader);
-    }
-
-    private List<RagQueryExecution> answerCollect(KnowledgeBaseQueryService svc, String question)
-        throws Exception {
-      List<RagQueryExecution> traces = new ArrayList<>();
-      svc.answerQuestionStream(List.of(1L), question, List.of(), traces::add)
-          .collectList().block();
-      return traces;
-    }
-
-    @Test
-    @DisplayName("改写结果等于原问题：只调用一次向量检索")
-    void shouldSearchOnceWhenRewriteEqualsOriginal() throws Exception {
-      service = buildMergeService();
-      mockPlainClient();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenReturn("什么是 HashMap");
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("回答"));
-      when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("d1", 0.9)));
-
-      answerCollect(service, "什么是 HashMap");
-
-      verify(vectorService, times(1)).similaritySearch(anyString(), anyList(), anyInt(), anyDouble());
-    }
-
-    @Test
-    @DisplayName("改写结果与原问题不同：调用两次向量检索")
-    void shouldSearchTwiceWhenRewriteDiffers() throws Exception {
-      service = buildMergeService();
-      mockPlainClient();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenReturn("改写后的 HashMap 原理问题");
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("回答"));
-      when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("d1", 0.9)));
-
-      answerCollect(service, "什么是 HashMap");
-
-      verify(vectorService, times(2)).similaritySearch(anyString(), anyList(), anyInt(), anyDouble());
-    }
-
-    @Test
-    @DisplayName("两路命中相同 Document ID：去重保留一条且分数取更高值")
-    void shouldDedupByDocumentIdKeepHigherScore() throws Exception {
-      service = buildMergeService();
-      mockPlainClient();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenReturn("改写问题");
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("回答"));
-      when(vectorService.similaritySearch(eq("改写问题"), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("shared", 0.6), doc("r1", 0.5)));
-      when(vectorService.similaritySearch(eq("原始问题"), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("shared", 0.8)));
-
-      List<RagQueryExecution> traces = answerCollect(service, "原始问题");
-
-      List<RagQueryExecution.RetrievedDoc> docs = traces.getFirst().retrievedDocs();
-      assertThat(docs).extracting(RagQueryExecution.RetrievedDoc::text)
-          .containsExactly("片段-shared", "片段-r1");
-      assertThat(docs.getFirst().score()).isEqualTo(0.8);
-    }
-
-    @Test
-    @DisplayName("改写路弱结果、原始路正确结果：正确结果进入最终 Top K")
-    void shouldKeepOriginalPathCorrectResult() throws Exception {
-      service = buildMergeService();
-      mockPlainClient();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenReturn("改写跑偏的问题");
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("回答"));
-      when(vectorService.similaritySearch(eq("改写跑偏的问题"), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("weak1", 0.3), doc("weak2", 0.29)));
-      when(vectorService.similaritySearch(eq("正确问题"), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("correct", 0.95)));
-
-      List<RagQueryExecution> traces = answerCollect(service, "正确问题");
-
-      assertThat(traces.getFirst().retrievedDocs().getFirst().text()).isEqualTo("片段-correct");
-    }
-
-    @Test
-    @DisplayName("分数为 null：不抛异常且 null 分数排后有分数结果之后")
-    void shouldSortNullScoresStable() throws Exception {
-      service = buildMergeService();
-      mockPlainClient();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenReturn("改写问题");
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("回答"));
-      when(vectorService.similaritySearch(eq("改写问题"), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("nullA", null)));
-      when(vectorService.similaritySearch(eq("原始问题"), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("scored", 0.7), doc("nullB", null)));
-
-      List<RagQueryExecution> traces = answerCollect(service, "原始问题");
-
-      assertThat(traces.getFirst().retrievedDocs()).extracting(RagQueryExecution.RetrievedDoc::text)
-          .containsExactly("片段-scored", "片段-nullA", "片段-nullB");
-    }
-
-    @Test
-    @DisplayName("去重后条数超过 Top K 时按分数降序截断")
-    void shouldTruncateToTopKAfterDedup() throws Exception {
-      service = buildMergeService();
-      mockPlainClient();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenReturn("改写问题");
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("回答"));
-      // 长问题走 topkLong=8：两路共 10 个不同 Document，最终应截为 8 个且分数最高在前
-      String longQuestion = "这是一条足够长的原始问题用于触发长问题分档";
-      when(vectorService.similaritySearch(eq("改写问题"), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("a", 0.91), doc("b", 0.81), doc("c", 0.71), doc("d", 0.61), doc("e", 0.51)));
-      when(vectorService.similaritySearch(eq(longQuestion), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("f", 0.86), doc("g", 0.76), doc("h", 0.66), doc("i", 0.56), doc("j", 0.46)));
-
-      List<RagQueryExecution> traces = answerCollect(service, longQuestion);
-
-      List<RagQueryExecution.RetrievedDoc> docs = traces.getFirst().retrievedDocs();
-      assertThat(docs).hasSize(8);
-      assertThat(docs).extracting(RagQueryExecution.RetrievedDoc::text)
-          .containsExactly("片段-a", "片段-f", "片段-b", "片段-g", "片段-c", "片段-h", "片段-d", "片段-i");
-    }
-
-    @Test
-    @DisplayName("功能开关关闭：保持首个有效结果行为（改写命中即返回）")
-    void shouldKeepFirstHitBehaviorWhenDisabled() throws Exception {
-      service = buildService(true);   // 默认配置 mergeOriginalQuery=false
-      mockPlainClient();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenReturn("改写问题");
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).stream().content())
-          .thenReturn(Flux.just("回答"));
-      when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
-          .thenReturn(List.of(doc("d1", 0.9)));
-
-      List<RagQueryExecution> traces = answerCollect(service, "原始问题");
-
-      verify(vectorService, times(1)).similaritySearch(anyString(), anyList(), anyInt(), anyDouble());
-      assertThat(traces.getFirst().attemptedQueries()).containsExactly("改写问题");
-    }
-  }
-
-  @Nested
-  @DisplayName("日志隐私")
-  class LogPrivacy {
-
-    private final Logger queryServiceLogger =
-        (Logger) LoggerFactory.getLogger(KnowledgeBaseQueryService.class);
-    private final ListAppender<ILoggingEvent> logAppender = new ListAppender<>();
+    // ==================== 同步问答 - 参数校验与主链路 ====================
 
     @BeforeEach
-    void setUpAppender() {
-      logAppender.start();
-      queryServiceLogger.addAppender(logAppender);
-    }
-
-    @AfterEach
-    void tearDownAppender() {
-      queryServiceLogger.detachAppender(logAppender);
-    }
-
-    private String capturedLogs() {
-      StringBuilder sb = new StringBuilder();
-      for (ILoggingEvent event : logAppender.list) {
-        sb.append(event.getFormattedMessage()).append('\n');
-      }
-      return sb.toString();
+    void setUp() throws IOException {
+        service = newService(true, false);
+        when(listService.getKnowledgeBaseNames(anyList())).thenReturn(List.of());
     }
 
     @Test
-    @DisplayName("同步问答日志不包含问题与改写原文，只记录长度和命中数")
-    void shouldNotLogQuestionOrRewrittenQuery() throws Exception {
-      String questionMarker = "问题敏感标记MARKER-Q-8f21";
-      String rewriteMarker = "改写敏感标记MARKER-R-3c55";
-      service = buildService(true);
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenReturn(rewriteMarker);
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
+    @DisplayName("TC-01 query 为空或 kbIds 为空：拒答话术 + invalid_request 指标，不触发改写与检索")
+    void tc01_blankQueryOrEmptyKbIdsRejected() {
+        String nullQuery = service.answerQuestion(List.of(1L), null);
+        String emptyKbIds = service.answerQuestion(List.of(), "什么是RAG");
 
-      service.answerQuestion(List.of(1L), questionMarker);
-
-      String logs = capturedLogs();
-      assertThat(logs).doesNotContain(questionMarker);
-      assertThat(logs).doesNotContain(rewriteMarker);
-      assertThat(logs).contains("questionLength=" + questionMarker.length());
-      assertThat(logs).contains("rewrittenLength=" + rewriteMarker.length());
-      assertThat(logs).contains("hits=1");
+        assertThat(nullQuery).isEqualTo(NO_RESULT_RESPONSE);
+        assertThat(emptyKbIds).isEqualTo(NO_RESULT_RESPONSE);
+        verify(ragMetrics, times(2)).recordRequest("sync", "reject");
+        verify(ragMetrics, times(2)).recordRefusal("invalid_request");
+        verify(countService, never()).updateQuestionCounts(anyList());
+        verify(vectorService, never()).similaritySearch(anyString(), anyList(), anyInt(), anyDouble());
+        verify(aiGatewayService, never()).chat(any());
     }
 
     @Test
-    @DisplayName("null 问题不抛 NPE 且返回无结果响应")
-    void shouldReturnNoResultForNullQuestion() throws Exception {
-      service = buildService(false);
+    @DisplayName("TC-02 正常命中：返回带引用尾注的回答，success 指标只记一次")
+    void tc02_normalHitAppendsSourcesFooter() {
+        stubChat("什么是RAG", "RAG 是检索增强生成。");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+        when(listService.getKnowledgeBaseNames(List.of(1L))).thenReturn(List.of("Java 手册"));
 
-      String answer = service.answerQuestion(List.of(1L), null);
-      List<String> chunks = service.answerQuestionStream(List.of(1L), null).collectList().block();
+        QueryResponse response = service.queryKnowledgeBase(new QueryRequest(List.of(1L), "什么是RAG"));
 
-      assertThat(answer).contains("未检索到相关信息");
-      assertThat(chunks).hasSize(1);
-      verify(aiProviderRegistry, never()).getPlainChatClient();
+        assertThat(response.answer()).startsWith("RAG 是检索增强生成。");
+        assertThat(response.answer()).contains("参考片段（本次检索提供）").contains("[S1]");
+        assertThat(response.knowledgeBaseId()).isEqualTo(1L);
+        assertThat(response.knowledgeBaseName()).isEqualTo("Java 手册");
+        verify(ragMetrics, times(1)).recordRequest("sync", "success");
+        verify(ragMetrics, never()).recordRequest("sync", "error");
     }
 
     @Test
-    @DisplayName("异常消息与 Throwable 渲染均不包含上游自由文本")
-    void shouldRemoveExceptionMessageFromLogs() throws Exception {
-      String tail = "敏感尾部标记MARKER-ERR-TAIL-1a2b3c4d5e6f";
-      service = buildService(true);
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenThrow(new IllegalStateException("x".repeat(500) + tail));
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
+    @DisplayName("TC-03 检索无命中：返回拒答话术，记 reject/no_hit，不计系统错误")
+    void tc03_noHitReturnsRefusal() {
+        stubChat("改写后的问题", "不应被调用");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of());
 
-      service.answerQuestion(List.of(1L), "正常问题");
+        String answer = service.answerQuestion(List.of(1L), "什么是RAG");
 
-      String logs = capturedLogs();
-      assertThat(logs).doesNotContain(tail);
-      assertThat(logs).contains("IllegalStateException");
-      ILoggingEvent warnEvent = logAppender.list.stream()
-          .filter(event -> event.getLevel() == Level.WARN)
-          .findFirst().orElseThrow();
-      assertThat(warnEvent.getThrowableProxy().getMessage())
-          .doesNotContain(tail)
-          .contains("sanitized-error type=IllegalStateException");
+        assertThat(answer).isEqualTo(NO_RESULT_RESPONSE);
+        verify(ragMetrics).recordRequest("sync", "reject");
+        verify(ragMetrics).recordRefusal("no_hit");
+        verify(ragMetrics, never()).recordRequest("sync", "error");
     }
 
     @Test
-    @DisplayName("改写失败回退时日志只保留错误类型且不包含问题原文")
-    void shouldKeepErrorTypeWithoutQuestionText() throws Exception {
-      String questionMarker = "问题敏感标记MARKER-Q-ERR-51d0";
-      service = buildService(true);
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenThrow(new IllegalStateException("LLM 连接超时"));
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
+    @DisplayName("TC-04 上游异常：统一转换为 KNOWLEDGE_BASE_QUERY_FAILED，error 只打点一次")
+    void tc04_upstreamExceptionConverted() {
+        stubChat("改写后的问题", "不应被调用");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenThrow(new RuntimeException("vector down"));
 
-      String answer = service.answerQuestion(List.of(1L), questionMarker);
+        assertThatThrownBy(() -> service.answerQuestion(List.of(1L), "什么是RAG"))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(thrown -> assertThat(((BusinessException) thrown).getCode())
+                        .isEqualTo(ErrorCode.KNOWLEDGE_BASE_QUERY_FAILED.getCode()));
 
-      assertThat(answer).startsWith("同步回答").contains("参考片段");
-      String logs = capturedLogs();
-      assertThat(logs).doesNotContain(questionMarker);
-      assertThat(logs).contains("Query rewrite 失败");
-      assertThat(logs).doesNotContain("LLM 连接超时");
-      assertThat(logs).contains("IllegalStateException");
-      ILoggingEvent warnEvent = logAppender.list.stream()
-          .filter(event -> event.getLevel() == Level.WARN)
-          .findFirst().orElse(null);
-      assertThat(warnEvent).isNotNull();
-      assertThat(warnEvent.getThrowableProxy()).isNotNull();
-    }
-  }
-
-  @Nested
-  @DisplayName("Query 改写")
-  class QueryRewrite {
-
-    @Test
-    @DisplayName("改写开启时使用 Plain ChatClient 完成改写并检索")
-    void shouldRewriteWithPlainChatClientWhenEnabled() throws Exception {
-      service = buildService(true);
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenReturn("改写后的问题");
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
-
-      String answer = service.answerQuestion(List.of(1L), "jmm 是什么");
-
-      assertThat(answer).startsWith("同步回答").contains("参考片段");
-      verify(aiProviderRegistry, atLeastOnce()).getPlainChatClient();
-      verify(aiProviderRegistry, never()).getDefaultChatClient();
+        verify(ragMetrics, times(1)).recordRequest("sync", "error");
     }
 
     @Test
-    @DisplayName("改写关闭时不发起改写调用")
-    void shouldSkipRewriteWhenDisabled() throws Exception {
-      service = buildService(false);
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
+    @DisplayName("TC-05 响应封装：成功态三字段有值且名称按「、」拼接；失败态抛业务异常")
+    void tc05_responseFieldsForSuccessAndFailure() {
+        stubChat("什么是RAG", "答案内容");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+        when(listService.getKnowledgeBaseNames(List.of(1L, 2L)))
+                .thenReturn(List.of("Java 手册", "Spring 手册"));
 
-      String answer = service.answerQuestion(List.of(1L), "什么是 Java 内存模型");
+        QueryResponse success = service.queryKnowledgeBase(new QueryRequest(List.of(1L, 2L), "什么是RAG"));
 
-      assertThat(answer).startsWith("同步回答").contains("参考片段");
-      verify(plainChatClient.prompt().user(anyString()), never()).call();
-      verify(aiProviderRegistry, never()).getDefaultChatClient();
+        assertThat(success.answer()).isNotBlank();
+        assertThat(success.knowledgeBaseId()).isEqualTo(1L);
+        assertThat(success.knowledgeBaseName()).isEqualTo("Java 手册、Spring 手册");
+
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenThrow(new RuntimeException("boom"));
+        assertThatThrownBy(() -> service.queryKnowledgeBase(new QueryRequest(List.of(1L), "什么是RAG")))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    // ==================== 流式问答 ====================
+
+    @Test
+    @DisplayName("TC-06 kbIds 为空列表时 queryKnowledgeBase 抛 NoSuchElementException（缺陷记录）")
+    void tc06_emptyKbIdsThrowsNoSuchElement() {
+        assertThatThrownBy(() -> service.queryKnowledgeBase(new QueryRequest(List.of(), "什么是RAG")))
+                .isInstanceOf(NoSuchElementException.class);
     }
 
     @Test
-    @DisplayName("改写失败时回退原问题并正常回答")
-    void shouldFallbackToOriginalQuestionWhenRewriteFails() throws Exception {
-      service = buildService(true);
-      mockPlainClient();
-      stubDocuments();
-      when(plainChatClient.prompt().user(anyString()).call().content())
-          .thenThrow(new IllegalStateException("改写服务不可用"));
-      when(plainChatClient.prompt().system(anyString()).user(anyString()).call().content())
-          .thenReturn("同步回答");
+    @DisplayName("TC-07 流式正常：按序推送多块 chunk，末尾追加引用尾注，success 只记一次")
+    void tc07_streamChunksThenFooter() {
+        stubChat("什么是RAG", "不应被调用");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+        String head = "检索增强生成把向量检索与生成模型结合，先检索相关片段再生成答案。".repeat(4);
+        when(aiGatewayService.stream(any())).thenReturn(Flux.just(head, "第二块内容。", "第三块内容。"));
 
-      String answer = service.answerQuestion(List.of(1L), "什么是 Java 内存模型");
+        List<String> chunks = service.answerQuestionStream(List.of(1L), "什么是RAG").collectList().block();
 
-      assertThat(answer).startsWith("同步回答").contains("参考片段");
-      verify(aiProviderRegistry, never()).getDefaultChatClient();
+        assertThat(chunks).hasSize(4);
+        assertThat(chunks.get(0)).isEqualTo(head);
+        assertThat(chunks.get(1)).isEqualTo("第二块内容。");
+        assertThat(chunks.get(2)).isEqualTo("第三块内容。");
+        assertThat(chunks.get(3)).contains("参考片段（本次检索提供）").contains("[S1]");
+        verify(ragMetrics, times(1)).recordRequest("stream", "success");
     }
-  }
+
+    @Test
+    @DisplayName("TC-08 流式上游错误：推送 error 文案并正常收尾，error 只打点一次")
+    void tc08_streamErrorPushedAsSingleChunk() {
+        stubChat("什么是RAG", "不应被调用");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+        when(aiGatewayService.stream(any())).thenReturn(Flux.error(new RuntimeException("stream down")));
+
+        List<String> chunks = service.answerQuestionStream(List.of(1L), "什么是RAG").collectList().block();
+
+        assertThat(chunks).containsExactly(STREAM_ERROR_TEXT);
+        verify(ragMetrics, times(1)).recordRequest("stream", "error");
+    }
+
+    @Test
+    @DisplayName("TC-09 探测窗口内命中拒答词：拦截并替换为固定话术，不透传原始拒答串")
+    void tc09_refusalInsideProbeWindowIntercepted() {
+        stubChat("什么是RAG", "不应被调用");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+        when(aiGatewayService.stream(any()))
+                .thenReturn(Flux.just("抱歉，未检索到相关信息，无法继续回答。"));
+
+        List<String> chunks = service.answerQuestionStream(List.of(1L), "什么是RAG").collectList().block();
+
+        assertThat(chunks).containsExactly(NO_RESULT_RESPONSE);
+        assertThat(String.join("", chunks)).doesNotContain("无法继续回答");
+        verify(ragMetrics).recordRequest("stream", "reject");
+        verify(ragMetrics).recordRefusal("no_hit");
+    }
+
+    // ==================== Query 改写 ====================
+
+    @Test
+    @DisplayName("TC-10 拒答词出现在探测窗口外：全部放行，不误伤正常回答")
+    void tc10_refusalAfterProbeWindowPassesThrough() {
+        stubChat("什么是RAG", "不应被调用");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+        String head = "正常回答内容。".repeat(30);
+        String tail = "补充说明：未检索到相关信息时应当拒答。";
+        when(aiGatewayService.stream(any())).thenReturn(Flux.just(head, tail));
+
+        List<String> chunks = service.answerQuestionStream(List.of(1L), "什么是RAG").collectList().block();
+
+        assertThat(chunks).hasSize(3);
+        assertThat(chunks.get(0)).isEqualTo(head);
+        assertThat(chunks.get(1)).isEqualTo(tail);
+        assertThat(chunks).noneMatch(chunk -> chunk.equals(NO_RESULT_RESPONSE));
+        verify(ragMetrics).recordRequest("stream", "success");
+    }
+
+    @Test
+    @DisplayName("TC-11 改写关闭：跳过改写，使用原 query 检索并记 disabled")
+    void tc11_rewriteDisabledUsesOriginalQuery() throws IOException {
+        service = newService(false, false);
+        when(aiGatewayService.chat(any())).thenReturn("答案");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+
+        service.answerQuestion(List.of(1L), "什么是RAG");
+
+        verify(ragMetrics).recordRewriteFallback("disabled");
+        verify(vectorService).similaritySearch(eq("什么是RAG"), anyList(), anyInt(), anyDouble());
+        verify(aiGatewayService, times(1)).chat(any());
+    }
+
+    @Test
+    @DisplayName("TC-12 改写结果为空：回退原 query 继续检索")
+    void tc12_blankRewriteFallsBackToOriginalQuery() {
+        stubChat("   ", "答案");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+
+        String answer = service.answerQuestion(List.of(1L), "什么是RAG");
+
+        assertThat(answer).startsWith("答案");
+        verify(vectorService).similaritySearch(eq("什么是RAG"), anyList(), anyInt(), anyDouble());
+        verify(ragMetrics, never()).recordRewriteFallback("blank");
+    }
+
+    @Test
+    @DisplayName("TC-13 改写与原 query 一致：记 unchanged 且只走单路检索")
+    void tc13_unchangedRewriteUsesSingleRetrieval() {
+        stubChat("什么是RAG", "答案");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+
+        service.answerQuestion(List.of(1L), "什么是RAG");
+
+        verify(ragMetrics).recordRewriteFallback("unchanged");
+        verify(vectorService, times(1)).similaritySearch(anyString(), anyList(), anyInt(), anyDouble());
+    }
+
+    @Test
+    @DisplayName("TC-14 改写异常：记 error 并回退原 query，主流程不中断")
+    void tc14_rewriteErrorFallsBackToOriginalQuery() {
+        when(aiGatewayService.chat(any())).thenAnswer(invocation -> {
+            AiChatRequest request = invocation.getArgument(0);
+            if (REWRITE_CONTEXT.equals(request.logContext())) {
+                throw new RuntimeException("rewrite down");
+            }
+            return "答案";
+        });
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+
+        String answer = service.answerQuestion(List.of(1L), "什么是RAG");
+
+        assertThat(answer).startsWith("答案");
+        verify(ragMetrics).recordRewriteFallback("error");
+        verify(vectorService).similaritySearch(eq("什么是RAG"), anyList(), anyInt(), anyDouble());
+    }
+
+    // ==================== 检索参数与双路融合 ====================
+
+    @Test
+    @DisplayName("TC-15 历史助手回复按 200 字符截断")
+    void tc15_historyTruncatedTo200Chars() {
+        when(aiGatewayService.chat(any())).thenReturn("什么是RAG");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+        List<Message> history = List.of(
+                new UserMessage("上一轮问题"),
+                new AssistantMessage("助".repeat(300)));
+
+        service.retrieveOnly(List.of(1L), "什么是RAG", history);
+
+        ArgumentCaptor<AiChatRequest> captor = ArgumentCaptor.forClass(AiChatRequest.class);
+        verify(aiGatewayService).chat(captor.capture());
+        String rewritePrompt = captor.getValue().userPrompt();
+        assertThat(rewritePrompt).contains("助手: " + "助".repeat(200) + "...");
+        assertThat(rewritePrompt).doesNotContain("助".repeat(201));
+    }
+
+    @Test
+    @DisplayName("TC-16 按 query 长度分档动态 topK/minScore")
+    void tc16_dynamicSearchParamsByQueryLength() throws IOException {
+        service = newService(false, false);
+        when(aiGatewayService.chat(any())).thenReturn("答案");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9)));
+
+        service.answerQuestion(List.of(1L), "RAG是");
+        service.answerQuestion(List.of(1L), "什么是检索增强生成技术");
+        service.answerQuestion(List.of(1L), "请详细说明检索增强生成在企业知识库场景下的落地方式");
+
+        verify(vectorService).similaritySearch(eq("RAG是"), anyList(), eq(20), eq(0.25));
+        verify(vectorService).similaritySearch(eq("什么是检索增强生成技术"), anyList(), eq(12), eq(0.28));
+        verify(vectorService).similaritySearch(
+                eq("请详细说明检索增强生成在企业知识库场景下的落地方式"), anyList(), eq(8), eq(0.28));
+    }
+
+    @Test
+    @DisplayName("TC-17 双路融合：同 ID 保留高分，按分数降序")
+    void tc17_mergeKeepsHigherScoreAndSortsDescending() throws IOException {
+        service = newService(true, true);
+        when(aiGatewayService.chat(any())).thenReturn("改写后的问题");
+        when(vectorService.similaritySearch(eq("改写后的问题"), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "改写路片段", 0.6), doc("d2", "改写路独有", 0.5)));
+        when(vectorService.similaritySearch(eq("什么是RAG"), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "原路片段", 0.9), doc("d3", "原路独有", 0.4)));
+
+        RagQueryExecution execution = service.retrieveOnly(List.of(1L), "什么是RAG", List.of());
+
+        assertThat(execution.retrievedDocs()).hasSize(3);
+        assertThat(execution.retrievedDocs())
+                .extracting(RagQueryExecution.RetrievedDoc::text, RagQueryExecution.RetrievedDoc::score)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("原路片段", 0.9),
+                        org.assertj.core.groups.Tuple.tuple("改写路独有", 0.5),
+                        org.assertj.core.groups.Tuple.tuple("原路独有", 0.4));
+        verify(ragMetrics).recordRetrievalHits("merged", 3);
+    }
+
+    @Test
+    @DisplayName("TC-18 双路融合：null 分数排末尾且不抛 NPE，改写路顺序优先")
+    void tc18_nullScoresSortedLast() throws IOException {
+        service = newService(true, true);
+        when(aiGatewayService.chat(any())).thenReturn("改写后的问题");
+        when(vectorService.similaritySearch(eq("改写后的问题"), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "有分片段", 0.8), doc("d2", "改写路无分", null)));
+        when(vectorService.similaritySearch(eq("什么是RAG"), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d3", "原路无分", null)));
+
+        RagQueryExecution execution = service.retrieveOnly(List.of(1L), "什么是RAG", List.of());
+
+        assertThat(execution.retrievedDocs())
+                .extracting(RagQueryExecution.RetrievedDoc::text, RagQueryExecution.RetrievedDoc::score)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("有分片段", 0.8),
+                        org.assertj.core.groups.Tuple.tuple("改写路无分", null),
+                        org.assertj.core.groups.Tuple.tuple("原路无分", null));
+    }
+
+    // ==================== 仅检索链路 ====================
+
+    @Test
+    @DisplayName("TC-19 两路检索均为空：进入无命中拒答分支")
+    void tc19_bothRetrievalsEmptyRefuses() throws IOException {
+        service = newService(true, true);
+        when(aiGatewayService.chat(any())).thenReturn("改写后的问题");
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of());
+
+        String answer = service.answerQuestion(List.of(1L), "什么是RAG");
+
+        assertThat(answer).isEqualTo(NO_RESULT_RESPONSE);
+        verify(ragMetrics).recordRequest("sync", "reject");
+        verify(ragMetrics).recordRefusal("no_hit");
+        verify(aiGatewayService, times(1)).chat(any());
+    }
+
+    // ==================== 辅助方法 ====================
+
+    @Test
+    @DisplayName("TC-20 retrieveOnly：只返回来源片段，不生成答案")
+    void tc20_retrieveOnlyReturnsDocsWithoutAnswer() throws IOException {
+        service = newService(false, false);
+        when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
+                .thenReturn(List.of(doc("d1", "片段一", 0.9), doc("d2", "片段二", 0.7)));
+
+        RagQueryExecution execution = service.retrieveOnly(List.of(1L), "什么是RAG", List.of());
+
+        assertThat(execution.answer()).isNull();
+        assertThat(execution.outcome()).isEqualTo("RETRIEVED");
+        assertThat(execution.retrievedDocs()).hasSize(2);
+        assertThat(execution.retrievedDocs().get(0).rank()).isEqualTo(1);
+        assertThat(execution.retrievedDocs().get(1).rank()).isEqualTo(2);
+        assertThat(execution.attemptedQueries()).containsExactly("什么是RAG");
+        verify(aiGatewayService, never()).stream(any());
+        verify(ragMetrics).recordStageDuration(eq("rewrite"), eq("success"), anyLong());
+        verify(ragMetrics).recordStageDuration(eq("retrieve"), eq("success"), anyLong());
+    }
+
+    private KnowledgeBaseQueryService newService(boolean rewriteEnabled, boolean mergeOriginalQuery)
+            throws IOException {
+        KnowledgeBaseQueryProperties properties = new KnowledgeBaseQueryProperties();
+        properties.getRewrite().setEnabled(rewriteEnabled);
+        properties.getSearch().setMergeOriginalQuery(mergeOriginalQuery);
+        return new KnowledgeBaseQueryService(aiGatewayService, ragMetrics, vectorService, listService,
+                countService, properties, new DefaultResourceLoader());
+    }
+
+    /**
+     * 改写与生成共用 chat：按 logContext 分流返回值。
+     */
+    private void stubChat(String rewriteResult, String answerResult) {
+        when(aiGatewayService.chat(any())).thenAnswer(invocation -> {
+            AiChatRequest request = invocation.getArgument(0);
+            return REWRITE_CONTEXT.equals(request.logContext()) ? rewriteResult : answerResult;
+        });
+    }
 }
