@@ -1,8 +1,8 @@
 package com.manbo.modules.aiprovider.repository;
 
-import com.manbo.modules.aiprovider.model.AiModel;
 import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.modules.aiprovider.model.AiModel;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -48,37 +48,43 @@ public interface AiModelRepository extends JpaRepository<AiModel, Long> {
             @Param("apiProtocol") String apiProtocol,
             @Param("excludeId") Long excludeId);
 
-    /**
-     * 查询某用户可见且「模型与所属供应商均已启用」的指定类型模型列表（用于 /api/ai/models/available）。
-     */
     @Query("""
             SELECT m FROM AiModel m
             JOIN AiProviderConfig p ON m.providerId = p.id
             WHERE m.modelType = :modelType
-              AND m.enabled = true
-              AND p.enabled = true
-              AND ((m.scope = com.manbo.modules.aiprovider.model.AiScope.SYSTEM AND m.ownerKey = 0)
-                OR (m.scope = com.manbo.modules.aiprovider.model.AiScope.USER AND m.ownerKey = :userId))
+            AND m.enabled = true
+            AND p.enabled = true
+            AND ((m.scope = :sysScope AND m.ownerKey = 0)
+            OR (m.scope = :userScope AND m.ownerKey = :userId))
             ORDER BY m.scope ASC, p.priority ASC, m.priority ASC, m.id ASC
             """)
-    List<AiModel> findAvailableModelsForUser(
+    List<AiModel> findAvailableModelsForUserWithScopes(
             @Param("userId") Long userId,
-            @Param("modelType") AiModelType modelType);
+            @Param("modelType") AiModelType modelType,
+            @Param("sysScope") AiScope sysScope,
+            @Param("userScope") AiScope userScope);
 
-    /**
-     * 查询 SYSTEM 作用域下某类型且供应商已启用的全局默认模型（解析链第 4 级兜底）。
-     */
+    default List<AiModel> findAvailableModelsForUser(@Param("userId") Long userId, @Param("modelType") AiModelType modelType) {
+        return findAvailableModelsForUserWithScopes(userId, modelType, AiScope.SYSTEM, AiScope.USER);
+    }
+
     @Query("""
             SELECT m FROM AiModel m
             JOIN AiProviderConfig p ON m.providerId = p.id
-            WHERE m.scope = com.manbo.modules.aiprovider.model.AiScope.SYSTEM
-              AND m.ownerKey = 0
-              AND m.modelType = :modelType
-              AND m.defaultModel = true
-              AND m.enabled = true
-              AND p.enabled = true
+            WHERE m.scope = :sysScope
+            AND m.ownerKey = 0
+            AND m.modelType = :modelType
+            AND m.defaultModel = true
+            AND m.enabled = true
+            AND p.enabled = true
             """)
-    Optional<AiModel> findActiveSystemDefaultModel(@Param("modelType") AiModelType modelType);
+    Optional<AiModel> findActiveSystemDefaultModelWithScope(
+            @Param("modelType") AiModelType modelType,
+            @Param("sysScope") AiScope sysScope);
+
+    default Optional<AiModel> findActiveSystemDefaultModel(AiModelType modelType) {
+        return findActiveSystemDefaultModelWithScope(modelType, AiScope.SYSTEM);
+    }
 
     /**
      * 批量取消指定 (scope, ownerKey, modelType) 下的默认模型标记（显式递增 version 并刷新 updated_at）。

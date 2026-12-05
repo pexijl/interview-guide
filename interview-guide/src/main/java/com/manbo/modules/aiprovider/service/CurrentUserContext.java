@@ -1,5 +1,6 @@
 package com.manbo.modules.aiprovider.service;
 
+import com.manbo.infrastructure.ai.port.AiUserContext;
 import org.springframework.stereotype.Component;
 
 /**
@@ -9,7 +10,7 @@ import org.springframework.stereotype.Component;
  * P4 接入认证授权后，仅需在此类中从 SecurityContext 读取真实用户 ID 与角色即可。
  */
 @Component
-public class CurrentUserContext {
+public class CurrentUserContext implements AiUserContext {
 
     public static final long SYSTEM_OWNER_KEY = 0L;
     public static final long DEFAULT_LOCAL_USER_ID = 0L;

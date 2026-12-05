@@ -1,8 +1,8 @@
 package com.manbo.modules.aiprovider.repository;
 
-import com.manbo.modules.aiprovider.model.AiProviderConfig;
 import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.ai.model.ProviderTestStatus;
+import com.manbo.modules.aiprovider.model.AiProviderConfig;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -40,29 +40,36 @@ public interface AiProviderConfigRepository extends JpaRepository<AiProviderConf
     List<AiProviderConfig> findByScopeAndOwnerKeyAndEnabledTrueOrderByPriorityAscIdAsc(
             AiScope scope, Long ownerKey);
 
-    /**
-     * 查询当前用户可见的全部供应商（SYSTEM 全局 + 本人 USER 私有）。
-     * 传入 {@code userId = 0L} 时仅命中 SYSTEM。
-     */
-    @Query("""
-            SELECT p FROM AiProviderConfig p
-            WHERE (p.scope = com.manbo.modules.aiprovider.model.AiScope.SYSTEM AND p.ownerKey = 0)
-               OR (p.scope = com.manbo.modules.aiprovider.model.AiScope.USER AND p.ownerKey = :userId)
-            ORDER BY p.scope ASC, p.priority ASC, p.id ASC
-            """)
-    List<AiProviderConfig> findAllVisibleForUser(@Param("userId") Long userId);
-
-    /**
-     * 查询当前用户可见且已启用的供应商（SYSTEM 全局 + 本人 USER 私有）。
-     */
     @Query("""
             SELECT p FROM AiProviderConfig p
             WHERE p.enabled = true
-              AND ((p.scope = com.manbo.modules.aiprovider.model.AiScope.SYSTEM AND p.ownerKey = 0)
-                OR (p.scope = com.manbo.modules.aiprovider.model.AiScope.USER AND p.ownerKey = :userId))
+            AND ((p.scope = :sysScope AND p.ownerKey = 0)
+            OR (p.scope = :userScope AND p.ownerKey = :userId))
             ORDER BY p.scope ASC, p.priority ASC, p.id ASC
             """)
-    List<AiProviderConfig> findEnabledVisibleForUser(@Param("userId") Long userId);
+    List<AiProviderConfig> findEnabledVisibleForUserWithScopes(
+            @Param("userId") Long userId,
+            @Param("sysScope") AiScope sysScope,
+            @Param("userScope") AiScope userScope);
+
+    default List<AiProviderConfig> findEnabledVisibleForUser(Long userId) {
+        return findEnabledVisibleForUserWithScopes(userId, AiScope.SYSTEM, AiScope.USER);
+    }
+
+    @Query("""
+            SELECT p FROM AiProviderConfig p
+            WHERE (p.scope = :sysScope AND p.ownerKey = 0)
+            OR (p.scope = :userScope AND p.ownerKey = :userId)
+            ORDER BY p.scope ASC, p.priority ASC, p.id ASC
+            """)
+    List<AiProviderConfig> findAllVisibleForUserWithScopes(
+            @Param("userId") Long userId,
+            @Param("sysScope") AiScope sysScope,
+            @Param("userScope") AiScope userScope);
+
+    default List<AiProviderConfig> findAllVisibleForUser(Long userId) {
+        return findAllVisibleForUserWithScopes(userId, AiScope.SYSTEM, AiScope.USER);
+    }
 
     /**
      * 连通性探测结果回写：严禁递增 version 与修改 updated_at，防止触发缓存失效或并发编辑 OptimisticLockException。
