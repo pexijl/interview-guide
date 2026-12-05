@@ -6,7 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.manbo.infrastructure.ai.QwenAsrService;
+import com.manbo.modules.voiceinterview.speech.QwenAsrService;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import org.junit.jupiter.api.*;
 import org.slf4j.LoggerFactory;

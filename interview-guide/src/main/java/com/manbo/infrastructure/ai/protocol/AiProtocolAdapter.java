@@ -2,10 +2,10 @@ package com.manbo.infrastructure.ai.protocol;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import com.manbo.infrastructure.ai.model.ProviderTestResult;
-import com.manbo.modules.aiprovider.model.AiModel;
-import com.manbo.modules.aiprovider.model.AiProviderConfig;
+import com.manbo.infrastructure.ai.port.AiModelSnapshot;
+import com.manbo.infrastructure.ai.port.AiProviderSnapshot;
+import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.embedding.EmbeddingModel;
 
@@ -30,13 +30,13 @@ public interface AiProtocolAdapter {
     /**
      * 协议专属的供应商配置校验（默认无额外约束，各适配器按需覆盖）。
      */
-    default void validateProvider(AiProviderConfig provider) {
+    default void validateProvider(AiProviderSnapshot provider) {
     }
 
     /**
      * 协议专属的模型配置校验（默认无额外约束，各适配器按需覆盖）。
      */
-    default void validateModel(AiProviderConfig provider, AiModel model) {
+    default void validateModel(AiProviderSnapshot  provider, AiModelSnapshot model) {
     }
 
     /**

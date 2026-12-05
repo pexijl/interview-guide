@@ -3,7 +3,7 @@ package com.manbo.infrastructure.ai.protocol;
 import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.infrastructure.ai.model.AiModelType;
-import com.manbo.modules.aiprovider.model.AiProtocol;
+import com.manbo.infrastructure.ai.model.AiProtocol;
 import com.openai.client.OpenAIClient;
 import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.embedding.EmbeddingModel;

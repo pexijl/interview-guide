@@ -2,13 +2,11 @@ package com.manbo.infrastructure.ai.protocol;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.model.AiModelType;
-import com.manbo.infrastructure.ai.model.AiScope;
-import com.manbo.infrastructure.ai.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.*;
+import com.manbo.infrastructure.ai.port.AiProviderSnapshot;
 import com.manbo.infrastructure.ai.runtime.AiClientFactory;
 import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
-import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.modules.aiprovider.model.*;
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.observation.ObservationRegistry;
@@ -256,7 +254,7 @@ class AiProtocolAdaptersIntegrationTest {
         AiProtocolAdapter adapter = registry.getRequired(AiProtocol.OLLAMA_CHAT.name());
 
         // 1. 专属校验拒绝 /v1 后缀
-        AiProviderConfig badProvider = AiProviderConfig.builder()
+        AiProviderSnapshot badProvider = AiProviderSnapshot.builder()
                 .baseUrl("http://127.0.0.1:11434/v1")
                 .build();
         assertThatThrownBy(() -> adapter.validateProvider(badProvider))
@@ -307,7 +305,7 @@ class AiProtocolAdaptersIntegrationTest {
     void ollamaEmbedAdapterEndToEnd() {
         AiProtocolAdapter adapter = registry.getRequired(AiProtocol.OLLAMA_EMBED.name());
 
-        AiProviderConfig badProvider = AiProviderConfig.builder()
+        AiProviderSnapshot badProvider = AiProviderSnapshot.builder()
                 .baseUrl("http://127.0.0.1:11434/v1/")
                 .build();
         assertThatThrownBy(() -> adapter.validateProvider(badProvider))

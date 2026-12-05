@@ -1,4 +1,4 @@
-package com.manbo.infrastructure.ai;
+package com.manbo.modules.voiceinterview.speech;
 
 import com.alibaba.dashscope.audio.qwen_tts_realtime.*;
 import com.google.gson.JsonObject;

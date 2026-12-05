@@ -5,14 +5,10 @@ import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
+import com.manbo.infrastructure.ai.port.*;
 import com.manbo.infrastructure.ai.protocol.AiProtocolAdapter;
 import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
-import com.manbo.modules.aiprovider.model.*;
-import com.manbo.modules.aiprovider.repository.AiModelRepository;
-import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
-import com.manbo.modules.aiprovider.repository.UserAiPreferenceRepository;
-import com.manbo.modules.aiprovider.service.CurrentUserContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -26,7 +22,7 @@ import java.util.*;
  * <p>同时服务于两类场景，确保线上推理与后台探活的协议、URL、Header 与解密逻辑 100% 一致：
  * <ol>
  *   <li>数据面 {@link #resolve(AiRouteRequest)}：四级优先级路由 + 防 IDOR 校验 + 禁用自动降级；</li>
- *   <li>控制面 {@link #resolveForProbe(AiProviderConfig, AiModel)}：对指定供应商/模型组装探活快照（允许探测尚未启用的草稿配置）。</li>
+ *   <li>控制面 {@link #resolveForProbe(AiProviderSnapshot, AiModelSnapshot)}：对指定供应商/模型组装探活快照（允许探测尚未启用的草稿配置）。</li>
  * </ol>
  */
 @Slf4j
@@ -37,9 +33,7 @@ public class AiConfigResolver {
     private static final int DEFAULT_TIMEOUT_MS = 30_000;
     private static final int DEFAULT_MAX_RETRIES = 2;
 
-    private final AiProviderConfigRepository providerConfigRepository;
-    private final AiModelRepository modelRepository;
-    private final UserAiPreferenceRepository preferenceRepository;
+    private final AiModelConfigStore aiModelConfigStore;
     private final AesGcmCryptoService cryptoService;
     private final AiProtocolRegistry protocolRegistry;
 
@@ -78,9 +72,9 @@ public class AiConfigResolver {
             }
 
             // 第 3 级：用户通用默认偏好 (userId, modelType, 'DEFAULT')
-            if (!UserAiPreference.DEFAULT_SCENE.equals(request.scene())) {
+            if (!AiUserContext.DEFAULT_SCENE.equals(request.scene())) {
                 Optional<ResolvedAiConfig> defaultPref = resolveFromPreference(
-                        request.userId(), request.modelType(), UserAiPreference.DEFAULT_SCENE);
+                        request.userId(), request.modelType(), AiUserContext.DEFAULT_SCENE);
                 if (defaultPref.isPresent()) {
                     return defaultPref.get();
                 }
@@ -95,16 +89,15 @@ public class AiConfigResolver {
      * 为后台「测试连通性」组装配置快照：复用完全一致的协议回退、Header 合并与 Key 解密逻辑，
      * 但不要求 provider/model 处于 enabled 状态（便于上线前先探测）。
      */
-    public ResolvedAiConfig resolveForProbe(AiProviderConfig provider, AiModel model) {
+    public ResolvedAiConfig resolveForProbe(AiProviderSnapshot provider, AiModelSnapshot model) {
         if (provider == null) {
             throw new BusinessException(ErrorCode.PROVIDER_NOT_FOUND, "供应商配置不能为空");
         }
         if (model == null) {
             throw new BusinessException(ErrorCode.AI_MODEL_NOT_FOUND, "模型配置不能为空");
         }
-        if (!Objects.equals(model.getProviderId(), provider.getId())) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST,
-                    "模型(" + model.getId() + ") 不属于供应商(" + provider.getId() + ")");
+        if (!Objects.equals(model.providerId(), provider.id())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "模型(" + model.id() + ") 不属于供应商(" + provider.id() + ")");
         }
         return assemble(provider, model);
     }
@@ -112,44 +105,42 @@ public class AiConfigResolver {
     // ==================== 各级解析实现 ====================
 
     private ResolvedAiConfig resolveExplicitModel(Long userId, AiModelType expectedType, Long modelId) {
-        AiModel model = modelRepository.findById(modelId)
+        AiModelSnapshot model = aiModelConfigStore.findModelById(modelId)
                 .orElseThrow(() -> new BusinessException(
                         ErrorCode.AI_MODEL_NOT_FOUND, "AI 模型不存在: " + modelId));
 
-        if (!isVisibleToUser(model.getScope(), model.getOwnerUserId(), userId)) {
+        if (!isVisibleToUser(model.scope(), model.ownerUserId(), userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权访问该 AI 模型: " + modelId);
         }
-        if (model.getModelType() != expectedType) {
+        if (model.modelType() != expectedType) {
             throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH,
-                    "模型类型不匹配: 期望 " + expectedType + "，实际为 " + model.getModelType());
+                    "模型类型不匹配: 期望 " + expectedType + "，实际为 " + model.modelType());
         }
-        if (!model.isEnabled()) {
+        if (!model.enabled()) {
             throw new BusinessException(ErrorCode.AI_MODEL_DISABLED,
-                    "AI 模型已禁用: " + model.getDisplayName());
+                    "AI 模型已禁用: " + model.displayName());
         }
 
-        AiProviderConfig provider = loadEnabledProviderOrThrow(model.getProviderId(), userId);
+        AiProviderSnapshot provider = loadEnabledProviderOrThrow(model.providerId(), userId);
         return assemble(provider, model);
     }
 
     private ResolvedAiConfig resolveByProviderCode(Long userId, AiModelType modelType, String providerCode) {
-        AiProviderConfig provider = findVisibleProviderByCode(userId, providerCode)
-                .orElseThrow(() -> new BusinessException(
-                        ErrorCode.PROVIDER_NOT_FOUND, "未找到 AI 供应商: " + providerCode));
+        AiProviderSnapshot provider = findVisibleProviderByCode(userId, providerCode)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PROVIDER_NOT_FOUND, "未找到 AI 供应商: " + providerCode));
 
-        if (!provider.isEnabled()) {
-            throw new BusinessException(ErrorCode.AI_MODEL_DISABLED,
-                    "AI 供应商已禁用: " + provider.getDisplayName());
+        if (!provider.enabled()) {
+            throw new BusinessException(ErrorCode.AI_MODEL_DISABLED, "AI 供应商已禁用: " + provider.displayName());
         }
 
-        List<AiModel> candidates = modelRepository
-                .findByProviderIdAndEnabledTrueOrderByPriorityAscIdAsc(provider.getId())
+        List<AiModelSnapshot> candidates = aiModelConfigStore
+                .findEnabledModelsByProviderId(provider.id())
                 .stream()
-                .filter(m -> m.getModelType() == modelType)
+                .filter(m -> m.modelType() == modelType)
                 .toList();
 
-        AiModel selected = candidates.stream()
-                .filter(AiModel::isDefaultModel)
+        AiModelSnapshot selected = candidates.stream()
+                .filter(AiModelSnapshot::defaultModel)
                 .findFirst()
                 .orElseGet(() -> candidates.isEmpty() ? null : candidates.getFirst());
 
@@ -161,34 +152,26 @@ public class AiConfigResolver {
     }
 
     private Optional<ResolvedAiConfig> resolveFromPreference(Long userId, AiModelType modelType, String scene) {
-        Optional<UserAiPreference> prefOpt = preferenceRepository
-                .findByUserIdAndModelTypeAndScene(userId, modelType, scene);
+        Optional<UserAiPreferenceSnapshot> prefOpt = aiModelConfigStore.findUserPreference(userId, modelType, scene);
         if (prefOpt.isEmpty()) {
             return Optional.empty();
         }
-        UserAiPreference pref = prefOpt.get();
+        UserAiPreferenceSnapshot pref = prefOpt.get();
 
-        Optional<AiModel> modelOpt = modelRepository.findById(pref.getModelId());
+        Optional<AiModelSnapshot> modelOpt = aiModelConfigStore.findModelById(pref.modelId());
         if (modelOpt.isEmpty()) {
-            log.warn("用户偏好指向的模型已不存在，自动降级: userId={}, type={}, scene={}, modelId={}",
-                    userId, modelType, scene, pref.getModelId());
+            log.warn("用户偏好指向的模型已不存在，自动降级: userId={}, type={}, scene={}, modelId={}", userId, modelType, scene, pref.modelId());
             return Optional.empty();
         }
-        AiModel model = modelOpt.get();
-        if (!model.isEnabled()
-                || model.getModelType() != modelType
-                || !isVisibleToUser(model.getScope(), model.getOwnerUserId(), userId)) {
-            log.warn("用户偏好指向的模型不可用或已禁用，自动降级: userId={}, type={}, scene={}, modelId={}",
-                    userId, modelType, scene, model.getId());
+        AiModelSnapshot model = modelOpt.get();
+        if (!model.enabled() || model.modelType() != modelType || !isVisibleToUser(model.scope(), model.ownerUserId(), userId)) {
+            log.warn("用户偏好指向的模型不可用或已禁用，自动降级: userId={}, type={}, scene={}, modelId={}", userId, modelType, scene, model.id());
             return Optional.empty();
         }
 
-        Optional<AiProviderConfig> providerOpt = providerConfigRepository.findById(model.getProviderId());
-        if (providerOpt.isEmpty()
-                || !providerOpt.get().isEnabled()
-                || !isVisibleToUser(providerOpt.get().getScope(), providerOpt.get().getOwnerUserId(), userId)) {
-            log.warn("用户偏好指向的供应商不可用或已禁用，自动降级: userId={}, type={}, scene={}, providerId={}",
-                    userId, modelType, scene, model.getProviderId());
+        Optional<AiProviderSnapshot> providerOpt = aiModelConfigStore.findProviderById(model.providerId());
+        if (providerOpt.isEmpty() || !providerOpt.get().enabled() || !isVisibleToUser(providerOpt.get().scope(), providerOpt.get().ownerUserId(), userId)) {
+            log.warn("用户偏好指向的供应商不可用或已禁用，自动降级: userId={}, type={}, scene={}, providerId={}", userId, modelType, scene, model.providerId());
             return Optional.empty();
         }
 
@@ -196,44 +179,36 @@ public class AiConfigResolver {
     }
 
     private ResolvedAiConfig resolveSystemDefault(AiModelType modelType) {
-        AiModel defaultModel = modelRepository.findActiveSystemDefaultModel(modelType)
-                .orElseThrow(() -> new BusinessException(
-                        ErrorCode.AI_MODEL_NOT_CONFIGURED,
-                        "系统尚未配置默认 " + modelType + " 模型，请先前往后台添加并设为默认"));
+        AiModelSnapshot defaultModel = aiModelConfigStore.findActiveSystemDefaultModel(modelType)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AI_MODEL_NOT_CONFIGURED, "系统尚未配置默认 " + modelType + " 模型，请先前往后台添加并设为默认"));
 
-        AiProviderConfig provider = providerConfigRepository.findById(defaultModel.getProviderId())
-                .filter(AiProviderConfig::isEnabled)
-                .orElseThrow(() -> new BusinessException(
-                        ErrorCode.AI_MODEL_NOT_CONFIGURED,
-                        "系统默认 " + modelType + " 模型所属供应商不可用"));
+        AiProviderSnapshot provider = aiModelConfigStore.findProviderById(defaultModel.providerId())
+                .filter(AiProviderSnapshot::enabled)
+                .orElseThrow(() -> new BusinessException(ErrorCode.AI_MODEL_NOT_CONFIGURED, "系统默认 " + modelType + " 模型所属供应商不可用"));
 
         return assemble(provider, defaultModel);
     }
 
     // ==================== 合并、解密与不可变快照拼装 ====================
 
-    private ResolvedAiConfig assemble(AiProviderConfig provider, AiModel model) {
-        String rawProtocol = StringUtils.hasText(model.getApiProtocol())
-                ? model.getApiProtocol()
-                : provider.getDefaultProtocol();
+    private ResolvedAiConfig assemble(AiProviderSnapshot provider, AiModelSnapshot model) {
+        String rawProtocol = StringUtils.hasText(model.apiProtocol()) ? model.apiProtocol() : provider.defaultProtocol();
         if (!StringUtils.hasText(rawProtocol)) {
-            throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH,
-                    "模型与供应商均未配置有效协议: providerId=" + provider.getId() + ", modelId=" + model.getId());
+            throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH, "模型与供应商均未配置有效协议: providerId=" + provider.id() + ", modelId=" + model.id());
         }
         String effectiveProtocol = rawProtocol.trim().toUpperCase(Locale.ROOT);
 
         AiProtocolAdapter adapter = protocolRegistry.getRequired(effectiveProtocol);
-        if (!adapter.descriptor().supportedModelTypes().contains(model.getModelType())) {
-            throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH,
-                    "协议 '" + effectiveProtocol + "' 不支持模型类型 " + model.getModelType());
+        if (!adapter.descriptor().supportedModelTypes().contains(model.modelType())) {
+            throw new BusinessException(ErrorCode.AI_PROTOCOL_MISMATCH, "协议 '" + effectiveProtocol + "' 不支持模型类型 " + model.modelType());
         }
 
         // 1. 合并请求头：provider.extraHeaders ∪ protocol_configs[effectiveProtocol].headers（协议级覆盖全局级）
         Map<String, String> mergedHeaders = new LinkedHashMap<>();
-        putNonNullStrings(mergedHeaders, provider.getExtraHeaders());
+        putNonNullStrings(mergedHeaders, provider.extraHeaders());
 
         ProtocolEndpointConfig endpointConfig =
-                findProtocolEndpointConfig(provider.getProtocolConfigs(), effectiveProtocol);
+                findProtocolEndpointConfig(provider.protocolConfigs(), effectiveProtocol);
         String endpointPath = adapter.descriptor().defaultEndpointPath();
         if (endpointConfig != null) {
             if (StringUtils.hasText(endpointConfig.getEndpointPath())) {
@@ -243,35 +218,35 @@ public class AiConfigResolver {
         }
 
         // 2. 过滤 null 键值，避免 ResolvedAiConfig 内部 Map.copyOf 抛出 NPE
-        Map<String, Object> mergedParams = copyNonNullMap(model.getDefaultParams());
-        Map<String, Object> extraConfig = copyNonNullMap(provider.getExtraConfig());
+        Map<String, Object> mergedParams = copyNonNullMap(model.defaultParams());
+        Map<String, Object> extraConfig = copyNonNullMap(provider.extraConfig());
 
         // 3. 运行时按需解密 API Key
-        String decryptedApiKey = StringUtils.hasText(provider.getApiKeyEncrypted())
-                ? cryptoService.decrypt(provider.getApiKeyEncrypted())
+        String decryptedApiKey = StringUtils.hasText(provider.apiKeyEncrypted())
+                ? cryptoService.decrypt(provider.apiKeyEncrypted())
                 : null;
 
         // 4. 拼装版本缓存锚点：provider 与 model 任一配置变更均会触发新版本
-        String configVersion = "p" + safeVersion(provider.getVersion())
-                + ":m" + safeVersion(model.getVersion());
+        String configVersion = "p" + safeVersion(provider.version())
+                + ":m" + safeVersion(model.version());
 
-        int timeoutMs = provider.getTimeoutMs() != null && provider.getTimeoutMs() > 0
-                ? provider.getTimeoutMs()
+        int timeoutMs = provider.timeoutMs() != null && provider.timeoutMs() > 0
+                ? provider.timeoutMs()
                 : DEFAULT_TIMEOUT_MS;
-        int maxRetries = provider.getMaxRetries() != null && provider.getMaxRetries() >= 0
-                ? provider.getMaxRetries()
+        int maxRetries = provider.maxRetries() != null && provider.maxRetries() >= 0
+                ? provider.maxRetries()
                 : DEFAULT_MAX_RETRIES;
 
         return ResolvedAiConfig.builder()
-                .modelId(model.getId())
-                .providerId(provider.getId())
-                .scope(provider.getScope())
-                .vendorType(provider.getVendorType())
+                .modelId(model.id())
+                .providerId(provider.id())
+                .scope(provider.scope())
+                .vendorType(provider.vendorType())
                 .effectiveProtocol(effectiveProtocol)
-                .baseUrl(provider.getBaseUrl())
+                .baseUrl(provider.baseUrl())
                 .endpointPath(endpointPath)
-                .modelName(model.getModelName())
-                .modelType(model.getModelType())
+                .modelName(model.modelName())
+                .modelType(model.modelType())
                 .decryptedApiKey(decryptedApiKey)
                 .mergedHeaders(mergedHeaders)
                 .mergedParams(mergedParams)
@@ -282,30 +257,26 @@ public class AiConfigResolver {
                 .build();
     }
 
-    private AiProviderConfig loadEnabledProviderOrThrow(Long providerId, Long userId) {
-        AiProviderConfig provider = providerConfigRepository.findById(providerId)
-                .orElseThrow(() -> new BusinessException(
-                        ErrorCode.PROVIDER_NOT_FOUND, "AI 供应商不存在: " + providerId));
-        if (!isVisibleToUser(provider.getScope(), provider.getOwnerUserId(), userId)) {
+    private AiProviderSnapshot loadEnabledProviderOrThrow(Long providerId, Long userId) {
+        AiProviderSnapshot provider = aiModelConfigStore.findProviderById(providerId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PROVIDER_NOT_FOUND, "AI 供应商不存在: " + providerId));
+        if (!isVisibleToUser(provider.scope(), provider.ownerUserId(), userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权访问该 AI 供应商: " + providerId);
         }
-        if (!provider.isEnabled()) {
-            throw new BusinessException(ErrorCode.AI_MODEL_DISABLED,
-                    "AI 供应商已禁用: " + provider.getDisplayName());
+        if (!provider.enabled()) {
+            throw new BusinessException(ErrorCode.AI_MODEL_DISABLED, "AI 供应商已禁用: " + provider.displayName());
         }
         return provider;
     }
 
-    private Optional<AiProviderConfig> findVisibleProviderByCode(Long userId, String providerCode) {
-        if (userId != null && userId > CurrentUserContext.SYSTEM_OWNER_KEY) {
-            Optional<AiProviderConfig> userProvider = providerConfigRepository
-                    .findByScopeAndOwnerKeyAndProviderCode(AiScope.USER, userId, providerCode);
+    private Optional<AiProviderSnapshot> findVisibleProviderByCode(Long userId, String providerCode) {
+        if (userId != null && userId > AiUserContext.SYSTEM_OWNER_KEY) {
+            Optional<AiProviderSnapshot> userProvider = aiModelConfigStore.findProviderByScopeAndOwnerKeyAndCode(AiScope.USER, userId, providerCode);
             if (userProvider.isPresent()) {
                 return userProvider;
             }
         }
-        return providerConfigRepository.findByScopeAndOwnerKeyAndProviderCode(
-                AiScope.SYSTEM, CurrentUserContext.SYSTEM_OWNER_KEY, providerCode);
+        return aiModelConfigStore.findProviderByScopeAndOwnerKeyAndCode(AiScope.SYSTEM, AiUserContext.SYSTEM_OWNER_KEY, providerCode);
     }
 
     private boolean isVisibleToUser(AiScope scope, Long ownerUserId, Long currentUserId) {

@@ -1,9 +1,6 @@
 package com.manbo.modules.aiprovider.model;
 
-import com.manbo.infrastructure.ai.model.AiScope;
-import com.manbo.infrastructure.ai.model.AiVendorType;
-import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
-import com.manbo.infrastructure.ai.model.ProviderTestStatus;
+import com.manbo.infrastructure.ai.model.*;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.Generated;

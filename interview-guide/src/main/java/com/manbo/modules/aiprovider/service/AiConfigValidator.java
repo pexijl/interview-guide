@@ -3,10 +3,13 @@ package com.manbo.modules.aiprovider.service;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiProtocol;
 import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.port.AiProviderSnapshot;
 import com.manbo.infrastructure.ai.protocol.*;
 import com.manbo.infrastructure.config.AiProviderProperties;
-import com.manbo.modules.aiprovider.model.*;
+import com.manbo.modules.aiprovider.model.AiModel;
+import com.manbo.modules.aiprovider.model.AiProviderConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -123,14 +126,14 @@ public class AiConfigValidator {
             throw new BusinessException(ErrorCode.AI_DEFAULT_CANNOT_DISABLE_OR_DELETE,
                     "禁用的供应商不能设为默认供应商");
         }
-
+        AiProviderSnapshot providerSnapshot = JpaAiModelConfigStore.toProviderSnapshot(provider);
         // 触发各已声明协议适配器的专属供应商校验（如必填 apiKey、协议特殊约束等）
         for (AiProtocolAdapter adapter : adapters) {
             if (adapter.descriptor().apiKeyRequired() && !StringUtils.hasText(provider.getApiKeyEncrypted())) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST,
                         "协议 '" + adapter.protocol() + "' 必须配置 API Key");
             }
-            adapter.validateProvider(provider);
+            adapter.validateProvider(providerSnapshot);
         }
     }
 
@@ -190,7 +193,9 @@ public class AiConfigValidator {
         }
 
         // 触发协议适配器的模型级专属校验
-        adapter.validateModel(provider, model);
+        adapter.validateModel(
+                JpaAiModelConfigStore.toProviderSnapshot(provider),
+                JpaAiModelConfigStore.toModelSnapshot(model));
     }
 
     // ==================== 3. 用户动态偏好切换校验 ====================

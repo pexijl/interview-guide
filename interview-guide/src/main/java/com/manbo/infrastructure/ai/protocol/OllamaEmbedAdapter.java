@@ -2,11 +2,11 @@ package com.manbo.infrastructure.ai.protocol;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
-import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.infrastructure.ai.model.AiModelType;
-import com.manbo.modules.aiprovider.model.AiProtocol;
-import com.manbo.modules.aiprovider.model.AiProviderConfig;
+import com.manbo.infrastructure.ai.model.AiProtocol;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
+import com.manbo.infrastructure.ai.port.AiProviderSnapshot;
+import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import org.jspecify.annotations.NonNull;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.document.MetadataMode;
@@ -54,9 +54,9 @@ public class OllamaEmbedAdapter implements AiProtocolAdapter {
     }
 
     @Override
-    public void validateProvider(AiProviderConfig provider) {
-        if (provider != null && StringUtils.hasText(provider.getBaseUrl())) {
-            String normalized = ProtocolSupport.normalizeBaseUrl(provider.getBaseUrl())
+    public void validateProvider(AiProviderSnapshot provider) {
+        if (provider != null && StringUtils.hasText(provider.baseUrl())) {
+            String normalized = ProtocolSupport.normalizeBaseUrl(provider.baseUrl())
                     .toLowerCase(Locale.ROOT);
             if (normalized.endsWith("/v1")) {
                 throw new BusinessException(ErrorCode.AI_INVALID_BASE_URL,

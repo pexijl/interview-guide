@@ -1,4 +1,4 @@
-package com.manbo.infrastructure.ai;
+package com.manbo.modules.voiceinterview.speech;
 
 import com.alibaba.dashscope.audio.omni.*;
 import com.google.gson.JsonObject;

@@ -1,7 +1,7 @@
 package com.manbo.modules.voiceinterview.handler;
 
-import com.manbo.infrastructure.ai.QwenAsrService;
-import com.manbo.infrastructure.ai.QwenTtsService;
+import com.manbo.modules.voiceinterview.speech.QwenAsrService;
+import com.manbo.modules.voiceinterview.speech.QwenTtsService;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.context.VoiceHistoryLoader;
 import com.manbo.modules.voiceinterview.dto.WebSocketControlMessage;

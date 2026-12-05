@@ -322,7 +322,9 @@ public class AiProviderConfigService {
                             "该供应商下尚未配置启用模型，请先添加至少一个模型后再测试连通性"));
         }
 
-        ResolvedAiConfig resolved = configResolver.resolveForProbe(provider, targetModel);
+        ResolvedAiConfig resolved = configResolver.resolveForProbe(
+                JpaAiModelConfigStore.toProviderSnapshot(provider),
+                JpaAiModelConfigStore.toModelSnapshot(targetModel));
         List<String> supportedProtocols = provider.getSupportedProtocols() != null
                 ? List.copyOf(provider.getSupportedProtocols())
                 : List.of();

@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 语音面试对话编排服务（替代原基础设施层的 AliyunAiService）。
+ * 语音面试对话编排服务。
  */
 @Service
 @Slf4j

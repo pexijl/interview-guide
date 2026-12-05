@@ -1,6 +1,4 @@
-package com.manbo.modules.aiprovider.model;
-
-import com.manbo.infrastructure.ai.model.AiModelType;
+package com.manbo.infrastructure.ai.model;
 
 /**
  * AI 接入协议（Wire Protocol）。

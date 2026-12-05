@@ -1,8 +1,7 @@
 package com.manbo.infrastructure.ai.runtime;
 
 import com.manbo.infrastructure.ai.model.AiModelType;
-import com.manbo.modules.aiprovider.model.UserAiPreference;
-import com.manbo.modules.aiprovider.service.CurrentUserContext;
+import com.manbo.infrastructure.ai.port.AiUserContext;
 import lombok.Builder;
 import org.springframework.util.StringUtils;
 
@@ -25,10 +24,10 @@ public record AiRouteRequest(
 ) {
     public AiRouteRequest {
         if (userId == null) {
-            userId = CurrentUserContext.DEFAULT_LOCAL_USER_ID;
+            userId = AiUserContext.DEFAULT_LOCAL_USER_ID;
         }
         if (!StringUtils.hasText(scene)) {
-            scene = UserAiPreference.DEFAULT_SCENE;
+            scene = AiUserContext.DEFAULT_SCENE;
         } else {
             scene = scene.trim();
         }
@@ -46,7 +45,7 @@ public record AiRouteRequest(
         return AiRouteRequest.builder()
                 .userId(userId)
                 .modelType(AiModelType.CHAT)
-                .scene(UserAiPreference.DEFAULT_SCENE)
+                .scene(AiUserContext.DEFAULT_SCENE)
                 .build();
     }
 
@@ -88,7 +87,7 @@ public record AiRouteRequest(
      */
     public static AiRouteRequest embedding(Long explicitModelId) {
         return AiRouteRequest.builder()
-                .userId(CurrentUserContext.SYSTEM_OWNER_KEY)
+                .userId(AiUserContext.SYSTEM_OWNER_KEY)
                 .modelType(AiModelType.EMBEDDING)
                 .modelId(explicitModelId)
                 .build();

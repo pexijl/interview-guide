@@ -2,16 +2,17 @@ package com.manbo.infrastructure.ai.runtime;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.model.AiModelType;
-import com.manbo.infrastructure.ai.model.AiScope;
-import com.manbo.infrastructure.ai.model.AiVendorType;
-import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
+import com.manbo.infrastructure.ai.model.*;
+import com.manbo.infrastructure.ai.port.AiModelConfigStore;
 import com.manbo.infrastructure.ai.protocol.*;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
-import com.manbo.modules.aiprovider.model.*;
+import com.manbo.modules.aiprovider.model.AiModel;
+import com.manbo.modules.aiprovider.model.AiProviderConfig;
+import com.manbo.modules.aiprovider.model.UserAiPreference;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
 import com.manbo.modules.aiprovider.repository.UserAiPreferenceRepository;
+import com.manbo.modules.aiprovider.service.JpaAiModelConfigStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,8 @@ import static org.mockito.Mockito.*;
 @DisplayName("AiConfigResolver 四级路由与配置合并单元测试")
 class AiConfigResolverTest {
 
+
+    private AiModelConfigStore aiModelConfigStore;
     @Mock
     private AiProviderConfigRepository providerConfigRepository;
     @Mock
@@ -45,6 +48,11 @@ class AiConfigResolverTest {
 
     @BeforeEach
     void setUp() {
+        aiModelConfigStore = new JpaAiModelConfigStore(
+                providerConfigRepository,
+                modelRepository,
+                preferenceRepository
+        );
         AiProtocolRegistry protocolRegistry = new AiProtocolRegistry(List.of(
                 new OpenAiChatCompletionsAdapter(),
                 new OpenAiEmbeddingsAdapter(),
@@ -52,9 +60,7 @@ class AiConfigResolverTest {
                 new OllamaEmbedAdapter()
         ));
         resolver = new AiConfigResolver(
-                providerConfigRepository,
-                modelRepository,
-                preferenceRepository,
+                aiModelConfigStore,
                 cryptoService,
                 protocolRegistry
         );
@@ -387,7 +393,9 @@ class AiConfigResolverTest {
 
         when(cryptoService.decrypt("enc-10")).thenReturn("sk-draft");
 
-        ResolvedAiConfig resolved = resolver.resolveForProbe(draftProvider, draftModel);
+        ResolvedAiConfig resolved = resolver.resolveForProbe(
+                JpaAiModelConfigStore.toProviderSnapshot(draftProvider),
+                JpaAiModelConfigStore.toModelSnapshot(draftModel));
 
         assertThat(resolved.endpointPath()).isEqualTo("/chat/completions");
         assertThat(resolved.decryptedApiKey()).isEqualTo("sk-draft");

@@ -3,7 +3,7 @@ package com.manbo.infrastructure.ai.runtime;
 import com.manbo.infrastructure.ai.protocol.*;
 import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.infrastructure.ai.model.AiModelType;
-import com.manbo.modules.aiprovider.model.AiProtocol;
+import com.manbo.infrastructure.ai.model.AiProtocol;
 import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.ai.model.AiVendorType;
 import com.sun.net.httpserver.HttpServer;

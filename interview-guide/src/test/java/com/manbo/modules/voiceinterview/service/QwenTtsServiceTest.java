@@ -1,7 +1,7 @@
 package com.manbo.modules.voiceinterview.service;
 
 import com.alibaba.dashscope.audio.qwen_tts_realtime.QwenTtsRealtimeParam;
-import com.manbo.infrastructure.ai.QwenTtsService;
+import com.manbo.modules.voiceinterview.speech.QwenTtsService;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

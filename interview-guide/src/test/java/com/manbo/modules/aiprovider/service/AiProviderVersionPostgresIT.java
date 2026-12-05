@@ -1,9 +1,6 @@
 package com.manbo.modules.aiprovider.service;
 
-import com.manbo.infrastructure.ai.model.AiModelType;
-import com.manbo.infrastructure.ai.model.AiScope;
-import com.manbo.infrastructure.ai.model.AiVendorType;
-import com.manbo.infrastructure.ai.model.ProviderTestStatus;
+import com.manbo.infrastructure.ai.model.*;
 import com.manbo.modules.aiprovider.model.*;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;

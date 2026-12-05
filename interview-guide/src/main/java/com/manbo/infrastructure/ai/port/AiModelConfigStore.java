@@ -15,13 +15,11 @@ public interface AiModelConfigStore {
 
     Optional<AiProviderSnapshot> findProviderById(Long providerId);
 
-    Optional<AiProviderSnapshot> findProviderByScopeAndOwnerKeyAndCode(
-            AiScope scope, Long ownerKey, String providerCode);
+    Optional<AiProviderSnapshot> findProviderByScopeAndOwnerKeyAndCode(AiScope scope, Long ownerKey, String providerCode);
 
     List<AiModelSnapshot> findEnabledModelsByProviderId(Long providerId);
 
-    Optional<UserAiPreferenceSnapshot> findUserPreference(
-            Long userId, AiModelType modelType, String scene);
+    Optional<UserAiPreferenceSnapshot> findUserPreference(Long userId, AiModelType modelType, String scene);
 
     Optional<AiModelSnapshot> findActiveSystemDefaultModel(AiModelType modelType);
 }
