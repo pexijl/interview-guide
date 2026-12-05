@@ -209,6 +209,17 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 处理权限不足异常
+     * 统一返回 HTTP 200，通过业务错误码区分异常类型
+     */
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.OK)
+    public Result<Void> handleAccessDeniedException(org.springframework.security.access.AccessDeniedException e) {
+        log.warn("权限不足: {}", e.getMessage());
+        return Result.error(ErrorCode.FORBIDDEN, "无权限执行该操作");
+    }
+
+    /**
      * 处理其他未知异常
      * 统一返回 HTTP 200，通过业务错误码区分异常类型
      */

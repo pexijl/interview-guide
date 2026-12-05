@@ -13,6 +13,10 @@ public final class AsyncTaskStreamConstants {
      * 重试次数字段
      */
     public static final String FIELD_RETRY_COUNT = "retryCount";
+    /**
+     * 发起任务的用户 ID（0 表示系统定时恢复或历史兼容消息，走 SYSTEM 默认模型）
+     */
+    public static final String FIELD_USER_ID = "userId";
 
     // ========== 通用消费者配置 ==========
     /**

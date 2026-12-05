@@ -36,6 +36,18 @@ public class VoiceInterviewDialogueService {
     private final VoiceInterviewProperties voiceInterviewProperties;
     private final PromptSanitizer promptSanitizer;
 
+    private static Long parseSessionUserId(String rawUserId) {
+        if (rawUserId == null || rawUserId.isBlank()) {
+            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
+        }
+        try {
+            long id = Long.parseLong(rawUserId.trim());
+            return id > 0 ? id : com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
+        } catch (NumberFormatException e) {
+            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
+        }
+    }
+
     public String chat(String userInput, VoiceInterviewSession session, List<String> conversationHistory) {
         try {
             AiChatRequest request = buildChatRequest(userInput, session, conversationHistory);
@@ -102,6 +114,7 @@ public class VoiceInterviewDialogueService {
                 promptSanitizer.wrapWithDelimiters("input", promptSanitizer.sanitize(userInput)));
 
         return AiChatRequest.builder()
+                .userId(parseSessionUserId(session.getUserId()))
                 .scene(SCENE)
                 .providerCode(session.getAiProvider())
                 .chatProfile(ChatProfile.VOICE)

@@ -1,19 +1,22 @@
 package com.manbo.infrastructure.async;
 
 import com.manbo.common.constant.AsyncTaskStreamConstants;
+import com.manbo.infrastructure.ai.port.AiUserContext;
+import com.manbo.infrastructure.ai.runtime.AiUserScope;
 import com.manbo.infrastructure.redis.RedisService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Redis Stream 生产者模板基类。
- * 统一消息发送骨架与失败处理逻辑。
- */
 @Slf4j
 public abstract class AbstractStreamProducer<T> {
 
     private final RedisService redisService;
+
+    @Autowired(required = false)
+    private AiUserContext aiUserContext;
 
     protected AbstractStreamProducer(RedisService redisService) {
         this.redisService = redisService;
@@ -21,9 +24,12 @@ public abstract class AbstractStreamProducer<T> {
 
     protected boolean sendTask(T payload) {
         try {
+            Map<String, String> message = new LinkedHashMap<>(buildMessage(payload));
+            message.putIfAbsent(AsyncTaskStreamConstants.FIELD_USER_ID, String.valueOf(resolveEnqueueUserId()));
+
             String messageId = redisService.streamAdd(
                     streamKey(),
-                    buildMessage(payload),
+                    message,
                     AsyncTaskStreamConstants.STREAM_MAX_LEN
             );
             log.info("{}任务已发送到Stream: {}, messageId={}",
@@ -34,6 +40,24 @@ public abstract class AbstractStreamProducer<T> {
             onSendFailed(payload, "任务入队失败");
             return false;
         }
+    }
+
+    private long resolveEnqueueUserId() {
+        Long scoped = AiUserScope.currentUserId();
+        if (scoped != null) {
+            return scoped;
+        }
+        if (aiUserContext != null) {
+            try {
+                Long uid = aiUserContext.currentUserId();
+                if (uid != null && uid > 0) {
+                    return uid;
+                }
+            } catch (Exception ignored) {
+                // 定时恢复调度器等无登录上下文场景，回落到 SYSTEM 身份 (0L)
+            }
+        }
+        return AiUserContext.SYSTEM_OWNER_KEY;
     }
 
     protected String truncateError(String error) {

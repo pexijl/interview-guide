@@ -269,6 +269,9 @@ public class AiProviderConfigService {
      * 可选手动触发轻量包装缓存清空（不关闭底层共享连接池，正在进行的流式响应不受影响）。
      */
     public void reloadProviders() {
+        if (!currentUserContext.isAdmin()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅管理员可刷新全局 AI 客户端缓存");
+        }
         aiClientFactory.invalidateAll();
         log.info("已手动触发 AI 客户端缓存清空");
     }

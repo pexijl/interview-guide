@@ -4,6 +4,7 @@ import com.manbo.common.constant.CommonConstants.InterviewDefaults;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
+import com.manbo.modules.aiprovider.service.CurrentUserContext;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.dto.CreateSessionRequest;
 import com.manbo.modules.voiceinterview.dto.SessionMetaDTO;
@@ -52,6 +53,7 @@ public class VoiceInterviewService {
     private static final String DEFAULT_USER_ID = "default";
     private static final Duration PENDING_EVALUATION_REQUEUE_DELAY = Duration.ofMinutes(3);
     private static final Duration PROCESSING_EVALUATION_TIMEOUT = Duration.ofMinutes(30);
+    private final CurrentUserContext currentUserContext;
     private final VoiceInterviewSessionRepository sessionRepository;
     private final VoiceInterviewMessageRepository messageRepository;
     private final VoiceInterviewEvaluationRepository evaluationRepository;
@@ -69,8 +71,10 @@ public class VoiceInterviewService {
                 ? request.getAiProvider()
                 : null;
 
+        Long currentUserId = currentUserContext.currentUserId();
+
         VoiceInterviewSession session = VoiceInterviewSession.builder()
-                .userId(DEFAULT_USER_ID)
+                .userId(String.valueOf(currentUserId))
                 .roleType(effectiveSkillId)
                 .skillId(effectiveSkillId)
                 .difficulty(request.getDifficulty() != null ? request.getDifficulty() : InterviewDefaults.DIFFICULTY)

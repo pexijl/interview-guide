@@ -2,13 +2,14 @@ package com.manbo.modules.aiprovider.controller;
 
 import com.manbo.common.annotation.RateLimit;
 import com.manbo.common.api.Result;
+import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.modules.aiprovider.dto.*;
-import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.modules.aiprovider.service.AiModelConfigService;
 import com.manbo.modules.aiprovider.service.AiProviderConfigService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -88,6 +89,7 @@ public class AiProviderAdminController {
     }
 
     @PostMapping("/providers/reload")
+    @PreAuthorize("hasAuthority('ai:provider:system:manage')")
     @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 5)
     public Result<Void> reloadProviders() {
         providerConfigService.reloadProviders();
@@ -142,6 +144,7 @@ public class AiProviderAdminController {
      * 管理员原子切换 SYSTEM 作用域下同 model_type 的系统全局兜底默认模型。
      */
     @PutMapping("/admin/models/{id}/default")
+    @PreAuthorize("hasAuthority('ai:provider:system:manage')")
     @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 5)
     public Result<Void> setSystemDefaultModel(@PathVariable Long id) {
         modelConfigService.setSystemDefaultModel(id);

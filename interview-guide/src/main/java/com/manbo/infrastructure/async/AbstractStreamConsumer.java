@@ -1,6 +1,7 @@
 package com.manbo.infrastructure.async;
 
 import com.manbo.common.constant.AsyncTaskStreamConstants;
+import com.manbo.infrastructure.ai.runtime.AiUserScope;
 import com.manbo.infrastructure.redis.RedisService;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -110,35 +111,68 @@ public abstract class AbstractStreamConsumer<T> {
         }
 
         int retryCount = parseRetryCount(data);
-        log.info("Processing {} task: payload={}, messageId={}, retryCount={}",
-                taskDisplayName(), payloadIdentifier(payload), messageId, retryCount);
+        long taskUserId = parseUserId(data);
+        log.info("Processing {} task: payload={}, userId={}, messageId={}, retryCount={}",
+                taskDisplayName(), payloadIdentifier(payload), taskUserId, messageId, retryCount);
 
-        try {
-            if (shouldSkip(payload)) {
+        // 在 AiUserScope 作用域内执行业务与重试，所有下游 AiGatewayService 自动命中该用户偏好/BYOK
+        AiUserScope.runWithUserId(taskUserId, () -> {
+            try {
+                if (shouldSkip(payload)) {
+                    ackMessage(messageId);
+                    log.info("{} task skipped: {}", taskDisplayName(), payloadIdentifier(payload));
+                    return;
+                }
+                if (!tryMarkProcessing(payload)) {
+                    ackMessage(messageId);
+                    log.info("{} task was not claimed: {}", taskDisplayName(), payloadIdentifier(payload));
+                    return;
+                }
+                processBusiness(payload);
+                markCompleted(payload);
                 ackMessage(messageId);
-                log.info("{} task skipped: {}", taskDisplayName(), payloadIdentifier(payload));
-                return;
-            }
-            if (!tryMarkProcessing(payload)) {
+                log.info("{} task completed: {}", taskDisplayName(), payloadIdentifier(payload));
+            } catch (Exception e) {
+                log.error("{} task failed: {}", taskDisplayName(), payloadIdentifier(payload), e);
+                if (retryCount < AsyncTaskStreamConstants.MAX_RETRY_COUNT) {
+                    retryMessage(payload, retryCount + 1);
+                } else {
+                    markFailed(payload, truncateError(
+                            taskDisplayName() + " failed after retry " + retryCount
+                    ));
+                }
                 ackMessage(messageId);
-                log.info("{} task was not claimed: {}", taskDisplayName(), payloadIdentifier(payload));
-                return;
             }
-            processBusiness(payload);
-            markCompleted(payload);
-            ackMessage(messageId);
-            log.info("{} task completed: {}", taskDisplayName(), payloadIdentifier(payload));
-        } catch (Exception e) {
-            log.error("{} task failed: {}", taskDisplayName(), payloadIdentifier(payload), e);
-            if (retryCount < AsyncTaskStreamConstants.MAX_RETRY_COUNT) {
-                retryMessage(payload, retryCount + 1);
-            } else {
-                markFailed(payload, truncateError(
-                        taskDisplayName() + " failed after retry " + retryCount
-                ));
-            }
-            ackMessage(messageId);
+        });
+    }
+
+    protected long parseUserId(Map<String, String> data) {
+        if (data == null) {
+            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
         }
+        String raw = data.get(AsyncTaskStreamConstants.FIELD_USER_ID);
+        if (raw == null || raw.isBlank()) {
+            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
+        }
+        try {
+            long parsed = Long.parseLong(raw.trim());
+            return parsed > 0 ? parsed : com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
+        } catch (NumberFormatException e) {
+            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
+        }
+    }
+
+    /**
+     * 供子类 retryMessage 重新入队时调用，自动继承当前 AiUserScope 中的 userId。
+     */
+    protected void streamAddWithCurrentUser(String streamKey, Map<String, String> fields) {
+        Map<String, String> message = new java.util.LinkedHashMap<>(fields);
+        Long currentUid = AiUserScope.currentUserId();
+        message.putIfAbsent(
+                AsyncTaskStreamConstants.FIELD_USER_ID,
+                String.valueOf(currentUid != null ? currentUid : com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY)
+        );
+        redisService.streamAdd(streamKey, message, AsyncTaskStreamConstants.STREAM_MAX_LEN);
     }
 
     protected int parseRetryCount(Map<String, String> data) {
