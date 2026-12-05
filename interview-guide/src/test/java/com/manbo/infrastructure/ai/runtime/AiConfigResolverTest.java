@@ -2,6 +2,10 @@ package com.manbo.infrastructure.ai.runtime;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
 import com.manbo.infrastructure.ai.protocol.*;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
 import com.manbo.modules.aiprovider.model.*;
@@ -81,7 +85,7 @@ class AiConfigResolverTest {
                 .extraHeaders(extraHeaders)
                 .protocolConfigs(Map.of(
                         AiProtocol.OPENAI_CHAT_COMPLETIONS.name(),
-                        AiProviderConfig.ProtocolEndpointConfig.builder()
+                        ProtocolEndpointConfig.builder()
                                 .endpointPath("/custom/chat/completions")
                                 .headers(protocolHeaders)
                                 .build()

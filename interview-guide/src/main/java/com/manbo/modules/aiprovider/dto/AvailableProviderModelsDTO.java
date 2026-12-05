@@ -1,8 +1,8 @@
 package com.manbo.modules.aiprovider.dto;
 
-import com.manbo.modules.aiprovider.model.AiModelType;
-import com.manbo.modules.aiprovider.model.AiScope;
-import com.manbo.modules.aiprovider.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiVendorType;
 import lombok.Builder;
 
 import java.util.List;

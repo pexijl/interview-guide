@@ -1,7 +1,7 @@
 package com.manbo.modules.aiprovider.dto;
 
-import com.manbo.modules.aiprovider.model.AiProviderConfig;
-import com.manbo.modules.aiprovider.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
 
 import java.util.List;
 import java.util.Map;
@@ -16,7 +16,7 @@ public record UpdateProviderConfigRequest(
         Boolean clearApiKey,
         String defaultProtocol,
         List<String> supportedProtocols,
-        Map<String, AiProviderConfig.ProtocolEndpointConfig> protocolConfigs,
+        Map<String, ProtocolEndpointConfig> protocolConfigs,
         Map<String, String> extraHeaders,
         Map<String, Object> extraConfig,
         Integer timeoutMs,

@@ -9,12 +9,13 @@ import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
 import com.manbo.modules.aiprovider.dto.CreateProviderConfigRequest;
 import com.manbo.modules.aiprovider.dto.ProviderConfigDTO;
-import com.manbo.modules.aiprovider.dto.ProviderTestResult;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.modules.aiprovider.dto.UpdateProviderConfigRequest;
 import com.manbo.modules.aiprovider.model.AiModel;
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
-import com.manbo.modules.aiprovider.model.AiScope;
-import com.manbo.modules.aiprovider.model.ProviderTestStatus;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.ProviderTestStatus;
+import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
 import lombok.RequiredArgsConstructor;
@@ -385,8 +386,8 @@ public class AiProviderConfigService {
         return new ArrayList<>(dedup);
     }
 
-    private Map<String, AiProviderConfig.ProtocolEndpointConfig> copyProtocolConfigs(
-            Map<String, AiProviderConfig.ProtocolEndpointConfig> source) {
+    private Map<String, ProtocolEndpointConfig> copyProtocolConfigs(
+            Map<String, ProtocolEndpointConfig> source) {
         return source == null ? new LinkedHashMap<>() : new LinkedHashMap<>(source);
     }
 

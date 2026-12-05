@@ -1,4 +1,4 @@
-package com.manbo.modules.aiprovider.model;
+package com.manbo.infrastructure.ai.model;
 
 /**
  * AI 模型能力类型。

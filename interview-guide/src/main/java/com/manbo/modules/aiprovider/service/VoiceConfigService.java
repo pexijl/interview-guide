@@ -2,6 +2,7 @@ package com.manbo.modules.aiprovider.service;
 
 import com.manbo.infrastructure.ai.QwenAsrService;
 import com.manbo.infrastructure.ai.QwenTtsService;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.modules.aiprovider.dto.*;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import lombok.RequiredArgsConstructor;

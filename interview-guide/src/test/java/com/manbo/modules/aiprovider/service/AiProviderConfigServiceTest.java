@@ -3,6 +3,10 @@ package com.manbo.modules.aiprovider.service;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.AiProviderRegistry;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
+import com.manbo.infrastructure.ai.model.ProviderTestStatus;
 import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
 import com.manbo.infrastructure.ai.runtime.AiClientFactory;
 import com.manbo.infrastructure.ai.runtime.AiConfigResolver;
@@ -90,9 +94,9 @@ class AiProviderConfigServiceTest {
      * USER 作用域的合法创建请求（供重复 id 用例复用）
      */
     private CreateProviderConfigRequest buildDefaultRequest() {
-        Map<String, AiProviderConfig.ProtocolEndpointConfig> protocolConfigs = new LinkedHashMap<>();
+        Map<String, ProtocolEndpointConfig> protocolConfigs = new LinkedHashMap<>();
         protocolConfigs.put(AiProtocol.OPENAI_CHAT_COMPLETIONS.name(),
-                AiProviderConfig.ProtocolEndpointConfig.builder()
+                ProtocolEndpointConfig.builder()
                         .endpointPath("https://api.openai.com/v1/chat/completions")
                         .headers(Map.of("Authorization", "Bearer sk-xxxx", "Content-Type", "application/json"))
                         .build());
@@ -150,9 +154,9 @@ class AiProviderConfigServiceTest {
         config.setDefaultProtocol(AiProtocol.OPENAI_CHAT_COMPLETIONS.name());
         config.setSupportedProtocols(List.of(AiProtocol.OPENAI_CHAT_COMPLETIONS.name()));
 
-        Map<String, AiProviderConfig.ProtocolEndpointConfig> protocolConfigs = new LinkedHashMap<>();
+        Map<String, ProtocolEndpointConfig> protocolConfigs = new LinkedHashMap<>();
         protocolConfigs.put(AiProtocol.OPENAI_CHAT_COMPLETIONS.name(),
-                AiProviderConfig.ProtocolEndpointConfig.builder()
+                ProtocolEndpointConfig.builder()
                         .endpointPath("/chat/completions")
                         .headers(Map.of("Authorization", "Bearer sk-xxxx"))
                         .build());

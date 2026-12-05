@@ -1,5 +1,7 @@
 package com.manbo.modules.aiprovider.model;
 
+import com.manbo.infrastructure.ai.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiScope;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.Generated;

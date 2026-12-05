@@ -1,8 +1,8 @@
 package com.manbo.modules.aiprovider.dto;
 
-import com.manbo.modules.aiprovider.model.AiProviderConfig;
-import com.manbo.modules.aiprovider.model.AiScope;
-import com.manbo.modules.aiprovider.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -25,7 +25,7 @@ public record CreateProviderConfigRequest(
         String defaultProtocol,
         @NotEmpty(message = "supportedProtocols 不能为空")
         List<String> supportedProtocols,
-        Map<String, AiProviderConfig.ProtocolEndpointConfig> protocolConfigs,
+        Map<String, ProtocolEndpointConfig> protocolConfigs,
         Map<String, String> extraHeaders,
         Map<String, Object> extraConfig,
         Integer timeoutMs,

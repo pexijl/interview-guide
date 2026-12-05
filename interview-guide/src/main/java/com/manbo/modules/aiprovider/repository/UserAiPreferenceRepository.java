@@ -1,6 +1,6 @@
 package com.manbo.modules.aiprovider.repository;
 
-import com.manbo.modules.aiprovider.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.modules.aiprovider.model.UserAiPreference;
 import org.springframework.data.jpa.repository.JpaRepository;
 

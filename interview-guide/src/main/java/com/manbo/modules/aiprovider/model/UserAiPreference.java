@@ -1,5 +1,6 @@
 package com.manbo.modules.aiprovider.model;
 
+import com.manbo.infrastructure.ai.model.AiModelType;
 import jakarta.persistence.*;
 import lombok.*;
 

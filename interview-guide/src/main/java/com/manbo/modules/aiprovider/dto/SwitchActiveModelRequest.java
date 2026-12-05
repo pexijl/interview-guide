@@ -1,6 +1,6 @@
 package com.manbo.modules.aiprovider.dto;
 
-import com.manbo.modules.aiprovider.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiModelType;
 import jakarta.validation.constraints.NotNull;
 
 public record SwitchActiveModelRequest(

@@ -1,9 +1,9 @@
 package com.manbo.modules.aiprovider.dto;
 
-import com.manbo.modules.aiprovider.model.AiProviderConfig;
-import com.manbo.modules.aiprovider.model.AiScope;
-import com.manbo.modules.aiprovider.model.AiVendorType;
-import com.manbo.modules.aiprovider.model.ProviderTestStatus;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.ProviderTestStatus;
+import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
 import lombok.Builder;
 
 import java.time.OffsetDateTime;
@@ -23,7 +23,7 @@ public record ProviderConfigDTO(
         boolean hasApiKey,
         String defaultProtocol,
         List<String> supportedProtocols,
-        Map<String, AiProviderConfig.ProtocolEndpointConfig> protocolConfigs,
+        Map<String, ProtocolEndpointConfig> protocolConfigs,
         Map<String, String> extraHeaders,
         Map<String, Object> extraConfig,
         Integer timeoutMs,

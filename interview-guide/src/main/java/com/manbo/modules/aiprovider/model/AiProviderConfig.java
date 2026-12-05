@@ -1,6 +1,9 @@
 package com.manbo.modules.aiprovider.model;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
+import com.manbo.infrastructure.ai.model.ProviderTestStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.Generated;
@@ -244,27 +247,5 @@ public class AiProviderConfig {
     @PreUpdate
     void preUpdate() {
         updatedAt = OffsetDateTime.now();
-    }
-
-    /**
-     * 协议级端点覆盖与专属请求头配置，对应 {@code protocol_configs} JSONB 中的值对象。
-     */
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class ProtocolEndpointConfig {
-
-        /**
-         * 协议端点路径。
-         */
-        @JsonProperty("endpoint_path")
-        private String endpointPath;
-
-        /**
-         * 协议专属请求头。
-         */
-        @Builder.Default
-        private Map<String, String> headers = new LinkedHashMap<>();
     }
 }

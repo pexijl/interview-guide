@@ -1,11 +1,11 @@
 package com.manbo.infrastructure.ai.runtime;
 
 import com.manbo.infrastructure.ai.protocol.*;
-import com.manbo.modules.aiprovider.dto.ProviderTestResult;
-import com.manbo.modules.aiprovider.model.AiModelType;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
+import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.modules.aiprovider.model.AiProtocol;
-import com.manbo.modules.aiprovider.model.AiScope;
-import com.manbo.modules.aiprovider.model.AiVendorType;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiVendorType;
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.observation.ObservationRegistry;
 import okhttp3.OkHttpClient;

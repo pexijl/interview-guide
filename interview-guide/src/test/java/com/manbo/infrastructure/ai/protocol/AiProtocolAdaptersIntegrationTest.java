@@ -2,10 +2,13 @@ package com.manbo.infrastructure.ai.protocol;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiVendorType;
 import com.manbo.infrastructure.ai.runtime.AiClientFactory;
 import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
-import com.manbo.modules.aiprovider.dto.ProviderTestResult;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.modules.aiprovider.model.*;
 import com.sun.net.httpserver.HttpServer;
 import io.micrometer.observation.ObservationRegistry;

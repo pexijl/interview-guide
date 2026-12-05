@@ -1,8 +1,8 @@
 package com.manbo.modules.aiprovider.repository;
 
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
-import com.manbo.modules.aiprovider.model.AiScope;
-import com.manbo.modules.aiprovider.model.ProviderTestStatus;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.ProviderTestStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

@@ -1,6 +1,8 @@
 package com.manbo.modules.aiprovider.service;
 
 import com.manbo.common.exception.BusinessException;
+import com.manbo.infrastructure.ai.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.config.AiProviderProperties;
 import com.manbo.infrastructure.config.AiProviderProperties.Provider;
 import com.manbo.modules.aiprovider.dto.AiModelDTO;

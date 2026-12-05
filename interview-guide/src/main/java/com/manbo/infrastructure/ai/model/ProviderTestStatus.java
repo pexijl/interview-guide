@@ -1,4 +1,4 @@
-package com.manbo.modules.aiprovider.model;
+package com.manbo.infrastructure.ai.model;
 
 /**
  * AI 提供商配置的连通性/可用性测试状态。

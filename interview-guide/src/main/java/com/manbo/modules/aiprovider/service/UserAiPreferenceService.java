@@ -5,7 +5,7 @@ import com.manbo.common.exception.ErrorCode;
 import com.manbo.modules.aiprovider.dto.SwitchActiveModelRequest;
 import com.manbo.modules.aiprovider.dto.UserAiPreferenceDTO;
 import com.manbo.modules.aiprovider.model.AiModel;
-import com.manbo.modules.aiprovider.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
 import com.manbo.modules.aiprovider.model.UserAiPreference;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
