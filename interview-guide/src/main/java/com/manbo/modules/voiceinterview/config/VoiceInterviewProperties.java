@@ -21,7 +21,6 @@ import java.util.Map;
  *
  * <p>配置分层：{@code application.yml} 写默认值并用 {@code ${ENV:default}} 占位，实际值由
  * {@code .env} / 环境变量覆盖；{@code qwen} 段还支持运行期通过管理端修改后回写 YAML 并热更新
- * {@code QwenAsrService} / {@code QwenTtsService}。
  */
 @Data
 @Component
@@ -143,7 +142,7 @@ public class VoiceInterviewProperties {
     }
 
     /**
-     * 实时语音识别（ASR）连接与会话参数，由 {@code QwenAsrService} 在构造/热更新时读取。
+     * 实时语音识别（ASR）连接与会话参数
      * 修改后需重启或走管理端热更新，已建立的长连接不会自动重连。
      */
     @Data
@@ -174,7 +173,7 @@ public class VoiceInterviewProperties {
     }
 
     /**
-     * 语音合成（TTS）参数，由 {@code QwenTtsService} 在构造/热更新时读取，音色列表见
+     * 语音合成（TTS）参数
      * <a href="https://help.aliyun.com/zh/model-studio/qwen-tts-realtime">Qwen TTS Realtime 文档</a>。
      */
     @Data

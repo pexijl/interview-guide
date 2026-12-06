@@ -225,7 +225,7 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("TTS synthesis interrupted", e);
-        } catch (BusinessException | RuntimeException e) {
+        } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
             throw new IllegalStateException("TTS synthesis failed: " + e.getMessage(), e);

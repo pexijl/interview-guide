@@ -4,9 +4,11 @@ import com.manbo.infrastructure.ai.model.*;
 import com.manbo.infrastructure.config.AiProviderProperties;
 import com.manbo.infrastructure.config.AiProviderProperties.Provider;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
-import com.manbo.modules.aiprovider.model.*;
+import com.manbo.modules.aiprovider.model.AiModel;
+import com.manbo.modules.aiprovider.model.AiProviderConfig;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
+import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,14 +28,25 @@ import java.util.*;
 @RequiredArgsConstructor
 public class AiProviderBootstrapService {
 
+    private static final String DEFAULT_SPEECH_PROVIDER_CODE = "aliyun-speech";
+    private static final String DEFAULT_SPEECH_BASE_URL = "wss://dashscope.aliyuncs.com/api-ws/v1";
+    private static final String REALTIME_SUFFIX = "/realtime";
     private final AiProviderProperties properties;
     private final AiProviderConfigRepository providerConfigRepository;
     private final AiModelRepository modelRepository;
     private final AesGcmCryptoService cryptoService;
+    private final VoiceInterviewProperties voiceInterviewProperties;
 
     @PostConstruct
     @Transactional
-    public void seedSystemProvidersIfEmpty() {
+    public void bootstrapIfNecessary() {
+        seedSystemLlmProvidersIfEmpty();
+        seedSystemSpeechModelsIfEmpty();
+    }
+
+    @PostConstruct
+    @Transactional
+    public void seedSystemLlmProvidersIfEmpty() {
         if (providerConfigRepository.countByScopeAndOwnerKey(AiScope.SYSTEM, CurrentUserContext.SYSTEM_OWNER_KEY) > 0) {
             return;
         }
@@ -186,6 +199,132 @@ public class AiProviderBootstrapService {
 
         log.info("AI 三表启动播种完成: providers={}, chatModels={}, embeddingModels={}",
                 seededProviders.size(), seededChatModels.size(), seededEmbedModels.size());
+    }
+
+    /**
+     * 幂等播种 SYSTEM 作用域的实时 ASR / TTS 默认模型（仅当尚无 ASR 且尚无 TTS 模型且配置了有效密钥时执行）。
+     */
+    private void seedSystemSpeechModelsIfEmpty() {
+        boolean hasAsrModel = !modelRepository
+                .findByScopeAndOwnerKeyAndModelTypeOrderByPriorityAscIdAsc(
+                        AiScope.SYSTEM, CurrentUserContext.SYSTEM_OWNER_KEY, AiModelType.ASR)
+                .isEmpty();
+        boolean hasTtsModel = !modelRepository
+                .findByScopeAndOwnerKeyAndModelTypeOrderByPriorityAscIdAsc(
+                        AiScope.SYSTEM, CurrentUserContext.SYSTEM_OWNER_KEY, AiModelType.TTS)
+                .isEmpty();
+        if (hasAsrModel && hasTtsModel) {
+            return;
+        }
+
+        VoiceInterviewProperties.QwenConfig qwen = voiceInterviewProperties.getQwen();
+        if (qwen == null) {
+            return;
+        }
+        VoiceInterviewProperties.AsrConfig asr = qwen.getAsr();
+        VoiceInterviewProperties.QwenTtsConfig tts = qwen.getTts();
+
+        String asrKey = asr != null ? trimOrNull(asr.getApiKey()) : null;
+        String ttsKey = tts != null ? trimOrNull(tts.getApiKey()) : null;
+        String sharedKey = asrKey != null ? asrKey : ttsKey;
+        if (sharedKey == null) {
+            log.info("未配置语音 ASR/TTS 种子 API Key，跳过语音模型初始化（等待后台页面配置）");
+            return;
+        }
+
+        String rawWsUrl = (asr != null && StringUtils.hasText(asr.getUrl()))
+                ? asr.getUrl()
+                : (tts != null && StringUtils.hasText(tts.getUrl()) ? tts.getUrl() : DEFAULT_SPEECH_BASE_URL);
+        String baseUrl = normalizeSpeechBaseUrl(rawWsUrl);
+
+        AiProviderConfig speechProvider = providerConfigRepository
+                .findByScopeAndOwnerKeyAndProviderCode(
+                        AiScope.SYSTEM, CurrentUserContext.SYSTEM_OWNER_KEY, DEFAULT_SPEECH_PROVIDER_CODE)
+                .orElseGet(() -> providerConfigRepository.save(AiProviderConfig.builder()
+                        .scope(AiScope.SYSTEM)
+                        .ownerUserId(null)
+                        .providerCode(DEFAULT_SPEECH_PROVIDER_CODE)
+                        .displayName("阿里云百炼实时语音")
+                        .vendorType(AiVendorType.ALIYUN_BAILIAN)
+                        .baseUrl(baseUrl)
+                        .apiKeyEncrypted(cryptoService.encrypt(sharedKey))
+                        .apiKeyMask(ApiKeyMasker.mask(sharedKey))
+                        .defaultProtocol(AiProtocol.ALIYUN_ASR_REALTIME.name())
+                        .supportedProtocols(List.of(
+                                AiProtocol.ALIYUN_ASR_REALTIME.name(),
+                                AiProtocol.ALIYUN_TTS_REALTIME.name()))
+                        .enabled(true)
+                        .defaultProvider(false)
+                        .priority(50)
+                        .lastTestStatus(ProviderTestStatus.UNTESTED)
+                        .build()));
+
+        int seededCount = 0;
+        if (!hasAsrModel && asr != null && StringUtils.hasText(asr.getModel())) {
+            Map<String, Object> asrParams = new LinkedHashMap<>();
+            asrParams.put("language", asr.getLanguage());
+            asrParams.put("format", asr.getFormat());
+            asrParams.put("sample_rate", asr.getSampleRate());
+            asrParams.put("enable_turn_detection", asr.isEnableTurnDetection());
+            asrParams.put("turn_detection_type", asr.getTurnDetectionType());
+            asrParams.put("turn_detection_threshold", asr.getTurnDetectionThreshold());
+            asrParams.put("turn_detection_silence_duration_ms", asr.getTurnDetectionSilenceDurationMs());
+
+            modelRepository.save(AiModel.builder()
+                    .providerId(speechProvider.getId())
+                    .scope(AiScope.SYSTEM)
+                    .ownerUserId(null)
+                    .modelName(asr.getModel().trim())
+                    .displayName(asr.getModel().trim())
+                    .modelType(AiModelType.ASR)
+                    .apiProtocol(AiProtocol.ALIYUN_ASR_REALTIME.name())
+                    .defaultParams(asrParams)
+                    .enabled(true)
+                    .defaultModel(true)
+                    .priority(10)
+                    .build());
+            seededCount++;
+        }
+
+        if (!hasTtsModel && tts != null && StringUtils.hasText(tts.getModel())) {
+            Map<String, Object> ttsParams = new LinkedHashMap<>();
+            ttsParams.put("voice", tts.getVoice());
+            ttsParams.put("format", tts.getFormat());
+            ttsParams.put("sample_rate", tts.getSampleRate());
+            ttsParams.put("mode", tts.getMode());
+            ttsParams.put("language_type", tts.getLanguageType());
+            ttsParams.put("speech_rate", tts.getSpeechRate());
+            ttsParams.put("volume", tts.getVolume());
+
+            modelRepository.save(AiModel.builder()
+                    .providerId(speechProvider.getId())
+                    .scope(AiScope.SYSTEM)
+                    .ownerUserId(null)
+                    .modelName(tts.getModel().trim())
+                    .displayName(tts.getModel().trim())
+                    .modelType(AiModelType.TTS)
+                    .apiProtocol(AiProtocol.ALIYUN_TTS_REALTIME.name())
+                    .defaultParams(ttsParams)
+                    .enabled(true)
+                    .defaultModel(true)
+                    .priority(10)
+                    .build());
+            seededCount++;
+        }
+
+        if (seededCount > 0) {
+            log.info("语音模型启动播种完成: providerCode={}, baseUrl={}, seededModels={}",
+                    speechProvider.getProviderCode(), baseUrl, seededCount);
+        }
+    }
+
+    private String normalizeSpeechBaseUrl(String rawUrl) {
+        String normalized = stripTrailingSlashes(rawUrl);
+        if (normalized.toLowerCase(Locale.ROOT).endsWith(REALTIME_SUFFIX)) {
+            normalized = normalized.substring(0, normalized.length() - REALTIME_SUFFIX.length());
+            normalized = stripTrailingSlashes(normalized);
+        }
+        return normalized.isEmpty() ? DEFAULT_SPEECH_BASE_URL : normalized;
     }
 
     private AiVendorType inferVendorType(String providerCode) {

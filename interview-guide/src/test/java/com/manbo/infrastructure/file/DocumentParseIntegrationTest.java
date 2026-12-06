@@ -21,12 +21,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class DocumentParseIntegrationTest {
 
     private DocumentParseService documentParseService;
-    private TextCleaningService textCleaningService;
 
     @BeforeEach
     void setUp() {
         // 使用真实的服务实例
-        textCleaningService = new TextCleaningService();
+        TextCleaningService textCleaningService = new TextCleaningService();
         documentParseService = new DocumentParseService(textCleaningService);
     }
 

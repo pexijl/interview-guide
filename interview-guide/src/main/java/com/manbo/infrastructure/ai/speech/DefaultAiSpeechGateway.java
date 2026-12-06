@@ -75,7 +75,7 @@ public class DefaultAiSpeechGateway implements AiSpeechGateway {
 
             startAsrLocked(sessionId, effectiveRoute, effectiveCallbacks);
 
-            // 短轮询确认重连就绪（与原 QwenAsrService 行为对齐）
+            // 短轮询确认重连就绪
             for (int attempt = 0; attempt < ASR_RECONNECT_VERIFY_ATTEMPTS; attempt++) {
                 try {
                     Thread.sleep(ASR_RECONNECT_VERIFY_INTERVAL_MS);

@@ -1,6 +1,9 @@
 package com.manbo.modules.voiceinterview.handler;
 
 import com.manbo.infrastructure.ai.runtime.AiUserScope;
+import com.manbo.infrastructure.ai.speech.AiSpeechGateway;
+import com.manbo.infrastructure.ai.speech.AiSpeechRouteRequest;
+import com.manbo.infrastructure.ai.speech.AsrCallbacks;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.context.VoiceHistoryLoader;
 import com.manbo.modules.voiceinterview.dto.WebSocketControlMessage;
@@ -8,8 +11,6 @@ import com.manbo.modules.voiceinterview.dto.WebSocketSubtitleMessage;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
 import com.manbo.modules.voiceinterview.service.VoiceInterviewDialogueService;
 import com.manbo.modules.voiceinterview.service.VoiceInterviewService;
-import com.manbo.modules.voiceinterview.speech.QwenAsrService;
-import com.manbo.modules.voiceinterview.speech.QwenTtsService;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
@@ -62,8 +63,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     private static final String DEFAULT_OPENING_QUESTION_BACKEND =
             "你好，我是本场面试官。第一个问题：请用 1 分钟介绍一个你深度参与的项目，按三点回答：业务目标、你负责的核心模块、核心技术栈。说完我会立刻追问一个关键技术决策。";
     private final JsonMapper jsonMapper;
-    private final QwenAsrService sttService;
-    private final QwenTtsService ttsService;
+    private final AiSpeechGateway speechGateway;
     private final VoiceInterviewDialogueService voiceInterviewDialogueService;
     private final VoiceInterviewService interviewService;
     private final VoiceHistoryLoader voiceHistoryLoader;
@@ -103,7 +103,10 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         if (m == null) {
             return false;
         }
-        return m.contains("No active session") || m.contains("ASR append failed");
+        String lower = m.toLowerCase(Locale.ROOT);
+        return lower.contains("no active")
+                || lower.contains("append failed")
+                || lower.contains("already closed");
     }
 
     private static boolean isAsrNotReady(IllegalStateException ex) {
@@ -294,11 +297,40 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     }
 
     private byte[] synthesizeToWav(String text) {
-        byte[] pcm = ttsService.synthesize(text);
-        if (pcm == null || pcm.length == 0) {
+        return synthesizeToWav(AiSpeechRouteRequest.voiceInterview(), text);
+    }
+
+    private byte[] synthesizeToWav(AiSpeechRouteRequest route, String text) {
+        byte[] pcm = synthesizePcmSafely(route, text);
+        if (pcm.length == 0) {
             return new byte[0];
         }
         return convertPcmToWav(pcm);
+    }
+
+    /**
+     * 统一经 AiSpeechGateway 合成 PCM；异常已在网关记录指标并归一化，此处降级返回空数组，避免阻断文字字幕下发。
+     */
+    private byte[] synthesizePcmSafely(AiSpeechRouteRequest route, String text) {
+        if (text == null || text.isBlank()) {
+            return new byte[0];
+        }
+        try {
+            byte[] pcm = speechGateway.synthesize(route, text);
+            return pcm != null ? pcm : new byte[0];
+        } catch (Exception e) {
+            log.warn("[VoiceInterview] TTS 合成失败，降级为纯文本展示: {}", e.getMessage());
+            return new byte[0];
+        }
+    }
+
+    private AiSpeechRouteRequest resolveSpeechRoute(String sessionId) {
+        VoiceInterviewSession entity = getSessionEntity(sessionId);
+        if (entity == null) {
+            return AiSpeechRouteRequest.voiceInterview();
+        }
+        long userId = AiUserScope.parseUserIdOrSystem(entity.getUserId());
+        return AiSpeechRouteRequest.voiceInterview(userId);
     }
 
     private String buildOpeningQuestion(VoiceInterviewSession sessionEntity) {
@@ -406,7 +438,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
             lastActivityTime.remove(sessionId);
 
             // Stop STT transcription
-            sttService.stopTranscription(sessionId);
+            speechGateway.stopAsr(sessionId);
             log.info("Session 的 WebSocket 连接已关闭：{}，状态：{}", sessionId, status);
 
             // WebSocket 异常断开时自动结束会话，防止状态永远停留在 IN_PROGRESS
@@ -426,17 +458,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     }
 
     private void startDashScopeStt(String sessionId, WebSocketSession session) {
-        sttService.startTranscription(
-                sessionId,
-                text -> handleSttResult(sessionId, text, true),
-                text -> handleSttResult(sessionId, text, false),
-                () -> sendAsrReady(session),
-                error -> {
-                    log.error("Session {} 的 STT 错误", sessionId, error);
-                    sendError(session, "语音识别失败: " + error.getMessage());
-                }
-        );
-
+        speechGateway.startAsr(sessionId, resolveSpeechRoute(sessionId), buildAsrCallbacks(sessionId, session));
         scheduleAsrReadyCheck(sessionId, session, 0);
     }
 
@@ -449,7 +471,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     }
 
     private void checkAsrReadyOrRetry(String sessionId, WebSocketSession session, int retryCount) {
-        if (session == null || !session.isOpen() || sttService.isReady(sessionId)) {
+        if (session == null || !session.isOpen() || speechGateway.isAsrReady(sessionId)) {
             return;
         }
 
@@ -468,23 +490,26 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     }
 
     /**
-     * DashScope ASR 断线后重连（回调与首次 start 一致）
+     * ASR 断线后重连（回调与首次 start 一致）
      */
     private void restartDashScopeStt(String sessionId) {
         WebSocketSession session = sessions.get(sessionId);
         if (session == null || !session.isOpen()) {
             return;
         }
-        sttService.restartTranscription(
-                sessionId,
-                text -> handleSttResult(sessionId, text, true),
-                text -> handleSttResult(sessionId, text, false),
-                () -> sendAsrReady(session),
-                error -> {
+        speechGateway.restartAsr(sessionId, resolveSpeechRoute(sessionId), buildAsrCallbacks(sessionId, session));
+    }
+
+    private AsrCallbacks buildAsrCallbacks(String sessionId, WebSocketSession session) {
+        return AsrCallbacks.builder()
+                .onFinal(text -> handleSttResult(sessionId, text, true))
+                .onPartial(text -> handleSttResult(sessionId, text, false))
+                .onReady(() -> sendAsrReady(session))
+                .onError(error -> {
                     log.error("Session {} 的 STT 错误", sessionId, error);
                     sendError(session, "语音识别失败: " + error.getMessage());
-                }
-        );
+                })
+                .build();
     }
 
     /**
@@ -509,7 +534,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
             log.debug("Received audio data for session {}, size: {} bytes", sessionId, audioData.length);
 
             try {
-                sttService.sendAudio(sessionId, audioData);
+                speechGateway.sendAsrAudio(sessionId, audioData);
             } catch (IllegalStateException ex) {
                 if (isAsrNotReady(ex)) {
                     log.debug("[Session: {}] Dropping audio chunk before ASR ready", sessionId);
@@ -521,7 +546,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                     for (int i = 0; i < 15; i++) {
                         try {
                             Thread.sleep(80);
-                            sttService.sendAudio(sessionId, audioData);
+                            speechGateway.sendAsrAudio(sessionId, audioData);
                             sent = true;
                             break;
                         } catch (IllegalStateException retry) {
@@ -651,7 +676,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
             long sessionUserId = AiUserScope.parseUserIdOrSystem(sessionEntity.getUserId());
 
             AiUserScope.runWithUserId(sessionUserId, () -> {
-
+                AiSpeechRouteRequest speechRoute = AiSpeechRouteRequest.voiceInterview(sessionUserId);
 
                 List<String> conversationHistory = getHistory(sessionId, sessionEntity.getAiProvider());
 
@@ -667,7 +692,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                     boolean chunkedEnabled = voiceInterviewProperties.isChunkedAudioEnabled();
                     long ttsTimeoutSec = Math.max(5, voiceInterviewProperties.getTtsTimeoutSeconds());
                     OrderedTtsChunkEmitter chunkEmitter = chunkedEnabled
-                            ? new OrderedTtsChunkEmitter(sessionId, session, ttsSemaphore, ttsTimeoutSec)
+                            ? new OrderedTtsChunkEmitter(sessionId, session, speechRoute, ttsSemaphore, ttsTimeoutSec)
                             : null;
                     List<CompletableFuture<byte[]>> ttsFutures = new ArrayList<>();
 
@@ -697,7 +722,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                                 ttsSemaphore.acquireUninterruptibly();
                                 CompletableFuture<byte[]> future = CompletableFuture.supplyAsync(() -> {
                                     try {
-                                        return ttsService.synthesize(sentence);
+                                        return synthesizePcmSafely(speechRoute, sentence);
                                     } finally {
                                         ttsSemaphore.release();
                                     }
@@ -731,7 +756,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                             log.info("[Session: {}] Streaming TTS produced no chunks, falling back to full-text TTS",
                                     sessionId);
                             try {
-                                byte[] fallbackPcm = ttsService.synthesize(aiReply);
+                                byte[] fallbackPcm = synthesizePcmSafely(speechRoute, aiReply);
                                 if (fallbackPcm != null && fallbackPcm.length > 0) {
                                     sendAudio(session, convertPcmToWav(fallbackPcm), aiReply);
                                 }
@@ -771,7 +796,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                             log.info("[Session: {}] All {} sentence TTS calls failed, falling back to full-text TTS",
                                     sessionId, failedCount);
                             try {
-                                byte[] fallbackPcm = ttsService.synthesize(aiReply);
+                                byte[] fallbackPcm = synthesizePcmSafely(speechRoute, aiReply);
                                 if (fallbackPcm != null && fallbackPcm.length > 0) {
                                     byte[] wavAudio = convertPcmToWav(fallbackPcm);
                                     log.info("[Session: {}] Fallback TTS succeeded, WAV size: {} bytes",
@@ -820,7 +845,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                     long ttsStartNanos = System.nanoTime();
                     log.info("[Session: {}] Starting TTS synthesis for text (length: {})",
                             sessionId, aiReply.length());
-                    byte[] aiAudio = ttsService.synthesize(aiReply);
+                    byte[] aiAudio = synthesizePcmSafely(speechRoute, aiReply);
                     recordTimerSinceNanos("app.voice.interview.tts.duration", ttsStartNanos, "status", "success");
 
                     if (!session.isOpen()) {
@@ -1092,7 +1117,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
             }
 
             // 4. Cleanup - Stop ASR session to prevent resource leak
-            sttService.stopTranscription(sessionId);
+            speechGateway.stopAsr(sessionId);
             sessions.remove(sessionId);
             sessionStates.remove(sessionId);
             lastActivityTime.remove(sessionId);
@@ -1362,6 +1387,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
 
         private final String sessionId;
         private final WebSocketSession session;
+        private final AiSpeechRouteRequest speechRoute;
         private final Semaphore ttsSemaphore;
         private final long ttsTimeoutSec;
         private final Map<Integer, CompletableFuture<byte[]>> futures = new ConcurrentHashMap<>();
@@ -1374,10 +1400,13 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         OrderedTtsChunkEmitter(
                 String sessionId,
                 WebSocketSession session,
+                AiSpeechRouteRequest speechRoute,
                 Semaphore ttsSemaphore,
-                long ttsTimeoutSec) {
+                long ttsTimeoutSec
+        ) {
             this.sessionId = sessionId;
             this.session = session;
+            this.speechRoute = speechRoute;
             this.ttsSemaphore = ttsSemaphore;
             this.ttsTimeoutSec = ttsTimeoutSec;
             this.completion = CompletableFuture.supplyAsync(this::drainChunks, voicePipelineExecutor);
@@ -1388,7 +1417,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
             ttsSemaphore.acquireUninterruptibly();
             CompletableFuture<byte[]> future = CompletableFuture.supplyAsync(() -> {
                 try {
-                    return ttsService.synthesize(sentence);
+                    return synthesizePcmSafely(speechRoute, sentence);
                 } finally {
                     ttsSemaphore.release();
                 }
