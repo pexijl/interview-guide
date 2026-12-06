@@ -2,7 +2,6 @@ package com.manbo.infrastructure.ai.gateway;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.openai.errors.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
@@ -26,23 +25,45 @@ public class AiExceptionTranslator {
         }
 
         // 1. OpenAI Java SDK 异常体系
-        if (hasCause(throwable, UnauthorizedException.class)
-                || hasCause(throwable, PermissionDeniedException.class)) {
+        if (hasCause(throwable, com.openai.errors.UnauthorizedException.class)
+                || hasCause(throwable, com.openai.errors.PermissionDeniedException.class)) {
             return new BusinessException(ErrorCode.AI_API_KEY_INVALID, "AI 服务鉴权失败，请检查 API Key 配置", throwable);
         }
-        if (hasCause(throwable, RateLimitException.class)) {
+        if (hasCause(throwable, com.openai.errors.RateLimitException.class)) {
             return new BusinessException(ErrorCode.AI_RATE_LIMIT_EXCEEDED, "AI 服务调用频率超限，请稍后重试", throwable);
         }
-        if (hasCause(throwable, InternalServerException.class)) {
+        if (hasCause(throwable, com.openai.errors.InternalServerException.class)) {
             return new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE, "AI 上游服务暂时不可用，请稍后重试", throwable);
         }
-        if (hasCause(throwable, OpenAIIoException.class)) {
+        if (hasCause(throwable, com.openai.errors.OpenAIIoException.class)) {
             return isTimeout(throwable)
                     ? new BusinessException(ErrorCode.AI_SERVICE_TIMEOUT, "AI 服务响应超时，请稍后重试", throwable)
                     : new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE, "AI 服务网络连接失败，请稍后重试", throwable);
         }
-        if (hasCause(throwable, OpenAIServiceException.class)) {
+        if (hasCause(throwable, com.openai.errors.OpenAIServiceException.class)) {
             return new BusinessException(ErrorCode.AI_SERVICE_ERROR, "AI 服务调用失败，请稍后重试", throwable);
+        }
+
+        // 1.5 Anthropic Java SDK 异常体系（使用全限定名避免与 com.openai.errors.* 同名冲突）
+        if (hasCause(throwable, com.anthropic.errors.UnauthorizedException.class)
+                || hasCause(throwable, com.anthropic.errors.PermissionDeniedException.class)) {
+            return new BusinessException(ErrorCode.AI_API_KEY_INVALID, "AI 服务鉴权失败，请检查 API Key 配置", throwable);
+        }
+        if (hasCause(throwable, com.anthropic.errors.RateLimitException.class)) {
+            return new BusinessException(ErrorCode.AI_RATE_LIMIT_EXCEEDED, "AI 服务调用频率超限，请稍后重试", throwable);
+        }
+        if (hasCause(throwable, com.anthropic.errors.InternalServerException.class)) {
+            return new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE, "AI 上游服务暂时不可用，请稍后重试", throwable);
+        }
+        if (hasCause(throwable, com.anthropic.errors.AnthropicIoException.class)) {
+            return isTimeout(throwable)
+                    ? new BusinessException(ErrorCode.AI_SERVICE_TIMEOUT, "AI 服务响应超时，请稍后重试", throwable)
+                    : new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE, "AI 服务网络连接失败，请稍后重试", throwable);
+        }
+        com.anthropic.errors.AnthropicServiceException anthropicEx =
+                findCause(throwable, com.anthropic.errors.AnthropicServiceException.class);
+        if (anthropicEx != null) {
+            return mapHttpStatus(anthropicEx.statusCode(), throwable);
         }
 
         // 2. Spring RestClient / WebClient 异常（Ollama 及 HTTP 协议适配器）

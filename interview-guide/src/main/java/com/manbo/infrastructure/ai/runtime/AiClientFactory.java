@@ -3,11 +3,10 @@ package com.manbo.infrastructure.ai.runtime;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.manbo.infrastructure.ai.AdvisorPolicy;
+import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.ai.protocol.AiProtocolAdapter;
 import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
 import com.manbo.infrastructure.ai.protocol.ModelBuildContext;
-import com.manbo.infrastructure.ai.model.AiScope;
-import com.openai.core.http.HttpClient;
 import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.Nullable;
 import jakarta.annotation.PreDestroy;
@@ -319,9 +318,15 @@ public class AiClientFactory implements ModelBuildContext {
     }
 
     @Override
-    public HttpClient openAiHttpClient(AiScope scope, int timeoutMs) {
+    public com.openai.core.http.HttpClient openAiHttpClient(AiScope scope, int timeoutMs) {
         OkHttpClient shared = isSystemScope(scope) ? systemOkHttpClient : userExternalOkHttpClient;
         return new SharedOkHttpOpenAiClient(shared, normalizeTimeoutMs(timeoutMs));
+    }
+
+    @Override
+    public com.anthropic.core.http.HttpClient anthropicHttpClient(AiScope scope, int timeoutMs) {
+        OkHttpClient shared = (scope == AiScope.USER) ? userExternalOkHttpClient : systemOkHttpClient;
+        return new SharedOkHttpAnthropicClient(shared, timeoutMs);
     }
 
     @Override

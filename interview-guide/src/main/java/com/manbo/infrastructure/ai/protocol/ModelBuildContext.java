@@ -1,7 +1,6 @@
 package com.manbo.infrastructure.ai.protocol;
 
 import com.manbo.infrastructure.ai.model.AiScope;
-import com.openai.core.http.HttpClient;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -19,9 +18,14 @@ import org.springframework.web.reactive.function.client.WebClient;
 public interface ModelBuildContext {
 
     /**
-     * 获取按 scope 隔离的 OpenAI SDK 底层 {@link HttpClient}（底层复用共享 OkHttp 连接池）。
+     * 获取按 scope 隔离的 OpenAI SDK 底层 {@link com.openai.core.http.HttpClient}（底层复用共享 OkHttp 连接池）。
      */
-    HttpClient openAiHttpClient(AiScope scope, int timeoutMs);
+    com.openai.core.http.HttpClient openAiHttpClient(AiScope scope, int timeoutMs);
+
+    /**
+     * 获取按 scope 隔离的 Anthropic SDK 底层 {@link com.anthropic.core.http.HttpClient}（复用共享 OkHttp 连接池）。
+     */
+    com.anthropic.core.http.HttpClient anthropicHttpClient(AiScope scope, int timeoutMs);
 
     /**
      * 获取按 scope 隔离的 {@link RestClient.Builder}（用于 Ollama 同步请求与通用 HTTP 探活）。

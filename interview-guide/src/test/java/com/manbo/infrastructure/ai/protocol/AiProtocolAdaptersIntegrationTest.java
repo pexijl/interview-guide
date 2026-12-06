@@ -88,6 +88,18 @@ class AiProtocolAdaptersIntegrationTest {
                         {"model":"bge-m3","embeddings":[[0.4,0.5,0.6]],
                          "total_duration":1000,"load_duration":100,"prompt_eval_count":2}
                         """;
+            } else if (path.endsWith("/responses")) {
+                responseJson = """
+                        {"id":"resp-1","object":"response","model":"gpt-4o-mini","status":"completed",
+                         "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}],
+                         "usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}
+                        """;
+            } else if (path.endsWith("/messages")) {
+                responseJson = """
+                        {"id":"msg-1","type":"message","role":"assistant","model":"claude-sonnet-4",
+                         "content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn",
+                         "usage":{"input_tokens":1,"output_tokens":1}}
+                        """;
             } else {
                 status = 404;
                 responseJson = "{\"error\":\"not found\"}";
@@ -345,5 +357,62 @@ class AiProtocolAdaptersIntegrationTest {
         assertThat(probeResult.success()).isTrue();
         assertThat(captured.getFirst().path()).isEqualTo("/api/embed");
         assertThat(captured.getFirst().body()).contains("\"input\":\"ping\"").contains("\"dimensions\":3");
+    }
+
+    @Test
+    @DisplayName("OPENAI_RESPONSES：探活命中 /v1/responses，body 携带 input 与 max_output_tokens=16")
+    void openAiResponsesAdapterProbe() {
+        ResolvedAiConfig config = ResolvedAiConfig.builder()
+                .modelId(5L)
+                .providerId(3L)
+                .scope(AiScope.SYSTEM)
+                .vendorType(AiVendorType.OPENAI)
+                .effectiveProtocol(AiProtocol.OPENAI_RESPONSES.name())
+                .baseUrl("http://127.0.0.1:" + port + "/v1")
+                .modelName("gpt-4o-mini")
+                .modelType(AiModelType.CHAT)
+                .decryptedApiKey("sk-responses-test")
+                .timeoutMs(5_000)
+                .maxRetries(0)
+                .configVersion("p0:m0")
+                .build();
+
+        ProviderTestResult probeResult = new OpenAiResponsesAdapter().testConnectivity(config, factory);
+
+        assertThat(probeResult.success()).isTrue();
+        assertThat(captured).hasSize(1);
+        CapturedRequest req = captured.getFirst();
+        assertThat(req.path()).isEqualTo("/v1/responses");
+        assertThat(req.body()).contains("\"input\"").contains("\"max_output_tokens\":16");
+    }
+
+    @Test
+    @DisplayName("ANTHROPIC_MESSAGES：baseUrl 末尾带 /v1 时探活仍命中 /v1/messages，鉴权走 x-api-key + anthropic-version")
+    void anthropicMessagesAdapterProbe() {
+        ResolvedAiConfig config = ResolvedAiConfig.builder()
+                .modelId(6L)
+                .providerId(4L)
+                .scope(AiScope.SYSTEM)
+                .vendorType(AiVendorType.ANTHROPIC)
+                .effectiveProtocol(AiProtocol.ANTHROPIC_MESSAGES.name())
+                .baseUrl("http://127.0.0.1:" + port + "/v1")
+                .modelName("claude-sonnet-4")
+                .modelType(AiModelType.CHAT)
+                .decryptedApiKey("sk-ant-test")
+                .timeoutMs(5_000)
+                .maxRetries(0)
+                .configVersion("p0:m0")
+                .build();
+
+        ProviderTestResult probeResult = new AnthropicMessagesAdapter().testConnectivity(config, factory);
+
+        assertThat(probeResult.success()).isTrue();
+        assertThat(captured).hasSize(1);
+        CapturedRequest req = captured.getFirst();
+        // baseUrl 末尾的 /v1 被剥离后再拼 /v1/messages，不得出现 /v1/v1/messages
+        assertThat(req.path()).isEqualTo("/v1/messages");
+        assertThat(req.firstHeader("x-api-key")).isEqualTo("sk-ant-test");
+        assertThat(req.firstHeader("anthropic-version")).isEqualTo("2023-06-01");
+        assertThat(req.firstHeader("Authorization")).isNull();
     }
 }

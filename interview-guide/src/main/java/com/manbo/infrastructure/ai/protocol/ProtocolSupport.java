@@ -1,7 +1,10 @@
 package com.manbo.infrastructure.ai.protocol;
 
-import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
+import com.anthropic.backends.AnthropicBackend;
+import com.anthropic.client.AnthropicClient;
+import com.anthropic.client.AnthropicClientImpl;
 import com.manbo.infrastructure.ai.model.ProviderTestResult;
+import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import com.openai.client.OpenAIClient;
 import com.openai.client.OpenAIClientImpl;
 import com.openai.core.ClientOptions;
@@ -86,6 +89,56 @@ final class ProtocolSupport {
     }
 
     /**
+     * 基于 {@link ModelBuildContext} 提供的共享连接池构建轻量 {@link com.anthropic.client.AnthropicClient}。
+     * <p>注意：Anthropic SDK 会自动在 baseUrl 后拼接 {@code /v1/messages}，若用户填了以 {@code /v1} 结尾的代理地址，
+     * 此处自动剥离末尾 {@code /v1}，防止拼成 {@code /v1/v1/messages}。</p>
+     */
+    static AnthropicClient buildAnthropicClient(ResolvedAiConfig config, ModelBuildContext ctx) {
+        String baseUrl = normalizeAnthropicBaseUrl(config.baseUrl());
+        String apiKey = config.decryptedApiKey() == null ? "" : config.decryptedApiKey().trim();
+        int readTimeoutMs = config.timeoutMs();
+        int connectTimeoutMs = Math.min(DEFAULT_CONNECT_TIMEOUT_MS, readTimeoutMs);
+
+        com.anthropic.core.Timeout timeout = com.anthropic.core.Timeout.builder()
+                .connect(Duration.ofMillis(connectTimeoutMs))
+                .read(Duration.ofMillis(readTimeoutMs))
+                .build();
+
+        AnthropicBackend backend = AnthropicBackend.builder()
+                .baseUrl(baseUrl)
+                .apiKey(apiKey)
+                .build();
+
+        com.anthropic.core.http.HttpClient httpClient = ctx.anthropicHttpClient(config.scope(), readTimeoutMs);
+
+        com.anthropic.core.ClientOptions.Builder optionsBuilder = com.anthropic.core.ClientOptions.builder()
+                .baseUrl(baseUrl)
+                .timeout(timeout)
+                .maxRetries(config.maxRetries())
+                .openTelemetry(false)
+                .httpClient(httpClient);
+
+        // 将静态 API Key 绑定为 CredentialResult.Static，ClientOptions.build() 会自动在底层 httpClient 外层附加鉴权头
+        backend.applyCredentials(httpClient, optionsBuilder);
+
+        config.mergedHeaders().forEach((k, v) -> {
+            if (StringUtils.hasText(k) && v != null) {
+                optionsBuilder.putHeader(k.trim(), v);
+            }
+        });
+
+        return new AnthropicClientImpl(optionsBuilder.build());
+    }
+
+    static String normalizeAnthropicBaseUrl(String baseUrl) {
+        String normalized = normalizeBaseUrl(baseUrl);
+        if (normalized.toLowerCase(java.util.Locale.ROOT).endsWith("/v1")) {
+            return normalized.substring(0, normalized.length() - 3);
+        }
+        return normalized;
+    }
+
+    /**
      * 基于 {@link ModelBuildContext} 提供的共享连接池构建轻量 {@link OllamaApi}。
      */
     static OllamaApi buildOllamaApi(ResolvedAiConfig config, ModelBuildContext ctx) {
@@ -112,6 +165,16 @@ final class ProtocolSupport {
                 .build();
     }
 
+    static ProviderTestResult postJsonProbe(
+            ResolvedAiConfig config,
+            ModelBuildContext ctx,
+            String defaultEndpointPath,
+            Map<String, Object> requestBody,
+            boolean sendBearerAuth
+    ) {
+        return postJsonProbe(config, ctx, defaultEndpointPath, requestBody, sendBearerAuth, Map.of());
+    }
+
     /**
      * 执行 JSON POST 连通性探活，复用按 scope 隔离的共享连接池并将错误收敛为 {@link ProviderTestResult}。
      */
@@ -120,7 +183,8 @@ final class ProtocolSupport {
             ModelBuildContext ctx,
             String defaultEndpointPath,
             Map<String, Object> requestBody,
-            boolean sendBearerAuth
+            boolean sendBearerAuth,
+            Map<String, String> extraDefaultHeaders
     ) {
         String targetUrl = joinUrl(config.baseUrl(), config.endpointPath(), defaultEndpointPath);
         int probeTimeoutMs = Math.min(config.timeoutMs(), MAX_PROBE_TIMEOUT_MS);
@@ -129,6 +193,11 @@ final class ProtocolSupport {
             if (sendBearerAuth && StringUtils.hasText(config.decryptedApiKey())) {
                 builder.defaultHeader("Authorization", "Bearer " + config.decryptedApiKey().trim());
             }
+             extraDefaultHeaders.forEach((k, v) -> {
+                 if (StringUtils.hasText(k) && v != null) {
+                     builder.defaultHeader(k.trim(), v);
+                 }
+             });
             config.mergedHeaders().forEach((k, v) -> {
                 if (StringUtils.hasText(k) && v != null) {
                     builder.defaultHeader(k.trim(), v);
