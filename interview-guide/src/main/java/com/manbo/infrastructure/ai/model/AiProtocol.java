@@ -83,5 +83,26 @@ public enum AiProtocol {
      *
      * <p>适用能力：{@link AiModelType#EMBEDDING}。
      */
-    OLLAMA_EMBED
+    OLLAMA_EMBED,
+
+    /**
+     * 阿里云百炼 DashScope 实时语音识别（WebSocket）协议。
+     *
+     * <p>端点：{@code wss://.../api-ws/v1/realtime}（{@code base_url} 填到 {@code /api-ws/v1}，
+     * 默认 {@code endpoint_path = /realtime}）。采用长连接上行 PCM 音频流 + 服务端 VAD 自动断句。</p>
+     *
+     * <p>适用能力：{@link AiModelType#ASR}。</p>
+     */
+    ALIYUN_ASR_REALTIME,
+
+    /**
+     * 阿里云百炼 DashScope 实时语音合成（WebSocket）协议。
+     *
+     * <p>端点：{@code wss://.../api-ws/v1/realtime}（{@code base_url} 填到 {@code /api-ws/v1}，
+     * 默认 {@code endpoint_path = /realtime}）。采用 {@code session.update + input_text_buffer.commit}
+     * 协议下发 PCM 音频帧。</p>
+     *
+     * <p>适用能力：{@link AiModelType#TTS}。</p>
+     */
+    ALIYUN_TTS_REALTIME
 }

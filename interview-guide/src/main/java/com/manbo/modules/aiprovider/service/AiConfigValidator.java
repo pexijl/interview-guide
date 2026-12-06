@@ -37,7 +37,8 @@ public class AiConfigValidator {
             "/api/chat",
             "/api/embed",
             "/api/embeddings",
-            "/api/generate"
+            "/api/generate",
+            "/realtime"
     );
 
     /**
@@ -305,11 +306,12 @@ public class AiConfigValidator {
                     "baseUrl 格式非法: " + e.getMessage());
         }
 
+        Set<String> allowedSchemes = resolveAllowedSchemes(supportedProtocols);
         String scheme = uri.getScheme();
-        if (scheme == null
-                || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+        if (scheme == null || !allowedSchemes.contains(scheme.toLowerCase(Locale.ROOT))) {
+            String supportedDisplay = allowedSchemes.stream().sorted().collect(java.util.stream.Collectors.joining(" / "));
             throw new BusinessException(ErrorCode.AI_INVALID_BASE_URL,
-                    "baseUrl 仅支持 http 或 https 协议");
+                    "baseUrl 仅支持 " + supportedDisplay + " 协议");
         }
         if (!StringUtils.hasText(uri.getHost())) {
             throw new BusinessException(ErrorCode.AI_INVALID_BASE_URL, "baseUrl 缺少合法的主机名");
@@ -342,6 +344,37 @@ public class AiConfigValidator {
         if (scope == AiScope.USER) {
             validateExternalHost(uri.getHost());
         }
+    }
+
+    /**
+     * 计算供应商声明的所有协议允许的 URL Scheme 交集；未匹配到已注册协议时回落默认 http/https。
+     * 若混配了不兼容 Scheme（如同时选了 http 文本协议与 ws 语音协议），交集为空直接拦截。
+     */
+    private Set<String> resolveAllowedSchemes(List<String> supportedProtocols) {
+        if (supportedProtocols == null || supportedProtocols.isEmpty()) {
+            return ProtocolDescriptor.HTTP_SCHEMES;
+        }
+        Set<String> intersection = null;
+        for (String protocol : supportedProtocols) {
+            Optional<AiProtocolAdapter> adapterOpt = protocolRegistry.find(protocol);
+            if (adapterOpt.isEmpty()) {
+                continue;
+            }
+            Set<String> schemes = adapterOpt.get().descriptor().allowedSchemes();
+            if (intersection == null) {
+                intersection = new LinkedHashSet<>(schemes);
+            } else {
+                intersection.retainAll(schemes);
+            }
+        }
+        if (intersection == null) {
+            return ProtocolDescriptor.HTTP_SCHEMES;
+        }
+        if (intersection.isEmpty()) {
+            throw new BusinessException(ErrorCode.AI_INVALID_BASE_URL,
+                    "所选协议要求的 URL Scheme 存在冲突（如 http/https 与 ws/wss 不能共用同一 baseUrl），请拆分为独立供应商");
+        }
+        return intersection;
     }
 
     // ==================== 内部辅助方法 ====================
