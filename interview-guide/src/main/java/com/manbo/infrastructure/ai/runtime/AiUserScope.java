@@ -33,4 +33,16 @@ public final class AiUserScope {
         }
         return ScopedValue.where(USER_ID, userId).call(action::get);
     }
+
+    public static long parseUserIdOrSystem(String rawUserId) {
+        if (rawUserId == null || rawUserId.isBlank()) {
+            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
+        }
+        try {
+            long id = Long.parseLong(rawUserId.trim());
+            return id > 0 ? id : com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
+        } catch (NumberFormatException e) {
+            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
+        }
+    }
 }

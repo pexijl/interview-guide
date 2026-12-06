@@ -1,5 +1,6 @@
 package com.manbo.modules.voiceinterview.service;
 
+import com.manbo.modules.aiprovider.service.CurrentUserContext;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
@@ -26,6 +27,8 @@ import static org.mockito.Mockito.*;
 class VoiceInterviewSummaryPersistenceTest {
 
     @Mock
+    private CurrentUserContext currentUserContext;
+    @Mock
     private VoiceInterviewSessionRepository sessionRepository;
     @Mock
     private VoiceInterviewMessageRepository messageRepository;
@@ -43,6 +46,7 @@ class VoiceInterviewSummaryPersistenceTest {
     @BeforeEach
     void setUp() {
         service = new VoiceInterviewService(
+                currentUserContext,
                 sessionRepository,
                 messageRepository,
                 evaluationRepository,

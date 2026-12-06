@@ -191,10 +191,9 @@ public class AnalyzeStreamConsumer extends AbstractStreamConsumer<AnalyzeStreamC
                     AsyncTaskStreamConstants.FIELD_RETRY_COUNT, String.valueOf(retryCount)
             );
 
-            redisService().streamAdd(
+            streamAddWithCurrentUser(
                     AsyncTaskStreamConstants.RESUME_ANALYZE_STREAM_KEY,
-                    message,
-                    AsyncTaskStreamConstants.STREAM_MAX_LEN
+                    message
             );
             log.info("简历分析任务已重新入队: resumeId={}, retryCount={}", resumeId, retryCount);
 

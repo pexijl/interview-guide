@@ -62,6 +62,9 @@ public class JwtTokenService {
             return Optional.empty();
         }
         try {
+            if (!HEADER_B64.equals(parts[0])) {
+                return Optional.empty();
+            }
             String signingInput = parts[0] + "." + parts[1];
             byte[] expectedSig = Base64.getUrlDecoder().decode(sign(signingInput));
             byte[] actualSig = Base64.getUrlDecoder().decode(parts[2]);

@@ -1,6 +1,7 @@
 package com.manbo.modules.voiceinterview.service;
 
 import com.manbo.common.model.AsyncTaskStatus;
+import com.manbo.modules.aiprovider.service.CurrentUserContext;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSessionStatus;
@@ -32,6 +33,8 @@ import static org.mockito.Mockito.*;
 class VoiceInterviewEvaluationRecoveryTest {
 
     @Mock
+    private CurrentUserContext currentUserContext;
+    @Mock
     private VoiceInterviewSessionRepository sessionRepository;
 
     @Mock
@@ -57,6 +60,7 @@ class VoiceInterviewEvaluationRecoveryTest {
     @BeforeEach
     void setUp() {
         voiceInterviewService = new VoiceInterviewService(
+                currentUserContext,
                 sessionRepository,
                 messageRepository,
                 evaluationRepository,

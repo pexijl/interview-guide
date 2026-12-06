@@ -6,7 +6,6 @@ import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.modules.voiceinterview.dto.*;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
-import com.manbo.modules.voiceinterview.stream.VoiceEvaluateStreamProducer;
 import com.manbo.modules.voiceinterview.service.VoiceInterviewEvaluationService;
 import com.manbo.modules.voiceinterview.service.VoiceInterviewService;
 import jakarta.validation.Valid;
@@ -36,7 +35,6 @@ public class VoiceInterviewController {
 
     private final VoiceInterviewService voiceInterviewService;
     private final VoiceInterviewEvaluationService evaluationService;
-    private final VoiceEvaluateStreamProducer voiceEvaluateStreamProducer;
 
     /**
      * Create a new voice interview session
@@ -98,16 +96,11 @@ public class VoiceInterviewController {
         return Result.success(session);
     }
 
-    /**
-     * Get all sessions for user
-     */
     @GetMapping("/sessions")
     public Result<List<SessionMetaDTO>> getAllSessions(
-        @RequestParam(required = false) String userId,
-        @RequestParam(required = false) String status
+            @RequestParam(required = false) String status
     ) {
-        log.info("Getting sessions for user: {}, status: {}", userId, status);
-        List<SessionMetaDTO> sessions = voiceInterviewService.getAllSessions(userId, status);
+        List<SessionMetaDTO> sessions = voiceInterviewService.getAllSessions(status);
         return Result.success(sessions);
     }
 

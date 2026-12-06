@@ -4,6 +4,7 @@ import com.manbo.common.constant.CommonConstants.InterviewDefaults;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
+import com.manbo.infrastructure.ai.runtime.AiUserScope;
 import com.manbo.modules.aiprovider.service.CurrentUserContext;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.dto.CreateSessionRequest;
@@ -50,7 +51,6 @@ public class VoiceInterviewService {
 
     private static final String SESSION_CACHE_KEY_PREFIX = "voice:interview:session:";
     private static final int CACHE_TTL_HOURS = 1;
-    private static final String DEFAULT_USER_ID = "default";
     private static final Duration PENDING_EVALUATION_REQUEUE_DELAY = Duration.ofMinutes(3);
     private static final Duration PROCESSING_EVALUATION_TIMEOUT = Duration.ofMinutes(30);
     private final CurrentUserContext currentUserContext;
@@ -111,7 +111,7 @@ public class VoiceInterviewService {
         }
         log.info("Auto-ending IN_PROGRESS session {} after WebSocket disconnect", sessionId);
         endSession(session);
-        sendEvaluateTaskAfterCommit(sessionIdLong);
+        sendEvaluateTaskAfterCommit(sessionIdLong, session.getUserId());
     }
 
     /**
@@ -131,7 +131,7 @@ public class VoiceInterviewService {
         }
 
         endSession(session);
-        sendEvaluateTaskAfterCommit(sessionIdLong);
+        sendEvaluateTaskAfterCommit(sessionIdLong, session.getUserId());
     }
 
     private void endSession(VoiceInterviewSession session) {
@@ -160,11 +160,7 @@ public class VoiceInterviewService {
     }
 
     /**
-     * Get session by ID with Redis cache fallback
      * 通过ID获取会话，支持Redis缓存
-     *
-     * @param sessionId Session ID as Long
-     * @return VoiceInterviewSession or null if not found
      */
     public VoiceInterviewSession getSession(Long sessionId) {
         if (sessionId == null) {
@@ -443,16 +439,11 @@ public class VoiceInterviewService {
     }
 
     /**
-     * Get all sessions for a user
      * 获取用户所有会话
-     *
-     * @param userId User ID (optional, defaults to DEFAULT_USER_ID)
-     * @param status Filter by status (optional)
-     * @return List of session metadata
      */
-    public List<SessionMetaDTO> getAllSessions(String userId, String status) {
-        userId = userId != null ? userId : DEFAULT_USER_ID;
-
+    public List<SessionMetaDTO> getAllSessions(String status) {
+        String userId = String.valueOf(currentUserContext.currentUserId());
+        log.info("用户: {} 获取所以状态为: {} 的会话", userId, status);
         List<VoiceInterviewSession> sessions;
         if (status != null && !status.isEmpty()) {
             VoiceInterviewSessionStatus statusEnum =
@@ -649,16 +640,21 @@ public class VoiceInterviewService {
     }
 
     /**
-     * Trigger async evaluation for a session (called by Controller)
+     *
      */
     @Transactional
     public void triggerEvaluation(Long sessionId) {
+        VoiceInterviewSession session = getSession(sessionId);
         updateEvaluateStatus(sessionId, AsyncTaskStatus.PENDING, null);
-        sendEvaluateTaskAfterCommit(sessionId);
+        sendEvaluateTaskAfterCommit(sessionId, session != null ? session.getUserId() : null);
     }
 
-    private void sendEvaluateTaskAfterCommit(Long sessionId) {
-        Runnable sendTask = () -> voiceEvaluateStreamProducer.sendEvaluateTask(sessionId.toString());
+    private void sendEvaluateTaskAfterCommit(Long sessionId, String rawUserId) {
+        long sessionUserId = AiUserScope.parseUserIdOrSystem(rawUserId);
+        Runnable sendTask = () -> AiUserScope.runWithUserId(
+                sessionUserId,
+                () -> voiceEvaluateStreamProducer.sendEvaluateTask(sessionId.toString())
+        );
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             sendTask.run();
             return;
@@ -744,7 +740,7 @@ public class VoiceInterviewService {
             log.info("Cleaning up stale IN_PROGRESS session {}, started at {}",
                     session.getId(), session.getStartTime());
             endSession(session);
-            sendEvaluateTaskAfterCommit(session.getId());
+            sendEvaluateTaskAfterCommit(session.getId(), session.getUserId());
             cleaned++;
         }
 
@@ -760,7 +756,7 @@ public class VoiceInterviewService {
             session.setUpdatedAt(LocalDateTime.now());
             sessionRepository.save(session);
             invalidateSessionCache(session.getId());
-            sendEvaluateTaskAfterCommit(session.getId());
+            sendEvaluateTaskAfterCommit(session.getId(), session.getUserId());
             cleaned++;
         }
 

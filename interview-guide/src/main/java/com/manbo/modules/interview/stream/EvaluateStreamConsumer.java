@@ -152,10 +152,9 @@ public class EvaluateStreamConsumer extends AbstractStreamConsumer<EvaluateStrea
                     AsyncTaskStreamConstants.FIELD_RETRY_COUNT, String.valueOf(retryCount)
             );
 
-            redisService().streamAdd(
+            streamAddWithCurrentUser(
                     AsyncTaskStreamConstants.INTERVIEW_EVALUATE_STREAM_KEY,
-                    message,
-                    AsyncTaskStreamConstants.STREAM_MAX_LEN
+                    message
             );
             log.info("评估任务已重新入队: sessionId={}, retryCount={}", sessionId, retryCount);
 
