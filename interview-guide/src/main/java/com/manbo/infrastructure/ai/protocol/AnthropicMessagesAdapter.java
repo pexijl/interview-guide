@@ -29,7 +29,6 @@ public class AnthropicMessagesAdapter implements AiProtocolAdapter {
     private static final String DEFAULT_BASE_URL = "https://api.anthropic.com";
     private static final String DEFAULT_ENDPOINT_PATH = "/v1/messages";
     private static final String DEFAULT_ANTHROPIC_VERSION = "2023-06-01";
-    private static final double DEFAULT_TEMPERATURE = 0.2;
     private static final int DEFAULT_MAX_TOKENS = 4096;
 
     private static final ProtocolDescriptor DESCRIPTOR = ProtocolDescriptor.builder()
@@ -60,9 +59,6 @@ public class AnthropicMessagesAdapter implements AiProtocolAdapter {
         AnthropicClient anthropicClient = ProtocolSupport.buildAnthropicClient(config, ctx);
         Map<String, Object> params = config.mergedParams();
 
-        Double temperature = ProtocolSupport.getDoubleParam(params, "temperature");
-        Double topP = ProtocolSupport.getDoubleParam(params, "top_p");
-        Integer topK = ProtocolSupport.getIntParam(params, "top_k");
         Integer maxTokens = ProtocolSupport.getIntParam(params, "max_tokens");
         if (maxTokens == null) {
             maxTokens = ProtocolSupport.getIntParam(params, "max_output_tokens");
@@ -72,15 +68,6 @@ public class AnthropicMessagesAdapter implements AiProtocolAdapter {
         AnthropicChatOptions.Builder optionsBuilder = AnthropicChatOptions.builder()
                 .model(config.modelName())
                 .maxTokens(maxTokens != null && maxTokens > 0 ? maxTokens : DEFAULT_MAX_TOKENS);
-
-        // 自2.1.0已弃用
-        // .temperature(temperature != null ? temperature : DEFAULT_TEMPERATURE)
-        // if (topP != null) {
-        //     optionsBuilder.topP(topP);
-        // }
-        // if (topK != null && topK > 0) {
-        //     optionsBuilder.topK(topK);
-        // }
 
         return AnthropicChatModel.builder()
                 .anthropicClient(anthropicClient)

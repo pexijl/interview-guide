@@ -1,8 +1,12 @@
 package com.manbo.modules.voiceinterview.handler;
 
+import com.manbo.infrastructure.ai.port.AiUserContext;
+import com.manbo.infrastructure.ai.runtime.AiUserScope;
 import com.manbo.infrastructure.ai.speech.AiSpeechGateway;
 import com.manbo.infrastructure.ai.speech.AiSpeechRouteRequest;
 import com.manbo.infrastructure.ai.speech.AsrCallbacks;
+import com.manbo.modules.auth.model.UserRole;
+import com.manbo.modules.auth.security.AuthenticatedUser;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.context.VoiceHistoryLoader;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
@@ -21,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -118,6 +123,7 @@ class VoiceInterviewWebSocketHandlerTest {
         when(session.getUri()).thenReturn(URI.create("ws://localhost:8080/ws/voice-interview/" + SESSION_ID));
         when(session.getId()).thenReturn("ws-" + SESSION_ID);
         when(session.isOpen()).thenReturn(true);
+        when(session.getPrincipal()).thenReturn(authToken(7L, UserRole.USER));
         doAnswer(invocation -> {
             sentPayloads.add(((TextMessage) invocation.getArgument(0)).getPayload());
             return null;
@@ -640,12 +646,13 @@ class VoiceInterviewWebSocketHandlerTest {
     }
 
     @Test
-    @DisplayName("sessionId 非数字时应跳过开场并使用默认语音路由")
-    void shouldSkipOpeningWhenSessionIdNotNumeric() throws Exception {
+    @DisplayName("sessionId 非数字或会话不存在时应拒绝 WebSocket 连接且不启动 ASR")
+    void shouldRejectConnectionWhenSessionIdNotNumeric() throws Exception {
         WebSocketSession other = mock(WebSocketSession.class);
         when(other.getUri()).thenReturn(URI.create("ws://localhost:8080/ws/voice-interview/abc"));
         when(other.getId()).thenReturn("ws-abc");
         when(other.isOpen()).thenReturn(true);
+        when(other.getPrincipal()).thenReturn(authToken(7L, UserRole.USER));
         doAnswer(invocation -> {
             sentPayloads.add(((TextMessage) invocation.getArgument(0)).getPayload());
             return null;
@@ -653,13 +660,84 @@ class VoiceInterviewWebSocketHandlerTest {
 
         handler.afterConnectionEstablished(other);
 
-        ArgumentCaptor<AiSpeechRouteRequest> routeCaptor = ArgumentCaptor.forClass(AiSpeechRouteRequest.class);
-        verify(speechGateway).startAsr(eq("abc"), routeCaptor.capture(), any(AsrCallbacks.class));
-        assertThat(routeCaptor.getValue().userId()).isNull();
+        verify(speechGateway, never()).startAsr(anyString(), any(), any());
+        verify(other).close(any(CloseStatus.class));
+        assertThat(text(firstOfType("error"), "message")).contains("会话不存在");
+    }
 
-        sleep(300);
-        assertThat(payloadsOfType("text")).isEmpty();
-        assertThat(payloadsOfType("audio")).isEmpty();
+    @Test
+    @DisplayName("防 IDOR：非会话归属普通用户连接应以 POLICY_VIOLATION 拒绝且不启动 ASR")
+    void shouldRejectCrossUserWebSocketAccess() throws Exception {
+        when(session.getPrincipal()).thenReturn(authToken(999L, UserRole.USER));
+
+        connect();
+
+        verify(speechGateway, never()).startAsr(anyString(), any(), any());
+        ArgumentCaptor<CloseStatus> statusCaptor = ArgumentCaptor.forClass(CloseStatus.class);
+        verify(session).close(statusCaptor.capture());
+        assertThat(statusCaptor.getValue().getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
+        assertThat(text(firstOfType("error"), "message")).contains("无权访问");
+    }
+
+    @Test
+    @DisplayName("未认证 WebSocket 连接应被拒绝且不启动 ASR")
+    void shouldRejectUnauthenticatedWebSocketConnection() throws Exception {
+        when(session.getPrincipal()).thenReturn(null);
+
+        connect();
+
+        verify(speechGateway, never()).startAsr(anyString(), any(), any());
+        ArgumentCaptor<CloseStatus> statusCaptor = ArgumentCaptor.forClass(CloseStatus.class);
+        verify(session).close(statusCaptor.capture());
+        assertThat(statusCaptor.getValue().getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
+    }
+
+    @Test
+    @DisplayName("管理员应允许连接他人的语音面试会话")
+    void shouldAllowAdminToConnectVoiceSession() throws Exception {
+        when(session.getPrincipal()).thenReturn(authToken(1L, UserRole.ADMIN));
+
+        connect();
+
+        verify(speechGateway).startAsr(eq(SESSION_ID), any(AiSpeechRouteRequest.class), any(AsrCallbacks.class));
+        assertThat(controlPayloadOrNull("welcome")).isNotNull();
+    }
+
+    @Test
+    @DisplayName("开场白合成应显式透传会话 userId 且绑定 AiUserScope")
+    void shouldPropagateSessionUserIdForOpeningTts() throws Exception {
+        when(voiceHistoryLoader.loadHistory(eq(SESSION_ID), any())).thenReturn(List.of());
+        AtomicLong observedScopedUserId = new AtomicLong(-1L);
+        ArgumentCaptor<AiSpeechRouteRequest> ttsRouteCaptor = ArgumentCaptor.forClass(AiSpeechRouteRequest.class);
+        when(speechGateway.synthesize(ttsRouteCaptor.capture(), anyString())).thenAnswer(invocation -> {
+            Long scoped = AiUserScope.currentUserId();
+            observedScopedUserId.set(scoped != null ? scoped : -1L);
+            synthesizeCalls.incrementAndGet();
+            return PCM;
+        });
+
+        connect();
+
+        awaitUntil(() -> !payloadsOfType("audio").isEmpty());
+        assertThat(ttsRouteCaptor.getValue().userId()).isEqualTo(7L);
+        assertThat(observedScopedUserId.get()).isEqualTo(7L);
+    }
+
+    @Test
+    @DisplayName("启动预热开场白音频应显式使用 SYSTEM_OWNER_KEY 且绑定 AiUserScope")
+    void shouldUseSystemOwnerKeyDuringOpeningAudioWarmup() {
+        AtomicLong observedScopedUserId = new AtomicLong(-1L);
+        ArgumentCaptor<AiSpeechRouteRequest> ttsRouteCaptor = ArgumentCaptor.forClass(AiSpeechRouteRequest.class);
+        when(speechGateway.synthesize(ttsRouteCaptor.capture(), anyString())).thenAnswer(invocation -> {
+            Long scoped = AiUserScope.currentUserId();
+            observedScopedUserId.set(scoped != null ? scoped : -1L);
+            return PCM;
+        });
+
+        ReflectionTestUtils.invokeMethod(handler, "preloadOpeningAudio", "开场预热测试文案");
+
+        assertThat(ttsRouteCaptor.getValue().userId()).isEqualTo(AiUserContext.SYSTEM_OWNER_KEY);
+        assertThat(observedScopedUserId.get()).isEqualTo(AiUserContext.SYSTEM_OWNER_KEY);
     }
 
     // ==================== ASR 就绪检查与重连 ====================
@@ -807,8 +885,8 @@ class VoiceInterviewWebSocketHandlerTest {
     @Test
     @DisplayName("submit 时会话实体不存在应下发会话不存在错误")
     void shouldSendErrorWhenSessionEntityMissingOnSubmit() throws Exception {
-        when(interviewService.getSession(SESSION_ID_LONG)).thenReturn(null);
         connect();
+        when(interviewService.getSession(SESSION_ID_LONG)).thenReturn(null);
 
         submitWithText("我的回答");
 
@@ -1016,6 +1094,11 @@ class VoiceInterviewWebSocketHandlerTest {
                 .skillId(skillId)
                 .aiProvider("openai")
                 .build();
+    }
+
+    private UsernamePasswordAuthenticationToken authToken(long userId, UserRole role) {
+        AuthenticatedUser principal = new AuthenticatedUser(userId, "user-" + userId, role);
+        return new UsernamePasswordAuthenticationToken(principal, null, principal.toAuthorities());
     }
 
     private void connect() throws Exception {

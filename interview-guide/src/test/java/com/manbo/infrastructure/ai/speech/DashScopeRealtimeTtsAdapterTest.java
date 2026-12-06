@@ -6,6 +6,7 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.infrastructure.ai.model.AiProtocol;
+import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.infrastructure.ai.port.AiModelSnapshot;
 import com.manbo.infrastructure.ai.port.AiProviderSnapshot;
@@ -63,6 +64,22 @@ class DashScopeRealtimeTtsAdapterTest {
     }
 
     // ==================== 模型入库校验 ====================
+
+    @Test
+    @DisplayName("USER 作用域 TTS 仅允许 wss + 阿里云官方域名白名单")
+    void shouldEnforceOfficialDomainWhitelistForUserScope() {
+        AiProviderSnapshot validUser = AiProviderSnapshot.builder()
+                .id(2L).scope(AiScope.USER).ownerUserId(7L)
+                .baseUrl("wss://dashscope-intl.aliyuncs.com/api-ws/v1").build();
+        assertThatCode(() -> adapter.validateProvider(validUser)).doesNotThrowAnyException();
+
+        AiProviderSnapshot evilUser = AiProviderSnapshot.builder()
+                .id(3L).scope(AiScope.USER).ownerUserId(7L)
+                .baseUrl("wss://attacker.example.com/api-ws/v1").build();
+        BusinessException ex = catchBusinessException(() -> adapter.validateProvider(evilUser));
+        assertThat(ex).isNotNull();
+        assertThat(ex.getCode()).isEqualTo(ErrorCode.AI_INVALID_BASE_URL.getCode());
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"cosyvoice-v1", "CosyVoice-V2", "sambert-zhichu-v1", "qwen-audio-3.1-tts-flash"})

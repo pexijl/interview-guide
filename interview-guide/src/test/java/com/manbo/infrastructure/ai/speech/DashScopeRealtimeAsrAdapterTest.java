@@ -6,6 +6,7 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.infrastructure.ai.model.AiProtocol;
+import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.infrastructure.ai.port.AiModelSnapshot;
 import com.manbo.infrastructure.ai.port.AiProviderSnapshot;
@@ -125,6 +126,36 @@ class DashScopeRealtimeAsrAdapterTest {
     }
 
     // ==================== 模型入库校验 ====================
+
+    @Test
+    @DisplayName("USER 作用域仅允许 wss + 阿里云官方域名白名单，防 DNS Rebinding SSRF")
+    void shouldEnforceOfficialDomainWhitelistForUserScope() {
+        AiProviderSnapshot validUser = AiProviderSnapshot.builder()
+                .id(2L).scope(AiScope.USER).ownerUserId(7L)
+                .baseUrl("wss://dashscope.aliyuncs.com/api-ws/v1").build();
+        assertThatCode(() -> adapter.validateProvider(validUser)).doesNotThrowAnyException();
+
+        AiProviderSnapshot nonOfficialHost = AiProviderSnapshot.builder()
+                .id(3L).scope(AiScope.USER).ownerUserId(7L)
+                .baseUrl("wss://evil.example.com/api-ws/v1").build();
+        assertThatThrownBy(() -> adapter.validateProvider(nonOfficialHost))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode())
+                        .isEqualTo(ErrorCode.AI_INVALID_BASE_URL.getCode()));
+
+        AiProviderSnapshot insecureWs = AiProviderSnapshot.builder()
+                .id(4L).scope(AiScope.USER).ownerUserId(7L)
+                .baseUrl("ws://dashscope.aliyuncs.com/api-ws/v1").build();
+        assertThatThrownBy(() -> adapter.validateProvider(insecureWs))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode())
+                        .isEqualTo(ErrorCode.AI_INVALID_BASE_URL.getCode()));
+
+        AiProviderSnapshot systemCustom = AiProviderSnapshot.builder()
+                .id(5L).scope(AiScope.SYSTEM)
+                .baseUrl("ws://127.0.0.1:8080/api-ws/v1").build();
+        assertThatCode(() -> adapter.validateProvider(systemCustom)).doesNotThrowAnyException();
+    }
 
     @Test
     @DisplayName("合法参数应通过校验")

@@ -85,6 +85,13 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
     }
 
     @Override
+    public void validateProvider(AiProviderSnapshot provider) {
+        if (provider != null) {
+            SpeechParamSupport.validateDashScopeEndpoint(provider.scope(), provider.baseUrl());
+        }
+    }
+
+    @Override
     public void validateModel(AiProviderSnapshot provider, AiModelSnapshot model) {
         String lowerName = model.modelName() == null ? "" : model.modelName().trim().toLowerCase(Locale.ROOT);
         for (String prefix : INCOMPATIBLE_MODEL_PREFIXES) {
@@ -119,6 +126,7 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
 
     @Override
     public ProviderTestResult testConnectivity(ResolvedAiConfig config, ModelBuildContext ctx) {
+        SpeechParamSupport.validateDashScopeEndpoint(config.scope(), config.baseUrl());
         if (!StringUtils.hasText(config.decryptedApiKey())) {
             return ProviderTestResult.builder()
                     .success(false)
@@ -153,6 +161,7 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
     }
 
     private byte[] doSynthesize(ResolvedAiConfig config, String text, int totalTimeoutMs) {
+        SpeechParamSupport.validateDashScopeEndpoint(config.scope(), config.baseUrl());
         String wsUrl = SpeechParamSupport.joinWsUrl(config.baseUrl(), config.endpointPath(), DEFAULT_ENDPOINT_PATH);
         String apiKey = SpeechParamSupport.requireApiKey(config.decryptedApiKey(), protocol());
         TtsSessionOptions options = parseOptions(config.mergedParams());

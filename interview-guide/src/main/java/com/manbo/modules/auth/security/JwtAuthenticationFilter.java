@@ -44,8 +44,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (StringUtils.hasText(header) && header.startsWith(BEARER_PREFIX)) {
             return header.substring(BEARER_PREFIX.length()).trim();
         }
-        // 兼容 WebSocket 握手通过 query param ?token=... 传递
-        String queryToken = request.getParameter("token");
-        return StringUtils.hasText(queryToken) ? queryToken.trim() : null;
+        // 仅允许 WebSocket 握手路径通过 query param ?token=... 传递，避免普通 HTTP 接口令牌落入访问日志
+        String uri = request.getRequestURI();
+        if (uri != null && uri.startsWith("/ws/")) {
+            String queryToken = request.getParameter("token");
+            return StringUtils.hasText(queryToken) ? queryToken.trim() : null;
+        }
+        return null;
     }
 }

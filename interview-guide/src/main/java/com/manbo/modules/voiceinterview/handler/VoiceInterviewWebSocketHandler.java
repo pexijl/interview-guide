@@ -1,9 +1,11 @@
 package com.manbo.modules.voiceinterview.handler;
 
+import com.manbo.infrastructure.ai.port.AiUserContext;
 import com.manbo.infrastructure.ai.runtime.AiUserScope;
 import com.manbo.infrastructure.ai.speech.AiSpeechGateway;
 import com.manbo.infrastructure.ai.speech.AiSpeechRouteRequest;
 import com.manbo.infrastructure.ai.speech.AsrCallbacks;
+import com.manbo.modules.auth.security.AuthenticatedUser;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.context.VoiceHistoryLoader;
 import com.manbo.modules.voiceinterview.dto.WebSocketControlMessage;
@@ -19,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -29,6 +32,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
+import java.security.Principal;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -164,15 +168,38 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         if (text == null || text.isBlank()) {
             return;
         }
-        byte[] wavAudio = synthesizeToWav(text);
+        long systemUserId = AiUserContext.SYSTEM_OWNER_KEY;
+        AiSpeechRouteRequest systemRoute = AiSpeechRouteRequest.voiceInterview(systemUserId);
+        byte[] wavAudio = AiUserScope.callWithUserId(systemUserId, () -> synthesizeToWav(systemRoute, text));
         if (wavAudio.length > 0) {
-            openingAudioCache.put(text, wavAudio);
+            openingAudioCache.put(openingAudioCacheKey(systemUserId, text), wavAudio);
         }
     }
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) throws Exception {
         String sessionId = extractSessionId(session);
+
+        // 防 IDOR：强制校验已登录身份与语音面试会话归属（管理员放行）
+        AuthenticatedUser principal = extractAuthenticatedUser(session);
+        if (principal == null) {
+            log.warn("拒绝未认证的语音面试 WebSocket 连接：sessionId={}", sessionId);
+            closePolicyViolation(session, "未登录或令牌已失效");
+            return;
+        }
+        VoiceInterviewSession sessionEntity = getSessionEntity(sessionId);
+        if (sessionEntity == null) {
+            log.warn("拒绝不存在的语音面试 WebSocket 连接：sessionId={}, userId={}", sessionId, principal.userId());
+            closePolicyViolation(session, "语音面试会话不存在");
+            return;
+        }
+        long sessionOwnerId = AiUserScope.parseUserIdOrSystem(sessionEntity.getUserId());
+        if (!principal.isAdmin() && (sessionOwnerId <= 0 || !Objects.equals(principal.userId(), sessionOwnerId))) {
+            log.warn("拦截跨用户语音面试 WebSocket 访问：sessionId={}, ownerUserId={}, currentUserId={}",
+                    sessionId, sessionOwnerId, principal.userId());
+            closePolicyViolation(session, "无权访问该语音面试会话");
+            return;
+        }
 
         // Increase message size limits for audio streaming
         // 1 second of PCM audio @ 16kHz, 16-bit = ~32KB raw, ~42KB base64
@@ -187,7 +214,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         sessions.put(sessionId, safeSession);
         sessionStates.put(sessionId, new SessionState());
         lastActivityTime.put(sessionId, System.currentTimeMillis());
-        log.info("已建立 Session 的 WebSocket 连接：{}", sessionId);
+        log.info("已建立 Session 的 WebSocket 连接：sessionId={}, userId={}", sessionId, principal.userId());
 
         try {
             startDashScopeStt(sessionId, safeSession);
@@ -199,6 +226,26 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         } catch (Exception e) {
             log.error("建立 Session {} 的 WebSocket 连接时出错", sessionId, e);
             sendError(safeSession, "初始化语音识别失败: " + e.getMessage());
+        }
+    }
+
+    private AuthenticatedUser extractAuthenticatedUser(WebSocketSession session) {
+        Principal principal = session.getPrincipal();
+        if (principal instanceof Authentication auth && auth.isAuthenticated()
+                && auth.getPrincipal() instanceof AuthenticatedUser user) {
+            return user;
+        }
+        return null;
+    }
+
+    private void closePolicyViolation(WebSocketSession session, String reason) {
+        try {
+            if (session.isOpen()) {
+                sendError(session, reason);
+                session.close(CloseStatus.POLICY_VIOLATION.withReason(reason));
+            }
+        } catch (Exception e) {
+            log.debug("关闭非法 WebSocket 会话异常: {}", e.getMessage());
         }
     }
 
@@ -252,52 +299,57 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                     return;
                 }
 
-                List<String> history = getHistory(sessionId, sessionEntity.getAiProvider());
-                if (!history.isEmpty()) {
-                    // 已有历史对话（如重连/恢复），不重复开场
-                    return;
-                }
+                long sessionUserId = AiUserScope.parseUserIdOrSystem(sessionEntity.getUserId());
+                AiUserScope.runWithUserId(sessionUserId, () -> {
+                    List<String> history = getHistory(sessionId, sessionEntity.getAiProvider());
+                    if (!history.isEmpty()) {
+                        // 已有历史对话（如重连/恢复），不重复开场
+                        return;
+                    }
 
-                String aiReply = buildOpeningQuestion(sessionEntity);
-                if (aiReply == null || aiReply.isBlank()) {
-                    return;
-                }
+                    String aiReply = buildOpeningQuestion(sessionEntity);
+                    if (aiReply == null || aiReply.isBlank()) {
+                        return;
+                    }
 
-                if (!session.isOpen()) {
-                    return;
-                }
+                    if (!session.isOpen()) {
+                        return;
+                    }
 
-                // 先落库再推前端，确保用户提交时 DB 中已有该条消息
-                saveMessage(sessionId, null, aiReply);
-                sendTextMessage(session, aiReply, true);
+                    // 先落库再推前端，确保用户提交时 DB 中已有该条消息
+                    saveMessage(sessionId, null, aiReply);
+                    sendTextMessage(session, aiReply, true);
 
-                // 语音随后下发
-                byte[] wavAudio = getOpeningWavAudio(aiReply);
-                if (wavAudio.length > 0 && session.isOpen()) {
-                    sendAudio(session, wavAudio, aiReply);
-                }
+                    // 语音随后下发（显式透传 sessionUserId，避免后台线程缺少 SecurityContext 报 UNAUTHORIZED）
+                    byte[] wavAudio = getOpeningWavAudio(sessionUserId, aiReply);
+                    if (wavAudio.length > 0 && session.isOpen()) {
+                        sendAudio(session, wavAudio, aiReply);
+                    }
 
-                log.info("已发送 Session {} 的开场问题", sessionId);
+                    log.info("已发送 Session {} 的开场问题", sessionId);
+                });
             } catch (Exception e) {
                 log.error("未能发送 Session {} 的开场问题", sessionId, e);
             }
         });
     }
 
-    private byte[] getOpeningWavAudio(String text) {
-        byte[] cached = openingAudioCache.get(text);
+    private byte[] getOpeningWavAudio(long userId, String text) {
+        String cacheKey = openingAudioCacheKey(userId, text);
+        byte[] cached = openingAudioCache.get(cacheKey);
         if (cached != null && cached.length > 0) {
             return cached;
         }
-        byte[] wav = synthesizeToWav(text);
+        AiSpeechRouteRequest route = AiSpeechRouteRequest.voiceInterview(userId);
+        byte[] wav = synthesizeToWav(route, text);
         if (wav.length > 0) {
-            openingAudioCache.put(text, wav);
+            openingAudioCache.put(cacheKey, wav);
         }
         return wav;
     }
 
-    private byte[] synthesizeToWav(String text) {
-        return synthesizeToWav(AiSpeechRouteRequest.voiceInterview(), text);
+    private static String openingAudioCacheKey(long userId, String text) {
+        return userId + ":" + text;
     }
 
     private byte[] synthesizeToWav(AiSpeechRouteRequest route, String text) {

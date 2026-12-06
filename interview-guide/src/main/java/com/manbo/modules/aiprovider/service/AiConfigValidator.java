@@ -206,7 +206,7 @@ public class AiConfigValidator {
             AiModelType targetModelType,
             AiProviderConfig provider,
             AiModel model) {
-        if (currentUserId == null || currentUserId < 0) {
+        if (currentUserId == null || currentUserId <= 0) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED, "无效的用户身份");
         }
         if (targetModelType == null) {

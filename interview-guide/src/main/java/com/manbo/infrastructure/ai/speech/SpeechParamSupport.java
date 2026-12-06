@@ -2,18 +2,48 @@ package com.manbo.infrastructure.ai.speech;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.model.AiScope;
 import org.springframework.util.StringUtils;
 
+import java.net.URI;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * 语音协议适配器包内公共辅助：WebSocket 端点拼接与 {@code default_params} 参数安全提取。
+ * 语音协议适配器包内公共辅助：WebSocket 端点拼接、USER 作用域域名白名单校验与 {@code default_params} 参数安全提取。
  */
 final class SpeechParamSupport {
 
     static final int MAX_PROBE_TIMEOUT_MS = 15_000;
+    private static final String ALLOWED_USER_HOST_SUFFIX = ".aliyuncs.com";
 
     private SpeechParamSupport() {
+    }
+
+    /**
+     * DashScope SDK 内置 OkHttp 传输不经由 {@code AiClientFactory} 的外部连接池，
+     * 对 USER（BYOK）作用域强制限定 wss + 阿里云官方域名白名单，彻底堵死 DNS Rebinding SSRF。
+     */
+    static void validateDashScopeEndpoint(AiScope scope, String baseUrl) {
+        if (scope != AiScope.USER || !StringUtils.hasText(baseUrl)) {
+            return;
+        }
+        URI uri;
+        try {
+            uri = URI.create(baseUrl.trim());
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.AI_INVALID_BASE_URL, "语音服务 baseUrl 格式非法: " + baseUrl);
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (!"wss".equals(scheme)) {
+            throw new BusinessException(ErrorCode.AI_INVALID_BASE_URL,
+                    "USER 作用域的阿里云实时语音协议仅允许使用 wss:// 加密连接");
+        }
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        if (host.isBlank() || !host.endsWith(ALLOWED_USER_HOST_SUFFIX)) {
+            throw new BusinessException(ErrorCode.AI_INVALID_BASE_URL,
+                    "USER 作用域的阿里云实时语音地址仅允许指向阿里云官方域名（*.aliyuncs.com）");
+        }
     }
 
     static String joinWsUrl(String baseUrl, String endpointPath, String defaultEndpointPath) {

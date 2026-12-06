@@ -90,15 +90,20 @@ class AiProtocolAdaptersIntegrationTest {
                         """;
             } else if (path.endsWith("/responses")) {
                 responseJson = """
-                        {"id":"resp-1","object":"response","model":"gpt-4o-mini","status":"completed",
-                         "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}],
-                         "usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}
+                        {"id":"resp-1","object":"response","created_at":1733300000,"model":"gpt-4o-mini","status":"completed",
+                         "error":null,"incomplete_details":null,"instructions":null,"max_output_tokens":null,
+                         "parallel_tool_calls":true,"temperature":0.2,"tool_choice":"auto","tools":[],"top_p":1.0,
+                         "output":[{"id":"msg-out-1","type":"message","role":"assistant","status":"completed",
+                           "content":[{"type":"output_text","text":"ok-from-responses","annotations":[]}]}],
+                         "usage":{"input_tokens":3,"input_tokens_details":{"cached_tokens":0},
+                           "output_tokens":4,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":7}}
                         """;
             } else if (path.endsWith("/messages")) {
                 responseJson = """
                         {"id":"msg-1","type":"message","role":"assistant","model":"claude-sonnet-4",
-                         "content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn",
-                         "usage":{"input_tokens":1,"output_tokens":1}}
+                         "content":[{"type":"text","text":"ok-from-anthropic"}],
+                         "stop_reason":"end_turn","stop_sequence":null,
+                         "usage":{"input_tokens":2,"output_tokens":5}}
                         """;
             } else {
                 status = 404;
@@ -118,6 +123,8 @@ class AiProtocolAdaptersIntegrationTest {
         registry = new AiProtocolRegistry(List.of(
                 new OpenAiChatCompletionsAdapter(),
                 new OpenAiEmbeddingsAdapter(),
+                new OpenAiResponsesAdapter(),
+                new AnthropicMessagesAdapter(),
                 new OllamaChatAdapter(),
                 new OllamaEmbedAdapter()
         ));
@@ -140,19 +147,23 @@ class AiProtocolAdaptersIntegrationTest {
     }
 
     @Test
-    @DisplayName("注册表：4 个内置协议元数据完整，能力校验精确，未知协议抛 AI_PROTOCOL_MISMATCH")
+    @DisplayName("注册表：6 个内置协议元数据完整，能力校验精确，未知协议抛 AI_PROTOCOL_MISMATCH")
     void registryMetadataAndValidation() {
         assertThat(registry.listDescriptors())
                 .extracting(ProtocolDescriptor::protocol)
                 .containsExactly(
                         AiProtocol.OPENAI_CHAT_COMPLETIONS.name(),
                         AiProtocol.OPENAI_EMBEDDINGS.name(),
+                        AiProtocol.OPENAI_RESPONSES.name(),
+                        AiProtocol.ANTHROPIC_MESSAGES.name(),
                         AiProtocol.OLLAMA_CHAT.name(),
                         AiProtocol.OLLAMA_EMBED.name()
                 );
 
         assertThat(registry.supports("OPENAI_CHAT_COMPLETIONS", AiModelType.CHAT)).isTrue();
         assertThat(registry.supports("OPENAI_CHAT_COMPLETIONS", AiModelType.EMBEDDING)).isFalse();
+        assertThat(registry.supports("OPENAI_RESPONSES", AiModelType.CHAT)).isTrue();
+        assertThat(registry.supports("ANTHROPIC_MESSAGES", AiModelType.CHAT)).isTrue();
         assertThat(registry.supports("OLLAMA_EMBED", AiModelType.EMBEDDING)).isTrue();
 
         assertThatThrownBy(() -> registry.getRequired("UNKNOWN_PROTOCOL"))
@@ -360,8 +371,8 @@ class AiProtocolAdaptersIntegrationTest {
     }
 
     @Test
-    @DisplayName("OPENAI_RESPONSES：探活命中 /v1/responses，body 携带 input 与 max_output_tokens=16")
-    void openAiResponsesAdapterProbe() {
+    @DisplayName("OPENAI_RESPONSES：经 AiClientFactory 端到端 ChatClient 推理与探活均命中 /v1/responses")
+    void openAiResponsesAdapterChatAndProbe() {
         ResolvedAiConfig config = ResolvedAiConfig.builder()
                 .modelId(5L)
                 .providerId(3L)
@@ -372,23 +383,38 @@ class AiProtocolAdaptersIntegrationTest {
                 .modelName("gpt-4o-mini")
                 .modelType(AiModelType.CHAT)
                 .decryptedApiKey("sk-responses-test")
+                .mergedHeaders(Map.of("X-Responses-Trace", "trace-r1"))
+                .mergedParams(Map.of("max_output_tokens", 128))
                 .timeoutMs(5_000)
                 .maxRetries(0)
                 .configVersion("p0:m0")
                 .build();
 
-        ProviderTestResult probeResult = new OpenAiResponsesAdapter().testConnectivity(config, factory);
+        ChatClient chatClient = factory.getChatClient(config, ChatProfile.PLAIN);
+        String reply = chatClient.prompt("hi responses").call().content();
+
+        assertThat(reply).isEqualTo("ok-from-responses");
+        assertThat(captured).hasSize(1);
+        CapturedRequest chatReq = captured.getFirst();
+        assertThat(chatReq.path()).isEqualTo("/v1/responses");
+        assertThat(chatReq.firstHeader("Authorization")).isEqualTo("Bearer sk-responses-test");
+        assertThat(chatReq.firstHeader("X-Responses-Trace")).isEqualTo("trace-r1");
+        assertThat(chatReq.body()).contains("gpt-4o-mini").contains("hi responses");
+
+        captured.clear();
+        ProviderTestResult probeResult = registry.getRequired(AiProtocol.OPENAI_RESPONSES.name())
+                .testConnectivity(config, factory);
 
         assertThat(probeResult.success()).isTrue();
         assertThat(captured).hasSize(1);
-        CapturedRequest req = captured.getFirst();
-        assertThat(req.path()).isEqualTo("/v1/responses");
-        assertThat(req.body()).contains("\"input\"").contains("\"max_output_tokens\":16");
+        CapturedRequest probeReq = captured.getFirst();
+        assertThat(probeReq.path()).isEqualTo("/v1/responses");
+        assertThat(probeReq.body()).contains("\"input\"").contains("\"max_output_tokens\":16");
     }
 
     @Test
-    @DisplayName("ANTHROPIC_MESSAGES：baseUrl 末尾带 /v1 时探活仍命中 /v1/messages，鉴权走 x-api-key + anthropic-version")
-    void anthropicMessagesAdapterProbe() {
+    @DisplayName("ANTHROPIC_MESSAGES：经 AiClientFactory 端到端 ChatClient 推理与探活均走 SharedOkHttpAnthropicClient 与 x-api-key")
+    void anthropicMessagesAdapterChatAndProbe() {
         ResolvedAiConfig config = ResolvedAiConfig.builder()
                 .modelId(6L)
                 .providerId(4L)
@@ -399,20 +425,37 @@ class AiProtocolAdaptersIntegrationTest {
                 .modelName("claude-sonnet-4")
                 .modelType(AiModelType.CHAT)
                 .decryptedApiKey("sk-ant-test")
+                .mergedHeaders(Map.of("X-Anthropic-Custom", "custom-a1"))
+                .mergedParams(Map.of("max_tokens", 256))
                 .timeoutMs(5_000)
                 .maxRetries(0)
                 .configVersion("p0:m0")
                 .build();
 
-        ProviderTestResult probeResult = new AnthropicMessagesAdapter().testConnectivity(config, factory);
+        ChatClient chatClient = factory.getChatClient(config, ChatProfile.PLAIN);
+        String reply = chatClient.prompt("hi claude").call().content();
+
+        assertThat(reply).isEqualTo("ok-from-anthropic");
+        assertThat(captured).hasSize(1);
+        CapturedRequest chatReq = captured.getFirst();
+        assertThat(chatReq.path()).isEqualTo("/v1/messages");
+        // Anthropic Java SDK 3.8+ 统一使用 Authorization: Bearer 传递静态 API Key
+        assertThat(chatReq.firstHeader("Authorization")).isEqualTo("Bearer sk-ant-test");
+        assertThat(chatReq.firstHeader("anthropic-version")).isNotBlank();
+        assertThat(chatReq.firstHeader("X-Anthropic-Custom")).isEqualTo("custom-a1");
+        assertThat(chatReq.body()).contains("claude-sonnet-4").contains("hi claude").contains("256");
+
+        captured.clear();
+        ProviderTestResult probeResult = registry.getRequired(AiProtocol.ANTHROPIC_MESSAGES.name())
+                .testConnectivity(config, factory);
 
         assertThat(probeResult.success()).isTrue();
         assertThat(captured).hasSize(1);
-        CapturedRequest req = captured.getFirst();
+        CapturedRequest probeReq = captured.getFirst();
         // baseUrl 末尾的 /v1 被剥离后再拼 /v1/messages，不得出现 /v1/v1/messages
-        assertThat(req.path()).isEqualTo("/v1/messages");
-        assertThat(req.firstHeader("x-api-key")).isEqualTo("sk-ant-test");
-        assertThat(req.firstHeader("anthropic-version")).isEqualTo("2023-06-01");
-        assertThat(req.firstHeader("Authorization")).isNull();
+        assertThat(probeReq.path()).isEqualTo("/v1/messages");
+        assertThat(probeReq.firstHeader("x-api-key")).isEqualTo("sk-ant-test");
+        assertThat(probeReq.firstHeader("anthropic-version")).isEqualTo("2023-06-01");
+        assertThat(probeReq.firstHeader("Authorization")).isNull();
     }
 }
