@@ -9,22 +9,26 @@ import java.time.LocalDateTime;
 
 /**
  * 简历实体
- * Resume Entity for deduplication and persistence
  */
 @Getter
 @Setter
 @Entity
-@Table(name = "resumes", indexes = {
-    @Index(name = "idx_resume_hash", columnList = "fileHash", unique = true)
+@Table(name = "resumes", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_resumes_user_file_hash", columnNames = {"user_id", "file_hash"})
+}, indexes = {
+        @Index(name = "idx_resumes_user_uploaded", columnList = "user_id,uploaded_at")
 })
-public class ResumeEntity {
+public class Resume {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    
-    // 文件内容的SHA-256哈希值，用于去重
-    @Column(nullable = false, unique = true, length = 64)
+
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
+
+    // 文件内容的SHA-256哈希值（按用户去重，去掉 unique = true）
+    @Column(nullable = false, length = 64)
     private String fileHash;
     
     // 原始文件名

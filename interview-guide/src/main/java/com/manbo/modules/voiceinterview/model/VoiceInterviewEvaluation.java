@@ -23,7 +23,7 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class VoiceInterviewEvaluationEntity {
+public class VoiceInterviewEvaluation {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

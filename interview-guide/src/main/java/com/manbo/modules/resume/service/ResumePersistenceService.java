@@ -2,11 +2,12 @@ package com.manbo.modules.resume.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.modules.resume.mapper.ResumeMapper;
 import com.manbo.infrastructure.file.FileHashService;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
-import com.manbo.modules.resume.model.ResumeAnalysisEntity;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.mapper.ResumeMapper;
+import com.manbo.modules.resume.model.Resume;
+import com.manbo.modules.resume.model.ResumeAnalysis;
 import com.manbo.modules.resume.repository.ResumeAnalysisRepository;
 import com.manbo.modules.resume.repository.ResumeRepository;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,7 @@ public class ResumePersistenceService {
     private final ObjectMapper objectMapper;
     private final ResumeMapper resumeMapper;
     private final FileHashService fileHashService;
+    private final ResourceOwnershipGuard ownershipGuard;
     
     /**
      * 检查简历是否已存在（基于文件内容hash）
@@ -45,18 +47,19 @@ public class ResumePersistenceService {
      * @param file 上传的文件
      * @return 如果存在返回已有的简历实体，否则返回空
      */
-    public Optional<ResumeEntity> findExistingResume(MultipartFile file) {
+    public Optional<Resume> findExistingResume(MultipartFile file) {
         try {
+            Long userId = ownershipGuard.currentUserId();
             String fileHash = fileHashService.calculateHash(file);
-            Optional<ResumeEntity> existing = resumeRepository.findByFileHash(fileHash);
-            
+            Optional<Resume> existing = resumeRepository.findByUserIdAndFileHash(userId, fileHash);
+
             if (existing.isPresent()) {
-                log.info("检测到重复简历: hash={}", fileHash);
-                ResumeEntity resume = existing.get();
+                log.info("检测到重复简历: userId={}, hash={}", userId, fileHash);
+                Resume resume = existing.get();
                 resume.incrementAccessCount();
                 resumeRepository.save(resume);
             }
-            
+
             return existing;
         } catch (Exception e) {
             log.error("检查简历重复时出错: {}", e.getMessage());
@@ -68,12 +71,13 @@ public class ResumePersistenceService {
      * 保存新简历
      */
     @Transactional(rollbackFor = Exception.class)
-    public ResumeEntity saveResume(MultipartFile file, String resumeText,
-                                   String storageKey, String storageUrl) {
+    public Resume saveResume(MultipartFile file, String resumeText,
+                             String storageKey, String storageUrl) {
         try {
             String fileHash = fileHashService.calculateHash(file);
-            
-            ResumeEntity resume = new ResumeEntity();
+
+            Resume resume = new Resume();
+            resume.setUserId(ownershipGuard.currentUserId());
             resume.setFileHash(fileHash);
             resume.setOriginalFilename(file.getOriginalFilename());
             resume.setFileSize(file.getSize());
@@ -84,7 +88,7 @@ public class ResumePersistenceService {
             // 进展时间初始化：NULL 会被 stale 扫描的阈值比较排除
             resume.setAnalyzeUpdatedAt(java.time.LocalDateTime.now());
 
-            ResumeEntity saved = resumeRepository.save(resume);
+            Resume saved = resumeRepository.save(resume);
             log.info("简历已保存: id={}, hash={}", saved.getId(), fileHash);
             
             return saved;
@@ -99,7 +103,7 @@ public class ResumePersistenceService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void updateResumeText(Long resumeId, String resumeText) {
-        ResumeEntity resume = resumeRepository.findById(resumeId)
+        Resume resume = resumeRepository.findById(resumeId)
             .orElseThrow(() -> new BusinessException(ErrorCode.RESUME_NOT_FOUND, "简历不存在"));
         resume.setResumeText(resumeText);
         resumeRepository.save(resume);
@@ -109,22 +113,22 @@ public class ResumePersistenceService {
      * 保存简历评测结果
      */
     @Transactional(rollbackFor = Exception.class)
-    public ResumeAnalysisEntity saveAnalysis(ResumeEntity resume, ResumeAnalysisResponse analysis) {
+    public ResumeAnalysis saveAnalysis(Resume resume, ResumeAnalysisResponse analysis) {
         return saveAnalysisInternal(resume, analysis);
     }
 
-    private ResumeAnalysisEntity saveAnalysisInternal(ResumeEntity resume,
-                                                       ResumeAnalysisResponse analysis) {
+    private ResumeAnalysis saveAnalysisInternal(Resume resume,
+                                                ResumeAnalysisResponse analysis) {
         try {
             // 使用 MapStruct 映射基础字段
-            ResumeAnalysisEntity entity = resumeMapper.toAnalysisEntity(analysis);
+            ResumeAnalysis entity = resumeMapper.toAnalysisEntity(analysis);
             entity.setResume(resume);
 
             // JSON 字段需要手动序列化
             entity.setStrengthsJson(objectMapper.writeValueAsString(analysis.strengths()));
             entity.setSuggestionsJson(objectMapper.writeValueAsString(analysis.suggestions()));
 
-            ResumeAnalysisEntity saved = analysisRepository.save(entity);
+            ResumeAnalysis saved = analysisRepository.save(entity);
             log.info("简历评测结果已保存: analysisId={}, resumeId={}, score={}",
                     saved.getId(), resume.getId(), analysis.overallScore());
 
@@ -139,9 +143,9 @@ public class ResumePersistenceService {
      * 锁定简历行并校验当前执行代次后保存分析，防止超时回收后的旧消费者落库。
      */
     @Transactional(rollbackFor = Exception.class)
-    public ResumeAnalysisEntity saveAnalysisIfOwned(Long resumeId, String attemptId,
-                                                     ResumeAnalysisResponse analysis) {
-        ResumeEntity resume = resumeRepository.findByIdForUpdate(resumeId)
+    public ResumeAnalysis saveAnalysisIfOwned(Long resumeId, String attemptId,
+                                              ResumeAnalysisResponse analysis) {
+        Resume resume = resumeRepository.findByIdForUpdate(resumeId)
             .orElseThrow(() -> new BusinessException(ErrorCode.RESUME_NOT_FOUND, "简历不存在"));
         if (resume.getAnalyzeStatus() != PROCESSING
             || !Objects.equals(resume.getAnalyzeAttemptId(), attemptId)) {
@@ -155,7 +159,7 @@ public class ResumePersistenceService {
     /**
      * 获取简历的最新评测结果
      */
-    public Optional<ResumeAnalysisEntity> getLatestAnalysis(Long resumeId) {
+    public Optional<ResumeAnalysis> getLatestAnalysis(Long resumeId) {
         return Optional.ofNullable(analysisRepository.findFirstByResumeIdOrderByAnalyzedAtDesc(resumeId));
     }
     
@@ -169,21 +173,31 @@ public class ResumePersistenceService {
     /**
      * 获取所有简历列表
      */
-    public List<ResumeEntity> findAllResumes() {
-        return resumeRepository.findAll();
+    public List<Resume> findAllResumes() {
+        return resumeRepository.findByUserIdOrderByUploadedAtDesc(ownershipGuard.currentUserId());
+    }
+
+    /**
+     * 读取并校验当前用户对该简历的访问权（供所有用户侧接口复用，含跨模块调用）。
+     */
+    public Resume getOwnedResumeOrThrow(Long id) {
+        Resume resume = resumeRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESUME_NOT_FOUND));
+        ownershipGuard.assertOwnerOrAdmin(resume.getUserId(), "简历");
+        return resume;
     }
     
     /**
      * 获取简历的所有评测记录
      */
-    public List<ResumeAnalysisEntity> findAnalysesByResumeId(Long resumeId) {
+    public List<ResumeAnalysis> findAnalysesByResumeId(Long resumeId) {
         return analysisRepository.findByResumeIdOrderByAnalyzedAtDesc(resumeId);
     }
     
     /**
      * 将实体转换为DTO
      */
-    public ResumeAnalysisResponse entityToDTO(ResumeAnalysisEntity entity) {
+    public ResumeAnalysisResponse entityToDTO(ResumeAnalysis entity) {
         try {
             List<String> strengths = objectMapper.readValue(
                 entity.getStrengthsJson() != null ? entity.getStrengthsJson() : "[]",
@@ -214,7 +228,7 @@ public class ResumePersistenceService {
     /**
      * 根据ID获取简历
      */
-    public Optional<ResumeEntity> findById(Long id) {
+    public Optional<Resume> findById(Long id) {
         return resumeRepository.findById(id);
     }
     
@@ -224,15 +238,15 @@ public class ResumePersistenceService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteResume(Long id) {
-        Optional<ResumeEntity> resumeOpt = resumeRepository.findById(id);
+        Optional<Resume> resumeOpt = resumeRepository.findById(id);
         if (resumeOpt.isEmpty()) {
             throw new BusinessException(ErrorCode.RESUME_NOT_FOUND);
         }
         
-        ResumeEntity resume = resumeOpt.get();
+        Resume resume = resumeOpt.get();
         
         // 1. 删除所有简历分析记录
-        List<ResumeAnalysisEntity> analyses = analysisRepository.findByResumeIdOrderByAnalyzedAtDesc(id);
+        List<ResumeAnalysis> analyses = analysisRepository.findByResumeIdOrderByAnalyzedAtDesc(id);
         if (!analyses.isEmpty()) {
             analysisRepository.deleteAll(analyses);
             log.info("已删除 {} 条简历分析记录", analyses.size());

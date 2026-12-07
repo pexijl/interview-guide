@@ -2,9 +2,10 @@ package com.manbo.modules.interviewschedule.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
 import com.manbo.modules.interviewschedule.dto.CreateInterviewScheduleRequest;
 import com.manbo.modules.interviewschedule.dto.InterviewScheduleDTO;
-import com.manbo.modules.interviewschedule.model.InterviewScheduleEntity;
+import com.manbo.modules.interviewschedule.model.InterviewSchedule;
 import com.manbo.modules.interviewschedule.model.InterviewStatus;
 import com.manbo.modules.interviewschedule.repository.InterviewScheduleRepository;
 import lombok.RequiredArgsConstructor;
@@ -21,16 +22,13 @@ import java.util.stream.Collectors;
 public class InterviewScheduleService {
 
     private final InterviewScheduleRepository repository;
-
-    private static final String[] COPYABLE_FIELDS = {
-        "companyName", "position", "interviewTime", "interviewType",
-        "meetingLink", "roundNumber", "interviewer", "notes"
-    };
+    private final ResourceOwnershipGuard ownershipGuard;
 
     @Transactional
     public InterviewScheduleDTO create(CreateInterviewScheduleRequest request) {
-        InterviewScheduleEntity entity = new InterviewScheduleEntity();
+        InterviewSchedule entity = new InterviewSchedule();
         BeanUtils.copyProperties(request, entity);
+        entity.setUserId(ownershipGuard.currentUserId());
         entity.setStatus(InterviewStatus.PENDING);
 
         return toDTO(repository.save(entity));
@@ -38,49 +36,53 @@ public class InterviewScheduleService {
 
     @Transactional
     public InterviewScheduleDTO update(Long id, CreateInterviewScheduleRequest request) {
-        InterviewScheduleEntity entity = getByIdOrThrow(id);
-        BeanUtils.copyProperties(request, entity, "id", "status");
+        InterviewSchedule entity = getOwnedByIdOrThrow(id);
+        BeanUtils.copyProperties(request, entity, "id", "userId", "status");
         return toDTO(repository.save(entity));
     }
 
     @Transactional
     public void delete(Long id) {
-        repository.deleteById(id);
+        InterviewSchedule entity = getOwnedByIdOrThrow(id);
+        repository.delete(entity);
     }
 
     @Transactional
     public InterviewScheduleDTO updateStatus(Long id, InterviewStatus status) {
-        InterviewScheduleEntity entity = getByIdOrThrow(id);
+        InterviewSchedule entity = getOwnedByIdOrThrow(id);
         entity.setStatus(status);
         return toDTO(repository.save(entity));
     }
 
     public List<InterviewScheduleDTO> getAll(String status, LocalDateTime start, LocalDateTime end) {
-        List<InterviewScheduleEntity> entities;
+        Long userId = ownershipGuard.currentUserId();
+        List<InterviewSchedule> entities;
 
         if (start != null && end != null) {
-            entities = repository.findByInterviewTimeBetween(start, end);
+            entities = repository.findByUserIdAndInterviewTimeBetweenOrderByInterviewTimeAsc(userId, start, end);
         } else if (status != null) {
-            entities = repository.findByStatus(InterviewStatus.valueOf(status));
+            entities = repository.findByUserIdAndStatusOrderByInterviewTimeAsc(userId, InterviewStatus.valueOf(status));
         } else {
-            entities = repository.findAll();
+            entities = repository.findByUserIdOrderByInterviewTimeAsc(userId);
         }
 
         return entities.stream()
-            .map(this::toDTO)
-            .collect(Collectors.toList());
+                .map(this::toDTO)
+                .collect(Collectors.toList());
     }
 
     public InterviewScheduleDTO getById(Long id) {
-        return toDTO(getByIdOrThrow(id));
+        return toDTO(getOwnedByIdOrThrow(id));
     }
 
-    private InterviewScheduleEntity getByIdOrThrow(Long id) {
-        return repository.findById(id)
-            .orElseThrow(() -> new BusinessException(ErrorCode.INTERVIEW_SCHEDULE_NOT_FOUND, "面试日程不存在: " + id));
+    private InterviewSchedule getOwnedByIdOrThrow(Long id) {
+        InterviewSchedule entity = repository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERVIEW_SCHEDULE_NOT_FOUND, "面试日程不存在: " + id));
+        ownershipGuard.assertOwnerOrAdmin(entity.getUserId(), "面试日程");
+        return entity;
     }
 
-    private InterviewScheduleDTO toDTO(InterviewScheduleEntity entity) {
+    private InterviewScheduleDTO toDTO(InterviewSchedule entity) {
         InterviewScheduleDTO dto = new InterviewScheduleDTO();
         BeanUtils.copyProperties(entity, dto);
         return dto;

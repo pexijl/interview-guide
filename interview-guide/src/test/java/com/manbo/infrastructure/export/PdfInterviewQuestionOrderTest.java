@@ -4,10 +4,10 @@ import com.itextpdf.kernel.pdf.PdfDocument;
 import com.itextpdf.kernel.pdf.PdfReader;
 import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor;
 import com.manbo.common.model.SessionStatus;
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -81,10 +81,10 @@ class PdfInterviewQuestionOrderTest {
   @Test
   @DisplayName("导出排序不能修改或替换会话的原始答案列表")
   void shouldNotMutateSessionAnswers() throws IOException {
-    InterviewAnswerEntity third = answer(3, "third", "third-answer", 83, null, null);
-    InterviewAnswerEntity first = answer(1, "first", "first-answer", 81, null, null);
-    InterviewAnswerEntity second = answer(2, "second", "second-answer", 82, null, null);
-    List<InterviewAnswerEntity> original = new ArrayList<>(List.of(third, first, second));
+    InterviewAnswer third = answer(3, "third", "third-answer", 83, null, null);
+    InterviewAnswer first = answer(1, "first", "first-answer", 81, null, null);
+    InterviewAnswer second = answer(2, "second", "second-answer", 82, null, null);
+    List<InterviewAnswer> original = new ArrayList<>(List.of(third, first, second));
     InterviewSession session = session();
     session.setAnswers(original);
 
@@ -98,7 +98,7 @@ class PdfInterviewQuestionOrderTest {
   @ParameterizedTest
   @MethodSource("noAnswers")
   @DisplayName("没有答案记录时应继续正常导出")
-  void shouldHandleNoAnswers(List<InterviewAnswerEntity> answers) throws IOException {
+  void shouldHandleNoAnswers(List<InterviewAnswer> answers) throws IOException {
     InterviewSession session = session();
     session.setAnswers(answers);
 
@@ -108,14 +108,14 @@ class PdfInterviewQuestionOrderTest {
     assertThat(numbers(report)).isEmpty();
   }
 
-  static Stream<List<InterviewAnswerEntity>> noAnswers() {
+  static Stream<List<InterviewAnswer>> noAnswers() {
     return Stream.of(null, List.of());
   }
 
   @Test
   @DisplayName("简历分析导出应保持原有摘要和评分")
   void shouldPreserveResumeAnalysis() throws IOException {
-    ResumeEntity resume = new ResumeEntity();
+    Resume resume = new Resume();
     resume.setOriginalFilename("resume.pdf");
     ResumeAnalysisResponse analysis = new ResumeAnalysisResponse(85, null,
         "普通简历摘要", List.of(), List.of(), null);
@@ -133,9 +133,9 @@ class PdfInterviewQuestionOrderTest {
     return session;
   }
 
-  private InterviewAnswerEntity answer(int number, String question, String response, int score,
-      String feedback, String reference) {
-    InterviewAnswerEntity answer = new InterviewAnswerEntity();
+  private InterviewAnswer answer(int number, String question, String response, int score,
+                                 String feedback, String reference) {
+    InterviewAnswer answer = new InterviewAnswer();
     answer.setQuestionIndex(number - 1);
     answer.setQuestion(question);
     answer.setUserAnswer(response);

@@ -17,16 +17,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Voice Interview Controller
- * 语音面试控制器
- * <p>
- * REST API endpoints for voice interview session management:
- * - Session lifecycle (create, retrieve, end)
- * - Message history retrieval
- * - Async evaluation trigger and status polling
- * </p>
- */
 @RestController
 @RequestMapping("/api/voice-interview")
 @RequiredArgsConstructor
@@ -36,9 +26,6 @@ public class VoiceInterviewController {
     private final VoiceInterviewService voiceInterviewService;
     private final VoiceInterviewEvaluationService evaluationService;
 
-    /**
-     * Create a new voice interview session
-     */
     @PostMapping("/sessions")
     public Result<SessionResponseDTO> createSession(@Valid @RequestBody CreateSessionRequest request) {
         log.info("Creating voice interview session for role: {}", request.getRoleType());
@@ -46,9 +33,6 @@ public class VoiceInterviewController {
         return Result.success(session);
     }
 
-    /**
-     * Get session details by ID
-     */
     @GetMapping("/sessions/{sessionId}")
     public Result<SessionResponseDTO> getSession(@PathVariable Long sessionId) {
         log.info("Getting session details for: {}", sessionId);
@@ -59,12 +43,6 @@ public class VoiceInterviewController {
         return Result.success(session);
     }
 
-    /**
-     * End interview session
-     * <p>
-     * This also triggers async evaluation via Redis Stream.
-     * </p>
-     */
     @PostMapping("/sessions/{sessionId}/end")
     public Result<Void> endSession(@PathVariable Long sessionId) {
         log.info("Ending session: {}", sessionId);
@@ -72,13 +50,10 @@ public class VoiceInterviewController {
         return Result.success();
     }
 
-    /**
-     * Pause interview session
-     */
     @PutMapping("/sessions/{sessionId}/pause")
     public Result<Void> pauseSession(
-        @PathVariable Long sessionId,
-        @RequestBody Map<String, String> request
+            @PathVariable Long sessionId,
+            @RequestBody Map<String, String> request
     ) {
         log.info("Pausing session: {}", sessionId);
         String reason = request.getOrDefault("reason", "user_initiated");
@@ -86,9 +61,6 @@ public class VoiceInterviewController {
         return Result.success();
     }
 
-    /**
-     * Resume interview session
-     */
     @PutMapping("/sessions/{sessionId}/resume")
     public Result<SessionResponseDTO> resumeSession(@PathVariable Long sessionId) {
         log.info("Resuming session: {}", sessionId);
@@ -104,9 +76,6 @@ public class VoiceInterviewController {
         return Result.success(sessions);
     }
 
-    /**
-     * 删除语音面试会话
-     */
     @DeleteMapping("/sessions/{sessionId}")
     public Result<Void> deleteSession(@PathVariable Long sessionId) {
         log.info("Deleting voice interview session: {}", sessionId);
@@ -114,9 +83,6 @@ public class VoiceInterviewController {
         return Result.success();
     }
 
-    /**
-     * Get conversation history for a session
-     */
     @GetMapping("/sessions/{sessionId}/messages")
     public Result<List<VoiceInterviewMessageDTO>> getMessages(@PathVariable Long sessionId) {
         log.info("Getting messages for session: {}", sessionId);
@@ -125,19 +91,11 @@ public class VoiceInterviewController {
         return Result.success(messages);
     }
 
-    /**
-     * Get evaluation status and result for a session
-     * <p>
-     * Returns the current evaluation status (PENDING/PROCESSING/COMPLETED/FAILED)
-     * along with the evaluation result when COMPLETED.
-     * Frontend polls this endpoint until evaluation is complete.
-     * </p>
-     */
     @GetMapping("/sessions/{sessionId}/evaluation")
     public Result<VoiceEvaluationStatusDTO> getEvaluation(@PathVariable Long sessionId) {
         log.info("Getting evaluation status for session: {}", sessionId);
 
-        VoiceInterviewSession session = voiceInterviewService.getSession(sessionId);
+        VoiceInterviewSession session = voiceInterviewService.getOwnedSessionOrThrow(sessionId);
         if (session == null) {
             throw new BusinessException(ErrorCode.VOICE_SESSION_NOT_FOUND, "会话不存在: " + sessionId);
         }
@@ -156,19 +114,11 @@ public class VoiceInterviewController {
         return Result.success(builder.build());
     }
 
-    /**
-     * Trigger async evaluation for a session
-     * <p>
-     * Enqueues evaluation task to Redis Stream and returns immediately.
-     * Frontend should then poll GET /evaluation to track progress.
-     * If evaluation is already in progress or completed, returns current status.
-     * </p>
-     */
     @PostMapping("/sessions/{sessionId}/evaluation")
     public Result<VoiceEvaluationStatusDTO> generateEvaluation(@PathVariable Long sessionId) {
         log.info("Triggering async evaluation for session: {}", sessionId);
 
-        VoiceInterviewSession session = voiceInterviewService.getSession(sessionId);
+        VoiceInterviewSession session = voiceInterviewService.getOwnedSessionOrThrow(sessionId);
         if (session == null) {
             throw new BusinessException(ErrorCode.VOICE_SESSION_NOT_FOUND, "会话不存在: " + sessionId);
         }

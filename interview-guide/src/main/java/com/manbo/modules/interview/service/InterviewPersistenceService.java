@@ -6,14 +6,15 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.common.model.SessionStatus;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
 import com.manbo.modules.interview.dto.InterviewQuestionDTO;
 import com.manbo.modules.interview.dto.InterviewReportDTO;
 import com.manbo.modules.interview.model.HistoricalQuestion;
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.interview.repository.InterviewAnswerRepository;
 import com.manbo.modules.interview.repository.InterviewSessionRepository;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import com.manbo.modules.resume.repository.ResumeRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
@@ -41,7 +42,8 @@ public class InterviewPersistenceService {
     private final InterviewSessionRepository sessionRepository;
     private final InterviewAnswerRepository answerRepository;
     private final ResumeRepository resumeRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
+    private final ResourceOwnershipGuard ownershipGuard;
 
     /**
      * 保存新的面试会话（支持可选简历）
@@ -83,24 +85,28 @@ public class InterviewPersistenceService {
                 skillId, difficulty, "NORMAL", null, null, requestId);
     }
 
-    private InterviewSession saveSessionInternal(String sessionId, Long resumeId,
-                                                 int totalQuestions,
-                                                 List<InterviewQuestionDTO> questions,
-                                                 String aiProvider,
-                                                 String skillId,
-                                                 String difficulty,
-                                                 String sourceType,
-                                                 Long knowledgeBaseId,
-                                                 String interviewCategory,
-                                                 String requestId) {
+    private InterviewSession saveSessionInternal(
+            String sessionId,
+            Long resumeId,
+            int totalQuestions,
+            List<InterviewQuestionDTO> questions,
+            String aiProvider,
+            String skillId,
+            String difficulty,
+            String sourceType,
+            Long knowledgeBaseId,
+            String interviewCategory,
+            String requestId) {
         try {
+            Long currentUserId = ownershipGuard.currentUserId();
             InterviewSession session = new InterviewSession();
             session.setSessionId(sessionId);
+            session.setUserId(currentUserId);
             session.setRequestId(requestId);
             session.setTotalQuestions(totalQuestions);
             session.setCurrentQuestionIndex(0);
             session.setStatus(SessionStatus.CREATED);
-            session.setQuestionsJson(objectMapper.writeValueAsString(questions));
+            session.setQuestionsJson(jsonMapper.writeValueAsString(questions));
             session.setAiProvider(aiProvider != null ? aiProvider : "default");
             session.setSkillId(skillId != null ? skillId : InterviewDefaults.SKILL_ID);
             session.setDifficulty(difficulty != null ? difficulty : InterviewDefaults.DIFFICULTY);
@@ -108,10 +114,12 @@ public class InterviewPersistenceService {
             session.setKnowledgeBaseId(knowledgeBaseId);
             session.setInterviewCategory(interviewCategory);
 
-            // 简历可选：有 resumeId 则关联简历
+            // 简历可选：有 resumeId 则必须存在且归当前用户所有
             if (resumeId != null) {
-                Optional<ResumeEntity> resumeOpt = resumeRepository.findById(resumeId);
-                resumeOpt.ifPresent(session::setResume);
+                Resume resume = resumeRepository.findById(resumeId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.RESUME_NOT_FOUND));
+                ownershipGuard.assertOwnerOrAdmin(resume.getUserId(), "简历");
+                session.setResume(resume);
             }
 
             InterviewSession saved = sessionRepository.save(session);
@@ -178,18 +186,18 @@ public class InterviewPersistenceService {
      * 保存面试答案
      */
     @Transactional(rollbackFor = Exception.class)
-    public InterviewAnswerEntity saveAnswer(String sessionId, int questionIndex,
-                                            String question, String category,
-                                            String userAnswer, int score, String feedback) {
+    public InterviewAnswer saveAnswer(String sessionId, int questionIndex,
+                                      String question, String category,
+                                      String userAnswer, int score, String feedback) {
         Optional<InterviewSession> sessionOpt = sessionRepository.findBySessionId(sessionId);
         if (sessionOpt.isEmpty()) {
             throw new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND);
         }
 
-        InterviewAnswerEntity answer = answerRepository
+        InterviewAnswer answer = answerRepository
                 .findBySession_SessionIdAndQuestionIndex(sessionId, questionIndex)
                 .orElseGet(() -> {
-                    InterviewAnswerEntity created = new InterviewAnswerEntity();
+                    InterviewAnswer created = new InterviewAnswer();
                     created.setSession(sessionOpt.get());
                     created.setQuestionIndex(questionIndex);
                     return created;
@@ -201,7 +209,7 @@ public class InterviewPersistenceService {
         answer.setScore(score);
         answer.setFeedback(feedback);
 
-        InterviewAnswerEntity saved = answerRepository.save(answer);
+        InterviewAnswer saved = answerRepository.save(answer);
         log.info("面试答案已保存: sessionId={}, questionIndex={}, score={}",
                 sessionId, questionIndex, score);
 
@@ -223,18 +231,18 @@ public class InterviewPersistenceService {
             InterviewSession session = sessionOpt.get();
             session.setOverallScore(report.overallScore());
             session.setOverallFeedback(report.overallFeedback());
-            session.setStrengthsJson(objectMapper.writeValueAsString(report.strengths()));
-            session.setImprovementsJson(objectMapper.writeValueAsString(report.improvements()));
-            session.setReferenceAnswersJson(objectMapper.writeValueAsString(report.referenceAnswers()));
+            session.setStrengthsJson(jsonMapper.writeValueAsString(report.strengths()));
+            session.setImprovementsJson(jsonMapper.writeValueAsString(report.improvements()));
+            session.setReferenceAnswersJson(jsonMapper.writeValueAsString(report.referenceAnswers()));
             session.setCompletedAt(LocalDateTime.now());
 
             sessionRepository.save(session);
 
             // 查询已存在的答案，建立索引
-            List<InterviewAnswerEntity> existingAnswers = answerRepository.findBySession_SessionIdOrderByQuestionIndex(sessionId);
-            java.util.Map<Integer, InterviewAnswerEntity> answerMap = existingAnswers.stream()
+            List<InterviewAnswer> existingAnswers = answerRepository.findBySession_SessionIdOrderByQuestionIndex(sessionId);
+            java.util.Map<Integer, InterviewAnswer> answerMap = existingAnswers.stream()
                     .collect(java.util.stream.Collectors.toMap(
-                            InterviewAnswerEntity::getQuestionIndex,
+                            InterviewAnswer::getQuestionIndex,
                             a -> a,
                             (a1, a2) -> a1
                     ));
@@ -247,15 +255,15 @@ public class InterviewPersistenceService {
                             (r1, r2) -> r1
                     ));
 
-            List<InterviewAnswerEntity> answersToSave = new java.util.ArrayList<>();
+            List<InterviewAnswer> answersToSave = new java.util.ArrayList<>();
 
             // 遍历所有评估结果，更新或创建答案记录
             for (InterviewReportDTO.QuestionEvaluation eval : report.questionDetails()) {
-                InterviewAnswerEntity answer = answerMap.get(eval.questionIndex());
+                InterviewAnswer answer = answerMap.get(eval.questionIndex());
 
                 if (answer == null) {
                     // 未回答的题目，创建新记录
-                    answer = new InterviewAnswerEntity();
+                    answer = new InterviewAnswer();
                     answer.setSession(session);
                     answer.setQuestionIndex(eval.questionIndex());
                     answer.setQuestion(eval.question());
@@ -273,7 +281,7 @@ public class InterviewPersistenceService {
                 if (refAns != null) {
                     answer.setReferenceAnswer(refAns.referenceAnswer());
                     if (refAns.keyPoints() != null && !refAns.keyPoints().isEmpty()) {
-                        answer.setKeyPointsJson(objectMapper.writeValueAsString(refAns.keyPoints()));
+                        answer.setKeyPointsJson(jsonMapper.writeValueAsString(refAns.keyPoints()));
                     }
                 }
 
@@ -296,8 +304,22 @@ public class InterviewPersistenceService {
         return sessionRepository.findBySessionId(sessionId);
     }
 
+    /**
+     * 供用户侧单条读写调用：不存在抛 3001，非本人且非管理员抛 403
+     */
+    public InterviewSession getOwnedSessionOrThrow(String sessionId) {
+        InterviewSession session = sessionRepository.findBySessionId(sessionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND));
+        ownershipGuard.assertOwnerOrAdmin(session.getUserId(), "面试会话");
+        return session;
+    }
+
     public Optional<InterviewSession> findByRequestId(String requestId) {
-        return sessionRepository.findByRequestId(requestId);
+        return sessionRepository.findByUserIdAndRequestId(ownershipGuard.currentUserId(), requestId);
+    }
+
+    public List<InterviewSession> findAllForCurrentUser() {
+        return sessionRepository.findByUserIdOrderByCreatedAtDesc(ownershipGuard.currentUserId());
     }
 
     /**
@@ -335,13 +357,9 @@ public class InterviewPersistenceService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void deleteSessionBySessionId(String sessionId) {
-        Optional<InterviewSession> sessionOpt = sessionRepository.findBySessionId(sessionId);
-        if (sessionOpt.isPresent()) {
-            sessionRepository.delete(sessionOpt.get());
-            log.info("已删除面试会话: sessionId={}", sessionId);
-        } else {
-            throw new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND);
-        }
+        InterviewSession session = getOwnedSessionOrThrow(sessionId);
+        sessionRepository.delete(session);
+        log.info("已删除面试会话: sessionId={}", sessionId);
     }
 
     /**
@@ -352,13 +370,14 @@ public class InterviewPersistenceService {
                 SessionStatus.CREATED,
                 SessionStatus.IN_PROGRESS
         );
-        return sessionRepository.findFirstByResumeIdAndStatusInOrderByCreatedAtDesc(resumeId, unfinishedStatuses);
+        return sessionRepository.findFirstByUserIdAndResumeIdAndStatusInOrderByCreatedAtDesc(
+                ownershipGuard.currentUserId(), resumeId, unfinishedStatuses);
     }
 
     /**
      * 根据会话ID查找所有答案
      */
-    public List<InterviewAnswerEntity> findAnswersBySessionId(String sessionId) {
+    public List<InterviewAnswer> findAnswersBySessionId(String sessionId) {
         return answerRepository.findBySession_SessionIdOrderByQuestionIndex(sessionId);
     }
 
@@ -367,12 +386,10 @@ public class InterviewPersistenceService {
      * 有 resumeId 时精确匹配 resumeId + skillId；无 resumeId 时按 skillId 查全部（通用模式兜底）。
      */
     public List<HistoricalQuestion> getHistoricalQuestions(String skillId, Long resumeId) {
-        List<InterviewSession> sessions;
-        if (resumeId != null) {
-            sessions = sessionRepository.findTop10ByResumeIdAndSkillIdOrderByCreatedAtDesc(resumeId, skillId);
-        } else {
-            sessions = sessionRepository.findTop10BySkillIdOrderByCreatedAtDesc(skillId);
-        }
+        Long userId = ownershipGuard.currentUserId();
+        List<InterviewSession> sessions = resumeId != null
+                ? sessionRepository.findTop10ByUserIdAndResumeIdAndSkillIdOrderByCreatedAtDesc(userId, resumeId, skillId)
+                : sessionRepository.findTop10ByUserIdAndSkillIdOrderByCreatedAtDesc(userId, skillId);
 
         log.info("加载历史题目: skillId={}, resumeId={}, 查到 {} 个历史会话", skillId, resumeId, sessions.size());
 
@@ -382,7 +399,7 @@ public class InterviewPersistenceService {
                 .filter(json -> json != null && !json.isEmpty())
                 .flatMap(json -> {
                     try {
-                        List<InterviewQuestionDTO> questions = objectMapper.readValue(json,
+                        List<InterviewQuestionDTO> questions = jsonMapper.readValue(json,
                                 new TypeReference<List<InterviewQuestionDTO>>() {
                                 });
                         return questions.stream()

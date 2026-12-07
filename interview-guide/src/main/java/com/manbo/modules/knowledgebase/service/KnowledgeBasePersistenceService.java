@@ -2,7 +2,8 @@ package com.manbo.modules.knowledgebase.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.VectorStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.repository.VectorRepository;
@@ -26,12 +27,13 @@ public class KnowledgeBasePersistenceService {
 
     private final KnowledgeBaseRepository knowledgeBaseRepository;
     private final VectorRepository vectorRepository;
+    private final ResourceOwnershipGuard ownershipGuard;
 
     /**
      * 处理重复知识库（更新访问计数）
      */
     @Transactional(rollbackFor = Exception.class)
-    public Map<String, Object> handleDuplicateKnowledgeBase(KnowledgeBaseEntity kb, String fileHash) {
+    public Map<String, Object> handleDuplicateKnowledgeBase(KnowledgeBase kb, String fileHash) {
         log.info("检测到重复知识库，返回已有记录: kbId={}", kb.getId());
 
         // 更新访问计数（在事务中）
@@ -101,7 +103,7 @@ public class KnowledgeBasePersistenceService {
     public void activateVectorJobAndUpdateSnapshot(Long knowledgeBaseId, String attemptId,
                                                    String jobId, int chunkCount,
                                                    String vectorConfig, Long embeddingModelId) {
-        KnowledgeBaseEntity kb = knowledgeBaseRepository.findByIdForUpdate(knowledgeBaseId)
+        KnowledgeBase kb = knowledgeBaseRepository.findByIdForUpdate(knowledgeBaseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND));
         if (kb.getVectorStatus() != VectorStatus.PROCESSING
                 || !Objects.equals(kb.getVectorAttemptId(), attemptId)) {
@@ -124,10 +126,11 @@ public class KnowledgeBasePersistenceService {
      * 保存新知识库元数据到数据库
      */
     @Transactional(rollbackFor = Exception.class)
-    public KnowledgeBaseEntity saveKnowledgeBase(MultipartFile file, String name, String category,
-                                                 String storageKey, String storageUrl, String fileHash) {
+    public KnowledgeBase saveKnowledgeBase(MultipartFile file, String name, String category,
+                                           String storageKey, String storageUrl, String fileHash) {
         try {
-            KnowledgeBaseEntity kb = new KnowledgeBaseEntity();
+            KnowledgeBase kb = new KnowledgeBase();
+            kb.setUserId(ownershipGuard.currentUserId());
             kb.setFileHash(fileHash);
             kb.setName(name != null && !name.trim().isEmpty() ? name : extractNameFromFilename(file.getOriginalFilename()));
             kb.setCategory(category != null && !category.trim().isEmpty() ? category.trim() : null);
@@ -139,7 +142,7 @@ public class KnowledgeBasePersistenceService {
             // 进展时间初始化：NULL 会被 stale 扫描的阈值比较排除，导致 PENDING 永远不被恢复
             kb.setVectorUpdatedAt(java.time.LocalDateTime.now());
 
-            KnowledgeBaseEntity saved = knowledgeBaseRepository.save(kb);
+            KnowledgeBase saved = knowledgeBaseRepository.save(kb);
             log.info("知识库已保存: id={}, name={}, category={}, hash={}", saved.getId(), saved.getName(), saved.getCategory(), fileHash);
             return saved;
         } catch (Exception e) {
@@ -153,7 +156,7 @@ public class KnowledgeBasePersistenceService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void updateVectorStatusToPending(Long kbId) {
-        KnowledgeBaseEntity kb = knowledgeBaseRepository.findById(kbId)
+        KnowledgeBase kb = knowledgeBaseRepository.findById(kbId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "知识库不存在"));
 
         kb.setVectorStatus(VectorStatus.PENDING);

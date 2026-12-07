@@ -1,7 +1,7 @@
 package com.manbo.modules.voiceinterview.context;
 
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
-import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewMessage;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewMessageRepository;
 import com.manbo.modules.voiceinterview.service.VoiceInterviewService;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,16 +56,16 @@ class VoiceHistoryLoaderTest {
     loader = new VoiceHistoryLoader(messageRepository, interviewService, compressor, properties);
   }
 
-  private VoiceInterviewMessageEntity msg(int seq) {
-    return VoiceInterviewMessageEntity.builder()
+  private VoiceInterviewMessage msg(int seq) {
+    return VoiceInterviewMessage.builder()
         .sequenceNum(seq).messageType("AI_SPEECH")
         .aiGeneratedText("问题" + seq).userRecognizedText("回答" + seq)
         .build();
   }
 
-  private VoiceInterviewMessageEntity summaryRow(Integer seqNum, Integer boundary) {
-    VoiceInterviewMessageEntity row = VoiceInterviewMessageEntity.builder()
-        .sequenceNum(seqNum).messageType(VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
+  private VoiceInterviewMessage summaryRow(Integer seqNum, Integer boundary) {
+    VoiceInterviewMessage row = VoiceInterviewMessage.builder()
+        .sequenceNum(seqNum).messageType(VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY)
         .build();
     row.setAiGeneratedText("已有摘要");
     row.setSummaryCoveredSequenceNum(boundary);
@@ -73,7 +73,7 @@ class VoiceHistoryLoaderTest {
   }
 
   private void stubWindow(int from, int count) {
-    List<VoiceInterviewMessageEntity> desc = new java.util.ArrayList<>();
+    List<VoiceInterviewMessage> desc = new java.util.ArrayList<>();
     for (int seq = from + count - 1; seq >= from; seq--) {
       desc.add(msg(seq));
     }

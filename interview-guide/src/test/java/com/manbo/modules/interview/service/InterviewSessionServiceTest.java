@@ -6,12 +6,14 @@ import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.common.model.SessionStatus;
 import com.manbo.infrastructure.redis.RedisService;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
 import com.manbo.modules.interview.cache.InterviewSessionCache;
 import com.manbo.modules.interview.cache.InterviewSessionCache.CachedSession;
 import com.manbo.modules.interview.dto.*;
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.interview.stream.EvaluateStreamProducer;
+import com.manbo.modules.resume.service.ResumePersistenceService;
 import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,8 +44,8 @@ import static org.mockito.Mockito.*;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class InterviewSessionServiceTest {
 
-    private static final String LOCK_PREFIX = "interview:create:";
-    private static final String RESULT_PREFIX = "interview:create:result:";
+    private static final String LOCK_PREFIX = "interview:create:1:";
+    private static final String RESULT_PREFIX = "interview:create:result:1:";
     private static final Duration RESULT_TTL = Duration.ofDays(1);
     private final JsonMapper jsonMapper = new JsonMapper();
     private final List<String> lockKeys = new ArrayList<>();
@@ -59,6 +61,10 @@ class InterviewSessionServiceTest {
     private EvaluateStreamProducer evaluateStreamProducer;
     @Mock
     private RedisService redisService;
+    @Mock
+    private ResourceOwnershipGuard ownershipGuard;
+    @Mock
+    private ResumePersistenceService resumePersistenceService;
     private InterviewSessionService service;
 
     private static void assertBusiness(ErrorCode errorCode, String message,
@@ -90,8 +96,8 @@ class InterviewSessionServiceTest {
         return list;
     }
 
-    private static InterviewAnswerEntity answer(int questionIndex, String userAnswer) {
-        InterviewAnswerEntity answer = new InterviewAnswerEntity();
+    private static InterviewAnswer answer(int questionIndex, String userAnswer) {
+        InterviewAnswer answer = new InterviewAnswer();
         answer.setQuestionIndex(questionIndex);
         answer.setUserAnswer(userAnswer);
         return answer;
@@ -99,14 +105,24 @@ class InterviewSessionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new InterviewSessionService(questionService, evaluationService, persistenceService,
-                sessionCache, jsonMapper, evaluateStreamProducer, redisService);
+        service = new InterviewSessionService(
+                questionService,
+                evaluationService,
+                persistenceService,
+                sessionCache,
+                jsonMapper,
+                evaluateStreamProducer,
+                redisService,
+                ownershipGuard,
+                resumePersistenceService
+        );
         // 默认：锁直接放行执行
         doAnswer(invocation -> {
             lockKeys.add(invocation.getArgument(0));
             RedisService.LockedOperation<?> operation = invocation.getArgument(4);
             return operation.execute();
         }).when(redisService).executeWithLock(anyString(), anyLong(), anyLong(), any(TimeUnit.class), any());
+        when(ownershipGuard.currentUserId()).thenReturn(1L);
         when(questionService.generateQuestionsBySkill(any(), any(), any(), any(), anyInt(), any(), any(), any()))
                 .thenReturn(questions(2));
     }
@@ -127,8 +143,15 @@ class InterviewSessionServiceTest {
         verify(persistenceService).saveIdempotentSession(eq(dto.sessionId()), eq(null), eq(2),
                 anyList(), eq("openai"), eq("java-backend"), eq("mid"), eq(requestId));
         verify(redisService).set(eq(RESULT_PREFIX + requestId), eq(dto.sessionId()), eq(RESULT_TTL));
-        verify(sessionCache).saveSession(eq(dto.sessionId()), eq("简历文本"), eq(null), eq(null),
-                eq(null), anyList(), eq(0), eq(SessionStatus.CREATED));
+        verify(sessionCache).saveSession(eq(dto.sessionId()),
+                eq(1L),
+                eq("简历文本"),
+                eq(null),
+                eq(null),
+                eq(null),
+                anyList(),
+                eq(0),
+                eq(SessionStatus.CREATED));
     }
 
     // ==================== 创建会话 - 参数校验 ====================
@@ -359,8 +382,15 @@ class InterviewSessionServiceTest {
 
         verify(persistenceService, never()).saveSession(anyString(), any(), anyInt(), anyList(),
                 any(), any(), any(), anyString(), any(), any());
-        verify(sessionCache, never()).saveSession(anyString(), any(), any(), any(), any(),
-                anyList(), anyInt(), any());
+        verify(sessionCache, never()).saveSession(anyString(),
+                anyLong(),
+                any(),
+                any(),
+                any(),
+                any(),
+                anyList(),
+                anyInt(),
+                any());
     }
 
     @Test
@@ -398,8 +428,15 @@ class InterviewSessionServiceTest {
         assertThat(dto.status()).isEqualTo(SessionStatus.IN_PROGRESS);
 
         ArgumentCaptor<List<InterviewQuestionDTO>> captor = ArgumentCaptor.forClass(List.class);
-        verify(sessionCache).saveSession(eq("S4"), eq(""), eq(null), eq(null), eq(null),
-                captor.capture(), eq(1), eq(SessionStatus.IN_PROGRESS));
+        verify(sessionCache).saveSession(eq("S4"),
+                eq(1L),
+                eq(""),
+                eq(null),
+                eq(null),
+                eq(null),
+                captor.capture(),
+                eq(1),
+                eq(SessionStatus.IN_PROGRESS));
         assertThat(captor.getValue().get(0).userAnswer()).isEqualTo("答案0");
         assertThat(captor.getValue().get(1).userAnswer()).isEqualTo("答案1");
     }
@@ -539,7 +576,15 @@ class InterviewSessionServiceTest {
 
     private CachedSession cached(String sessionId, List<InterviewQuestionDTO> questions,
                                  int currentIndex, SessionStatus status) {
-        return new CachedSession(sessionId, "", null, null, null, questions, currentIndex, status,
+        return new CachedSession(sessionId,
+                1L,
+                "",
+                null,
+                null,
+                null,
+                questions,
+                currentIndex,
+                status,
                 jsonMapper);
     }
 
@@ -548,6 +593,7 @@ class InterviewSessionServiceTest {
                                     int currentIndex) {
         InterviewSession entity = new InterviewSession();
         entity.setSessionId(sessionId);
+        entity.setUserId(1L);
         entity.setRequestId(requestId);
         entity.setQuestionsJson(jsonMapper.writeValueAsString(questions));
         entity.setStatus(status);

@@ -22,11 +22,14 @@ import java.util.Set;
 @Getter
 @Setter
 @NoArgsConstructor
-public class RagChatSessionEntity {
+public class RagChatSession {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
 
     /**
      * 会话标题（可自动生成或用户自定义）
@@ -50,14 +53,14 @@ public class RagChatSessionEntity {
         joinColumns = @JoinColumn(name = "session_id"),
         inverseJoinColumns = @JoinColumn(name = "knowledge_base_id")
     )
-    private Set<KnowledgeBaseEntity> knowledgeBases = new HashSet<>();
+    private Set<KnowledgeBase> knowledgeBases = new HashSet<>();
 
     /**
      * 一对多：会话的消息列表
      */
     @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("messageOrder ASC")
-    private List<RagChatMessageEntity> messages = new ArrayList<>();
+    private List<RagChatMessage> messages = new ArrayList<>();
 
     /**
      * 创建时间
@@ -108,7 +111,7 @@ public class RagChatSessionEntity {
     /**
      * 便捷方法：添加消息
      */
-    public void addMessage(RagChatMessageEntity message) {
+    public void addMessage(RagChatMessage message) {
         messages.add(message);
         message.setSession(this);
         messageCount = messages.size();
@@ -120,7 +123,7 @@ public class RagChatSessionEntity {
      */
     public List<Long> getKnowledgeBaseIds() {
         return knowledgeBases.stream()
-            .map(KnowledgeBaseEntity::getId)
+            .map(KnowledgeBase::getId)
             .toList();
     }
 }

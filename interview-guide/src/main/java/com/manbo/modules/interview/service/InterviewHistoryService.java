@@ -6,7 +6,7 @@ import com.manbo.infrastructure.export.PdfExportService;
 import com.manbo.modules.interview.dto.InterviewDetailDTO;
 import com.manbo.modules.interview.dto.InterviewQuestionDTO;
 import com.manbo.modules.interview.mapper.InterviewMapper;
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.model.InterviewSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,7 +17,6 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * 面试历史服务
@@ -38,12 +37,7 @@ public class InterviewHistoryService {
      */
     @Transactional(readOnly = true)
     public InterviewDetailDTO getInterviewDetail(String sessionId) {
-        Optional<InterviewSession> sessionOpt = interviewPersistenceService.findBySessionId(sessionId);
-        if (sessionOpt.isEmpty()) {
-            throw new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND);
-        }
-
-        InterviewSession session = sessionOpt.get();
+        InterviewSession session = interviewPersistenceService.getOwnedSessionOrThrow(sessionId);
 
         // 解析JSON字段
         List<Object> questions = parseJson(session.getQuestionsJson(), new TypeReference<>() {
@@ -85,7 +79,7 @@ public class InterviewHistoryService {
      */
     private List<InterviewDetailDTO.AnswerDetailDTO> buildAnswerDetailList(
             List<InterviewQuestionDTO> allQuestions,
-            List<InterviewAnswerEntity> answers
+            List<InterviewAnswer> answers
     ) {
         if (allQuestions == null || allQuestions.isEmpty()) {
             // 如果没有题目数据，回退到仅显示已回答的题目
@@ -93,9 +87,9 @@ public class InterviewHistoryService {
         }
 
         // 将答案按 questionIndex 索引
-        java.util.Map<Integer, InterviewAnswerEntity> answerMap = answers.stream()
+        java.util.Map<Integer, InterviewAnswer> answerMap = answers.stream()
                 .collect(java.util.stream.Collectors.toMap(
-                        InterviewAnswerEntity::getQuestionIndex,
+                        InterviewAnswer::getQuestionIndex,
                         a -> a,
                         (a1, a2) -> a1  // 如果有重复，取第一个
                 ));
@@ -103,7 +97,7 @@ public class InterviewHistoryService {
         // 遍历所有题目，构建完整的答案详情列表
         return allQuestions.stream()
                 .map(question -> {
-                    InterviewAnswerEntity answer = answerMap.get(question.questionIndex());
+                    InterviewAnswer answer = answerMap.get(question.questionIndex());
                     if (answer != null) {
                         // 用户已回答，使用答案数据
                         return interviewMapper.toAnswerDetailDTO(answer, extractKeyPoints(answer));
@@ -128,7 +122,7 @@ public class InterviewHistoryService {
     /**
      * 从 JSON 提取 keyPoints
      */
-    private List<String> extractKeyPoints(InterviewAnswerEntity answer) {
+    private List<String> extractKeyPoints(InterviewAnswer answer) {
         return parseJson(answer.getKeyPointsJson(), new TypeReference<>() {
         });
     }
@@ -152,12 +146,7 @@ public class InterviewHistoryService {
      * 导出面试报告为PDF
      */
     public byte[] exportInterviewPdf(String sessionId) {
-        Optional<InterviewSession> sessionOpt = interviewPersistenceService.findBySessionId(sessionId);
-        if (sessionOpt.isEmpty()) {
-            throw new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND);
-        }
-
-        InterviewSession session = sessionOpt.get();
+        InterviewSession session = interviewPersistenceService.getOwnedSessionOrThrow(sessionId);
         try {
             return pdfExportService.exportInterviewReport(session);
         } catch (Exception e) {

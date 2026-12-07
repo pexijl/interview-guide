@@ -8,10 +8,10 @@ import com.itextpdf.kernel.pdf.canvas.parser.data.IEventData;
 import com.itextpdf.kernel.pdf.canvas.parser.data.TextRenderInfo;
 import com.itextpdf.kernel.pdf.canvas.parser.listener.IEventListener;
 import com.manbo.common.model.SessionStatus;
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -93,7 +93,7 @@ class PdfInterviewBookmarksTest {
     InterviewSession session = session();
     session.setOverallScore(85);
     session.setOverallFeedback("本报告演示按面试官问题建立 PDF 书签，可在阅读器的目录栏点击问题复盘。");
-    InterviewAnswerEntity first = answer(0, "请介绍你的项目，并说明你负责的核心模块。",
+    InterviewAnswer first = answer(0, "请介绍你的项目，并说明你负责的核心模块。",
         "我负责 API 接口、缓存与异步任务。下面逐项说明项目中的设计与取舍。\n"
             + "针对每个模块，我会说明触发条件、处理步骤和验证结果。\n".repeat(35));
     first.setFeedback("回答覆盖了核心要点，建议结合实际失败场景说明设计取舍。");
@@ -170,7 +170,7 @@ class PdfInterviewBookmarksTest {
   @ParameterizedTest
   @MethodSource("noAnswers")
   @DisplayName("没有问答记录时应正常导出且不创建空目录")
-  void shouldNotCreateEmptyBookmarks(List<InterviewAnswerEntity> answers) throws IOException {
+  void shouldNotCreateEmptyBookmarks(List<InterviewAnswer> answers) throws IOException {
     InterviewSession session = session();
     session.setAnswers(answers);
 
@@ -181,14 +181,14 @@ class PdfInterviewBookmarksTest {
     }
   }
 
-  static Stream<List<InterviewAnswerEntity>> noAnswers() {
+  static Stream<List<InterviewAnswer>> noAnswers() {
     return Stream.of(null, List.of());
   }
 
   @Test
   @DisplayName("简历分析导出应保持原有行为，不创建面试问题书签")
   void shouldPreserveResumeAnalysisExport() throws IOException {
-    ResumeEntity resume = new ResumeEntity();
+    Resume resume = new Resume();
     resume.setOriginalFilename("resume.pdf");
     ResumeAnalysisResponse analysis = new ResumeAnalysisResponse(85, null,
         "正常简历摘要。", List.of(), List.of(), null);
@@ -207,8 +207,8 @@ class PdfInterviewBookmarksTest {
     return session;
   }
 
-  private InterviewAnswerEntity answer(int index, String question, String userAnswer) {
-    InterviewAnswerEntity answer = new InterviewAnswerEntity();
+  private InterviewAnswer answer(int index, String question, String userAnswer) {
+    InterviewAnswer answer = new InterviewAnswer();
     answer.setQuestionIndex(index);
     answer.setQuestion(question);
     answer.setUserAnswer(userAnswer);

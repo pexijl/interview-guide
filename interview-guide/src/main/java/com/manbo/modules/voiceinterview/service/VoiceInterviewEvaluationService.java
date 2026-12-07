@@ -8,8 +8,8 @@ import com.manbo.modules.evaluation.UnifiedEvaluationService;
 import com.manbo.modules.interview.skill.InterviewSkillService;
 import com.manbo.modules.voiceinterview.dto.VoiceEvaluationDetailDTO;
 import com.manbo.modules.voiceinterview.dto.VoiceEvaluationDetailDTO.AnswerDetail;
-import com.manbo.modules.voiceinterview.model.VoiceInterviewEvaluationEntity;
-import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewEvaluation;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewMessage;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewEvaluationRepository;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewMessageRepository;
@@ -51,9 +51,9 @@ public class VoiceInterviewEvaluationService {
             log.info("开始生成语音面试评估: sessionId={}", sessionId);
 
             VoiceInterviewSession session = getSession(sessionId);
-            List<VoiceInterviewMessageEntity> messages = messageRepository
+            List<VoiceInterviewMessage> messages = messageRepository
                     .findBySessionIdAndMessageTypeNotOrderBySequenceNumAsc(
-                            sessionId, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
+                            sessionId, VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY);
 
             if (messages.isEmpty()) {
                 log.warn("语音面试会话无对话记录，生成空评估结果: sessionId={}", sessionId);
@@ -81,21 +81,21 @@ public class VoiceInterviewEvaluationService {
     }
 
     public VoiceEvaluationDetailDTO getEvaluation(Long sessionId) {
-        VoiceInterviewEvaluationEntity evaluation = evaluationRepository.findBySessionId(sessionId)
+        VoiceInterviewEvaluation evaluation = evaluationRepository.findBySessionId(sessionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.VOICE_EVALUATION_NOT_FOUND,
                         "评估结果不存在: " + sessionId));
 
         return buildDetailDTO(evaluation);
     }
 
-    private List<QaRecord> buildQaRecords(List<VoiceInterviewMessageEntity> messages) {
+    private List<QaRecord> buildQaRecords(List<VoiceInterviewMessage> messages) {
         List<QaRecord> records = new ArrayList<>();
         int index = 0;
         PendingQuestion pendingQuestion = null;
 
-        for (VoiceInterviewMessageEntity msg : messages) {
-            String aiText = VoiceInterviewMessageEntity.trimToNull(msg.getAiGeneratedText());
-            String userText = VoiceInterviewMessageEntity.trimToNull(msg.getUserRecognizedText());
+        for (VoiceInterviewMessage msg : messages) {
+            String aiText = VoiceInterviewMessage.trimToNull(msg.getAiGeneratedText());
+            String userText = VoiceInterviewMessage.trimToNull(msg.getUserRecognizedText());
 
             if (pendingQuestion != null && userText != null) {
                 records.add(new QaRecord(
@@ -161,7 +161,7 @@ public class VoiceInterviewEvaluationService {
             List<EvaluationReport.QuestionEvaluation> questionItems = report.questionDetails();
             List<EvaluationReport.ReferenceAnswer> refAnswerItems = report.referenceAnswers();
 
-            VoiceInterviewEvaluationEntity entity = VoiceInterviewEvaluationEntity.builder()
+            VoiceInterviewEvaluation entity = VoiceInterviewEvaluation.builder()
                     .sessionId(sessionId)
                     .overallScore(report.overallScore())
                     .overallFeedback(report.overallFeedback())
@@ -185,8 +185,8 @@ public class VoiceInterviewEvaluationService {
     @Transactional
     public void saveEmptyEvaluationTransactional(Long sessionId, VoiceInterviewSession session) {
         try {
-            VoiceInterviewEvaluationEntity entity = evaluationRepository.findBySessionId(sessionId)
-                    .orElseGet(() -> VoiceInterviewEvaluationEntity.builder().sessionId(sessionId).build());
+            VoiceInterviewEvaluation entity = evaluationRepository.findBySessionId(sessionId)
+                    .orElseGet(() -> VoiceInterviewEvaluation.builder().sessionId(sessionId).build());
 
             entity.setOverallScore(null);
             entity.setOverallFeedback("本次语音面试未形成有效对话记录，暂无可评估内容。");
@@ -206,7 +206,7 @@ public class VoiceInterviewEvaluationService {
         }
     }
 
-    private VoiceEvaluationDetailDTO buildDetailDTO(VoiceInterviewEvaluationEntity entity) {
+    private VoiceEvaluationDetailDTO buildDetailDTO(VoiceInterviewEvaluation entity) {
         try {
             List<EvaluationReport.QuestionEvaluation> questionItems = objectMapper.readValue(
                     entity.getQuestionEvaluationsJson(),

@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
     indexes = {
         @Index(name = "idx_interview_answer_session_question", columnList = "session_id,question_index")
     })
-public class InterviewAnswerEntity {
+public class InterviewAnswer {
     
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -1,7 +1,7 @@
 package com.manbo.modules.knowledgebase.scheduler;
 
 import com.manbo.modules.knowledgebase.config.VectorizeRecoveryProperties;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.VectorStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.stream.VectorizeStreamProducer;
@@ -43,16 +43,16 @@ public class VectorizeRecoveryScheduler {
       return;
     }
     LocalDateTime now = LocalDateTime.now();
-    List<KnowledgeBaseEntity> stalePending = knowledgeBaseRepository.findStaleByVectorStatus(
+    List<KnowledgeBase> stalePending = knowledgeBaseRepository.findStaleByVectorStatus(
         VectorStatus.PENDING, now.minus(properties.getPendingThreshold()),
         PageRequest.of(0, properties.getBatchSize()));
-    for (KnowledgeBaseEntity kb : stalePending) {
+    for (KnowledgeBase kb : stalePending) {
       recover(kb.getId(), true);
     }
-    List<KnowledgeBaseEntity> staleProcessing = knowledgeBaseRepository.findStaleByVectorStatus(
+    List<KnowledgeBase> staleProcessing = knowledgeBaseRepository.findStaleByVectorStatus(
         VectorStatus.PROCESSING, now.minus(properties.getProcessingThreshold()),
         PageRequest.of(0, properties.getBatchSize()));
-    for (KnowledgeBaseEntity kb : staleProcessing) {
+    for (KnowledgeBase kb : staleProcessing) {
       // PROCESSING 无进展：先条件重置回 PENDING，再走统一的补投路径
       int reset = knowledgeBaseRepository.resetStaleVectorProcessing(
           kb.getId(), LocalDateTime.now().minus(properties.getProcessingThreshold()), LocalDateTime.now());
@@ -72,7 +72,7 @@ public class VectorizeRecoveryScheduler {
       }
     }
     knowledgeBaseRepository.incrementVectorRecoveryCount(kbId);
-    KnowledgeBaseEntity kb = knowledgeBaseRepository.findById(kbId).orElse(null);
+    KnowledgeBase kb = knowledgeBaseRepository.findById(kbId).orElse(null);
     if (kb == null) {
       return;
     }

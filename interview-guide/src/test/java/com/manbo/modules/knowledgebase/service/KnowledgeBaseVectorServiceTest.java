@@ -10,7 +10,7 @@ import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.ai.model.AiVendorType;
 import com.manbo.modules.knowledgebase.config.KnowledgeBaseVectorProperties;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.repository.VectorRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -911,8 +911,8 @@ class KnowledgeBaseVectorServiceTest {
             verifyNoInteractions(configResolver);
         }
 
-        private KnowledgeBaseEntity kbWithModel(Long id, Long embeddingModelId) {
-            KnowledgeBaseEntity kb = new KnowledgeBaseEntity();
+        private KnowledgeBase kbWithModel(Long id, Long embeddingModelId) {
+            KnowledgeBase kb = new KnowledgeBase();
             kb.setId(id);
             kb.setEmbeddingModelId(embeddingModelId);
             return kb;

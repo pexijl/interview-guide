@@ -5,11 +5,11 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.infrastructure.async.AbstractStreamConsumer;
+import com.manbo.modules.resume.model.Resume;
 import com.manbo.modules.resume.service.ResumeGradingService;
 import com.manbo.modules.resume.service.ResumeParseService;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
-import com.manbo.modules.resume.model.ResumeEntity;
 import com.manbo.modules.resume.repository.ResumeRepository;
 import com.manbo.modules.resume.service.ResumePersistenceService;
 import lombok.extern.slf4j.Slf4j;
@@ -119,7 +119,7 @@ public class AnalyzeStreamConsumer extends AbstractStreamConsumer<AnalyzeStreamC
     @Override
     protected void processBusiness(AnalyzePayload payload) {
         Long resumeId = payload.resumeId();
-        ResumeEntity resume = resumeRepository.findById(resumeId).orElse(null);
+        Resume resume = resumeRepository.findById(resumeId).orElse(null);
         if (resume == null) {
             log.warn("简历已被删除，跳过分析任务: resumeId={}", resumeId);
             return;
@@ -141,7 +141,7 @@ public class AnalyzeStreamConsumer extends AbstractStreamConsumer<AnalyzeStreamC
         ResumeAnalysisResponse analysis = gradingService.analyzeResume(resumeText);
         // LLM 分析完成心跳（单次外部调用，无循环；分析超时必须小于 PROCESSING 阈值）
         heartbeat(payload);
-        ResumeEntity latestResume = resumeRepository.findById(resumeId).orElse(null);
+        Resume latestResume = resumeRepository.findById(resumeId).orElse(null);
         if (latestResume == null) {
             log.warn("简历在分析期间被删除，跳过保存结果: resumeId={}", resumeId);
             return;

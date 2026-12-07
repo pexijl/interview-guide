@@ -2,7 +2,7 @@ package com.manbo.modules.interview.repository;
 
 import com.manbo.common.model.SessionStatus;
 import com.manbo.modules.interview.model.InterviewSession;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -29,12 +29,12 @@ public interface InterviewSessionRepository extends JpaRepository<InterviewSessi
      */
     @Query("SELECT s FROM InterviewSession s LEFT JOIN FETCH s.resume WHERE s.sessionId = :sessionId")
     Optional<InterviewSession> findBySessionIdWithResume(@Param("sessionId") String sessionId);
-    
+
     /**
      * 根据简历查找所有面试记录
      */
-    List<InterviewSession> findByResumeOrderByCreatedAtDesc(ResumeEntity resume);
-    
+    List<InterviewSession> findByResumeOrderByCreatedAtDesc(Resume resume);
+
     /**
      * 根据简历ID查找所有面试记录
      */
@@ -44,21 +44,21 @@ public interface InterviewSessionRepository extends JpaRepository<InterviewSessi
      * 根据简历ID查找最近的面试记录（用于历史题去重）
      */
     List<InterviewSession> findTop10ByResumeIdOrderByCreatedAtDesc(Long resumeId);
-    
+
     /**
      * 查找简历的未完成面试（CREATED或IN_PROGRESS状态）
      */
     Optional<InterviewSession> findFirstByResumeIdAndStatusInOrderByCreatedAtDesc(
-        Long resumeId, 
-        List<SessionStatus> statuses
+            Long resumeId,
+            List<SessionStatus> statuses
     );
-    
+
     /**
      * 根据简历ID和状态查找会话
      */
     Optional<InterviewSession> findByResumeIdAndStatusIn(
-        Long resumeId,
-        List<SessionStatus> statuses
+            Long resumeId,
+            List<SessionStatus> statuses
     );
 
     /**
@@ -75,4 +75,19 @@ public interface InterviewSessionRepository extends JpaRepository<InterviewSessi
      * 根据 resumeId + skillId 查找最近的面试记录（精确匹配）
      */
     List<InterviewSession> findTop10ByResumeIdAndSkillIdOrderByCreatedAtDesc(Long resumeId, String skillId);
+
+    Optional<InterviewSession> findByUserIdAndRequestId(Long userId, String requestId);
+
+    List<InterviewSession> findByUserIdOrderByCreatedAtDesc(Long userId);
+
+    Optional<InterviewSession> findFirstByUserIdAndResumeIdAndStatusInOrderByCreatedAtDesc(
+            Long userId,
+            Long resumeId,
+            List<SessionStatus> statuses
+    );
+
+    List<InterviewSession> findTop10ByUserIdAndSkillIdOrderByCreatedAtDesc(Long userId, String skillId);
+
+    List<InterviewSession> findTop10ByUserIdAndResumeIdAndSkillIdOrderByCreatedAtDesc(
+            Long userId, Long resumeId, String skillId);
 }

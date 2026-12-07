@@ -18,10 +18,10 @@ import com.itextpdf.layout.properties.UnitValue;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.SessionStatus;
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -95,7 +95,7 @@ public class PdfExportService {
     /**
      * 导出简历分析报告为PDF
      */
-    public byte[] exportResumeAnalysis(ResumeEntity resume, ResumeAnalysisResponse analysis) {
+    public byte[] exportResumeAnalysis(Resume resume, ResumeAnalysisResponse analysis) {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         PdfWriter writer = new PdfWriter(baos);
         PdfDocument pdfDoc = new PdfDocument(writer);
@@ -263,7 +263,7 @@ public class PdfExportService {
         }
 
         // 问答详情
-        List<InterviewAnswerEntity> answers = session.getAnswers();
+        List<InterviewAnswer> answers = session.getAnswers();
         if (answers != null && !answers.isEmpty()) {
             PdfOutline questions = pdfDoc.getOutlines(false).addOutline("问答详情");
             questions.addDestination(new PdfStringDestination(QUESTIONS_DESTINATION));
@@ -273,8 +273,8 @@ public class PdfExportService {
             document.add(createSectionTitle("问答详情").setDestination(QUESTIONS_DESTINATION));
             int bookmarkIndex = 0;
 
-            for (InterviewAnswerEntity answer : answers.stream()
-                    .sorted(Comparator.comparingInt(InterviewAnswerEntity::getQuestionIndex)).toList()) {
+            for (InterviewAnswer answer : answers.stream()
+                    .sorted(Comparator.comparingInt(InterviewAnswer::getQuestionIndex)).toList()) {
                 String destination = "interview-question-" + bookmarkIndex++;
                 questions.addOutline(questionBookmarkTitle(answer))
                         .addDestination(new PdfStringDestination(destination));
@@ -304,7 +304,7 @@ public class PdfExportService {
         return baos.toByteArray();
     }
 
-    private String questionBookmarkTitle(InterviewAnswerEntity answer) {
+    private String questionBookmarkTitle(InterviewAnswer answer) {
         String number = "问题 " + (answer.getQuestionIndex() + 1);
         String question = answer.getQuestion() == null ? ""
                 : answer.getQuestion().replaceAll("(?U)\\s+", " ").trim();

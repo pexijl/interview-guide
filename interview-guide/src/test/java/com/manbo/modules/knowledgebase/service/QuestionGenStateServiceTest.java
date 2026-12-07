@@ -4,10 +4,7 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.modules.knowledgebase.config.QuestionGenerationConfig;
 import com.manbo.modules.knowledgebase.dto.QuestionGenStatusResponse;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestionEntity;
-import com.manbo.modules.knowledgebase.model.QuestionGenStatus;
-import com.manbo.modules.knowledgebase.model.VectorStatus;
+import com.manbo.modules.knowledgebase.model.*;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,7 +44,7 @@ class QuestionGenStateServiceTest {
     @Mock
     private KnowledgeBaseQuestionRepository questionRepository;
     private QuestionGenStateService service;
-    private KnowledgeBaseEntity kb;
+    private KnowledgeBase kb;
 
     private static QuestionGenerationConfig config() {
         return new QuestionGenerationConfig("mid", 5, 1, 3, "provider-x");
@@ -57,7 +54,7 @@ class QuestionGenStateServiceTest {
 
     @BeforeEach
     void setUp() {
-        kb = new KnowledgeBaseEntity();
+        kb = new KnowledgeBase();
         kb.setId(KB_ID);
         kb.setVectorStatus(VectorStatus.COMPLETED);
         kb.setQuestionGenStatus(QuestionGenStatus.NONE);
@@ -378,8 +375,8 @@ class QuestionGenStateServiceTest {
     void tc24_replaceQuestionsHappyPath() {
         kb.setQuestionGenStatus(QuestionGenStatus.PROCESSING);
         kb.setQuestionGenError("旧错误");
-        List<KnowledgeBaseQuestionEntity> questions = List.of(new KnowledgeBaseQuestionEntity(),
-                new KnowledgeBaseQuestionEntity());
+        List<KnowledgeBaseQuestion> questions = List.of(new KnowledgeBaseQuestion(),
+                new KnowledgeBaseQuestion());
 
         assertThat(service.replaceQuestionsAndComplete(KB_ID, TASK_ID, questions, 0)).isTrue();
 
@@ -400,7 +397,7 @@ class QuestionGenStateServiceTest {
         kb.setQuestionGenStatus(QuestionGenStatus.PROCESSING);
 
         assertThat(service.replaceQuestionsAndComplete(
-                KB_ID, TASK_ID, List.of(new KnowledgeBaseQuestionEntity(), new KnowledgeBaseQuestionEntity()), 3))
+                KB_ID, TASK_ID, List.of(new KnowledgeBaseQuestion(), new KnowledgeBaseQuestion()), 3))
                 .isTrue();
 
         assertThat(kb.getQuestionGenMessage()).isEqualTo("已生成 2 道题，跳过 3 道重复题");
@@ -415,7 +412,7 @@ class QuestionGenStateServiceTest {
         kb.setQuestionGenStatus(status);
 
         assertThat(service.replaceQuestionsAndComplete(
-                KB_ID, TASK_ID, List.of(new KnowledgeBaseQuestionEntity()), 0)).isFalse();
+                KB_ID, TASK_ID, List.of(new KnowledgeBaseQuestion()), 0)).isFalse();
 
         verify(questionRepository, never()).deleteByKnowledgeBaseId(anyLong());
         verify(questionRepository, never()).saveAll(any());
@@ -430,9 +427,9 @@ class QuestionGenStateServiceTest {
         kb.setQuestionGenStatus(QuestionGenStatus.PROCESSING);
 
         assertThat(service.replaceQuestionsAndComplete(
-                MISSING_ID, TASK_ID, List.of(new KnowledgeBaseQuestionEntity()), 0)).isFalse();
+                MISSING_ID, TASK_ID, List.of(new KnowledgeBaseQuestion()), 0)).isFalse();
         assertThat(service.replaceQuestionsAndComplete(
-                KB_ID, OTHER_TASK_ID, List.of(new KnowledgeBaseQuestionEntity()), 0)).isFalse();
+                KB_ID, OTHER_TASK_ID, List.of(new KnowledgeBaseQuestion()), 0)).isFalse();
 
         verify(questionRepository, never()).deleteByKnowledgeBaseId(anyLong());
         verify(questionRepository, never()).saveAll(any());

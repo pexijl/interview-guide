@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class VoiceInterviewMessageEntity {
+public class VoiceInterviewMessage {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

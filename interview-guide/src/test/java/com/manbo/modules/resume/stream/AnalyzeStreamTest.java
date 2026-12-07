@@ -4,7 +4,7 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.transaction.TransactionalExecutor;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import com.manbo.modules.resume.repository.ResumeRepository;
 import com.manbo.modules.resume.service.ResumeGradingService;
 import com.manbo.modules.resume.service.ResumeParseService;
@@ -58,8 +58,8 @@ class AnalyzeStreamTest {
         return new ResumeAnalysisResponse(0, null, null, null, null, null);
     }
 
-    private ResumeEntity resume(String resumeText, String storageKey, String filename) {
-        ResumeEntity resume = new ResumeEntity();
+    private Resume resume(String resumeText, String storageKey, String filename) {
+        Resume resume = new Resume();
         resume.setId(5L);
         resume.setResumeText(resumeText);
         resume.setStorageKey(storageKey);

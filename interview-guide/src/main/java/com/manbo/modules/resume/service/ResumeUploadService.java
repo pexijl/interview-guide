@@ -8,8 +8,8 @@ import com.manbo.common.transaction.TransactionalExecutor;
 import com.manbo.infrastructure.file.FileStorageService;
 import com.manbo.infrastructure.file.FileValidationService;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
+import com.manbo.modules.resume.model.Resume;
 import com.manbo.modules.resume.stream.AnalyzeStreamProducer;
-import com.manbo.modules.resume.model.ResumeEntity;
 import com.manbo.modules.resume.repository.ResumeRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,7 +61,7 @@ public class ResumeUploadService {
         validateContentType(contentType);
 
         // 3. 检查简历是否已存在（去重）
-        Optional<ResumeEntity> existingResume = persistenceService.findExistingResume(file);
+        Optional<Resume> existingResume = persistenceService.findExistingResume(file);
         if (existingResume.isPresent()) {
             log.info("简历上传处理完成（重复）: {} - 耗时: {}ms",
                     fileName, System.currentTimeMillis() - startTime);
@@ -85,7 +85,7 @@ public class ResumeUploadService {
                 fileKey, System.currentTimeMillis() - storageStart);
 
         // 6. 保存简历到数据库（状态为 PENDING）；失败时按 fileKey 补偿删除孤儿对象（简历是先解析再上传，补偿只包在 S3 成功之后）
-        ResumeEntity savedResume;
+        Resume savedResume;
         try {
             savedResume = persistenceService.saveResume(file, resumeText, fileKey, fileUrl);
         } catch (Exception dbError) {
@@ -149,7 +149,7 @@ public class ResumeUploadService {
     /**
      * 处理重复简历
      */
-    private Map<String, Object> handleDuplicateResume(ResumeEntity resume) {
+    private Map<String, Object> handleDuplicateResume(Resume resume) {
         log.info("检测到重复简历，返回历史分析结果: resumeId={}", resume.getId());
 
         // 获取历史分析结果
@@ -192,13 +192,12 @@ public class ResumeUploadService {
      * @param resumeId 简历ID
      */
     public void reanalyze(Long resumeId) {
-        resumeRepository.findById(resumeId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESUME_NOT_FOUND, "简历不存在"));
+        persistenceService.getOwnedResumeOrThrow(resumeId);
 
         log.info("开始重新分析简历: resumeId={}", resumeId);
 
         transactionalExecutor.run(() -> {
-            ResumeEntity resume = resumeRepository.findById(resumeId)
+            Resume resume = resumeRepository.findById(resumeId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.RESUME_NOT_FOUND, "简历不存在"));
             resume.setAnalyzeStatus(AsyncTaskStatus.PENDING);
             resume.setAnalyzeError(null);

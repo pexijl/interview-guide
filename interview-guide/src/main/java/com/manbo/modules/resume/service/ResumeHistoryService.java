@@ -8,9 +8,9 @@ import com.manbo.modules.resume.mapper.ResumeMapper;
 import com.manbo.modules.interview.dto.InterviewHistoryItemDTO;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
 import com.manbo.modules.interview.service.InterviewPersistenceService;
-import com.manbo.modules.resume.model.ResumeAnalysisEntity;
+import com.manbo.modules.resume.model.Resume;
+import com.manbo.modules.resume.model.ResumeAnalysis;
 import com.manbo.modules.resume.dto.ResumeDetailDTO;
-import com.manbo.modules.resume.model.ResumeEntity;
 import com.manbo.modules.resume.dto.ResumeListItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,15 +43,15 @@ public class ResumeHistoryService {
      * 获取所有简历列表
      */
     public List<ResumeListItemDTO> getAllResumes() {
-        List<ResumeEntity> resumes = resumePersistenceService.findAllResumes();
+        List<Resume> resumes = resumePersistenceService.findAllResumes();
 
         return resumes.stream().map(resume -> {
             // 获取最新分析结果的分数
             Integer latestScore = null;
             LocalDateTime lastAnalyzedAt = null;
-            Optional<ResumeAnalysisEntity> analysisOpt = resumePersistenceService.getLatestAnalysis(resume.getId());
+            Optional<ResumeAnalysis> analysisOpt = resumePersistenceService.getLatestAnalysis(resume.getId());
             if (analysisOpt.isPresent()) {
-                ResumeAnalysisEntity analysis = analysisOpt.get();
+                ResumeAnalysis analysis = analysisOpt.get();
                 latestScore = analysis.getOverallScore();
                 lastAnalyzedAt = analysis.getAnalyzedAt();
             }
@@ -79,15 +79,10 @@ public class ResumeHistoryService {
      * 获取简历详情（包含分析历史）
      */
     public ResumeDetailDTO getResumeDetail(Long id) {
-        Optional<ResumeEntity> resumeOpt = resumePersistenceService.findById(id);
-        if (resumeOpt.isEmpty()) {
-            throw new BusinessException(ErrorCode.RESUME_NOT_FOUND);
-        }
-
-        ResumeEntity resume = resumeOpt.get();
+        Resume resume = resumePersistenceService.getOwnedResumeOrThrow(id);
 
         // 获取所有分析记录，使用 MapStruct 批量转换
-        List<ResumeAnalysisEntity> analyses = resumePersistenceService.findAnalysesByResumeId(id);
+        List<ResumeAnalysis> analyses = resumePersistenceService.findAnalysesByResumeId(id);
         List<ResumeDetailDTO.AnalysisHistoryDTO> analysisHistory = resumeMapper.toAnalysisHistoryDTOList(
             analyses,
             this::extractStrengths,
@@ -118,7 +113,7 @@ public class ResumeHistoryService {
     /**
      * 从 JSON 提取 strengths
      */
-    private List<String> extractStrengths(ResumeAnalysisEntity entity) {
+    private List<String> extractStrengths(ResumeAnalysis entity) {
         try {
             if (entity.getStrengthsJson() != null) {
                 return objectMapper.readValue(
@@ -136,7 +131,7 @@ public class ResumeHistoryService {
     /**
      * 从 JSON 提取 suggestions
      */
-    private List<Object> extractSuggestions(ResumeAnalysisEntity entity) {
+    private List<Object> extractSuggestions(ResumeAnalysis entity) {
         try {
             if (entity.getSuggestionsJson() != null) {
                 return objectMapper.readValue(
@@ -155,12 +150,8 @@ public class ResumeHistoryService {
      * 导出简历分析报告为PDF
      */
     public ExportResult exportAnalysisPdf(Long resumeId) {
-        Optional<ResumeEntity> resumeOpt = resumePersistenceService.findById(resumeId);
-        if (resumeOpt.isEmpty()) {
-            throw new BusinessException(ErrorCode.RESUME_NOT_FOUND);
-        }
+        Resume resume = resumePersistenceService.getOwnedResumeOrThrow(resumeId);
 
-        ResumeEntity resume = resumeOpt.get();
         Optional<ResumeAnalysisResponse> analysisOpt = resumePersistenceService.getLatestAnalysisAsDTO(resumeId);
         if (analysisOpt.isEmpty()) {
             throw new BusinessException(ErrorCode.RESUME_ANALYSIS_NOT_FOUND);

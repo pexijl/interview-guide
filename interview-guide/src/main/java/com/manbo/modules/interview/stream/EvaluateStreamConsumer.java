@@ -6,7 +6,7 @@ import com.manbo.infrastructure.async.AbstractStreamConsumer;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.interview.dto.InterviewQuestionDTO;
 import com.manbo.modules.interview.dto.InterviewReportDTO;
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.interview.repository.InterviewSessionRepository;
 import com.manbo.modules.interview.service.AnswerEvaluationService;
@@ -116,8 +116,8 @@ public class EvaluateStreamConsumer extends AbstractStreamConsumer<EvaluateStrea
                 }
         );
 
-        List<InterviewAnswerEntity> answers = persistenceService.findAnswersBySessionId(sessionId);
-        for (InterviewAnswerEntity answer : answers) {
+        List<InterviewAnswer> answers = persistenceService.findAnswersBySessionId(sessionId);
+        for (InterviewAnswer answer : answers) {
             int index = answer.getQuestionIndex();
             if (index >= 0 && index < questions.size()) {
                 InterviewQuestionDTO question = questions.get(index);

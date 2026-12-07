@@ -2,7 +2,7 @@ package com.manbo.modules.auth.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.modules.auth.model.UserEntity;
+import com.manbo.modules.auth.model.User;
 import com.manbo.modules.auth.model.UserRole;
 import com.manbo.modules.auth.repository.UserRepository;
 import com.manbo.modules.auth.security.AuthenticatedUser;
@@ -125,9 +125,9 @@ class AuthServiceTest {
 
             service.bootstrapAdminIfConfigured();
 
-            ArgumentCaptor<UserEntity> captor = ArgumentCaptor.forClass(UserEntity.class);
+            ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
             verify(userRepository).save(captor.capture());
-            UserEntity saved = captor.getValue();
+            User saved = captor.getValue();
             assertThat(saved.getUsername()).isEqualTo("admin");
             assertThat(saved.getPasswordHash()).isEqualTo(PASSWORD_HASH);
             assertThat(saved.getRole()).isEqualTo(UserRole.ADMIN);
@@ -145,7 +145,7 @@ class AuthServiceTest {
             service.bootstrapAdminIfConfigured();
 
             verify(userRepository).existsByUsername("admin");
-            ArgumentCaptor<UserEntity> captor = ArgumentCaptor.forClass(UserEntity.class);
+            ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
             verify(userRepository).save(captor.capture());
             assertThat(captor.getValue().getUsername()).isEqualTo("admin");
         }
@@ -244,8 +244,8 @@ class AuthServiceTest {
         void shouldAcceptPasswordOfMinLength() {
             when(userRepository.existsByUsername("alice")).thenReturn(false);
             when(passwordEncoder.encode("123456")).thenReturn(PASSWORD_HASH);
-            when(userRepository.save(any(UserEntity.class))).thenAnswer(invocation -> {
-                UserEntity entity = invocation.getArgument(0);
+            when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+                User entity = invocation.getArgument(0);
                 entity.setId(1L);
                 return entity;
             });
@@ -287,9 +287,9 @@ class AuthServiceTest {
             assertThat(response.username()).isEqualTo("alice");
             assertThat(response.role()).isEqualTo(UserRole.USER);
 
-            ArgumentCaptor<UserEntity> captor = ArgumentCaptor.forClass(UserEntity.class);
+            ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
             verify(userRepository).save(captor.capture());
-            UserEntity saved = captor.getValue();
+            User saved = captor.getValue();
             assertThat(saved.getUsername()).isEqualTo("alice");
             assertThat(saved.getPasswordHash()).isEqualTo(PASSWORD_HASH);
             assertThat(saved.getRole()).isEqualTo(UserRole.USER);
@@ -315,8 +315,8 @@ class AuthServiceTest {
             String padded = "  " + RAW_PASSWORD + "  ";
             when(userRepository.existsByUsername("alice")).thenReturn(false);
             when(passwordEncoder.encode(padded)).thenReturn(PASSWORD_HASH);
-            when(userRepository.save(any(UserEntity.class))).thenAnswer(invocation -> {
-                UserEntity entity = invocation.getArgument(0);
+            when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+                User entity = invocation.getArgument(0);
                 entity.setId(7L);
                 return entity;
             });
@@ -325,7 +325,7 @@ class AuthServiceTest {
             service.register("alice", padded);
 
             verify(passwordEncoder).encode(padded);
-            ArgumentCaptor<UserEntity> captor = ArgumentCaptor.forClass(UserEntity.class);
+            ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
             verify(userRepository).save(captor.capture());
             assertThat(captor.getValue().getPasswordHash())
                     .isEqualTo(PASSWORD_HASH)
@@ -349,8 +349,8 @@ class AuthServiceTest {
         private void stubRegisterSuccess(String username, Long id) {
             when(userRepository.existsByUsername(username)).thenReturn(false);
             when(passwordEncoder.encode(RAW_PASSWORD)).thenReturn(PASSWORD_HASH);
-            when(userRepository.save(any(UserEntity.class))).thenAnswer(invocation -> {
-                UserEntity entity = invocation.getArgument(0);
+            when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+                User entity = invocation.getArgument(0);
                 entity.setId(id);
                 return entity;
             });
@@ -499,8 +499,8 @@ class AuthServiceTest {
             verify(userRepository, never()).existsByUsername(any());
         }
 
-        private UserEntity user(boolean enabled, UserRole role) {
-            return UserEntity.builder()
+        private User user(boolean enabled, UserRole role) {
+            return User.builder()
                     .id(9L)
                     .username("alice")
                     .passwordHash(PASSWORD_HASH)
@@ -509,8 +509,8 @@ class AuthServiceTest {
                     .build();
         }
 
-        private UserEntity admin() {
-            return UserEntity.builder()
+        private User admin() {
+            return User.builder()
                     .id(1L)
                     .username("root")
                     .passwordHash(PASSWORD_HASH)

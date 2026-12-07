@@ -7,7 +7,7 @@ import com.manbo.modules.aiprovider.model.AiModel;
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
-import com.manbo.modules.auth.model.UserEntity;
+import com.manbo.modules.auth.model.User;
 import com.manbo.modules.auth.model.UserRole;
 import com.manbo.modules.auth.repository.UserRepository;
 import com.manbo.modules.auth.security.AuthenticatedUser;
@@ -118,7 +118,7 @@ class AiProviderVersionPostgresIT {
         providerConfigRepository.deleteAll();
         userRepository.deleteAll();
 
-        UserEntity admin = userRepository.saveAndFlush(UserEntity.builder()
+        User admin = userRepository.saveAndFlush(User.builder()
                 .username("it-admin")
                 .passwordHash(TEST_PASSWORD_HASH)
                 .role(UserRole.ADMIN)
@@ -265,7 +265,7 @@ class AiProviderVersionPostgresIT {
     @Test
     @DisplayName("RBAC：非管理员调用 setSystemDefaultModel 返回 403")
     void nonAdmin_cannotSwitchSystemDefaultModel() {
-        UserEntity normal = createUser("it-normal", UserRole.USER);
+        User normal = createUser("it-normal", UserRole.USER);
         AiProviderConfig provider = providerConfigRepository.saveAndFlush(AiProviderConfig.builder()
                 .scope(AiScope.SYSTEM)
                 .providerCode("rbac-system")
@@ -298,7 +298,7 @@ class AiProviderVersionPostgresIT {
     @DisplayName("RBAC：用户 B 读取用户 A 的私有供应商配置返回 403")
     void crossUser_readPrivateProvider_isForbidden() {
         AiProviderConfig privateProvider = createPrivateProvider("owner-a", "private-a");
-        UserEntity other = createUser("other-b", UserRole.USER);
+        User other = createUser("other-b", UserRole.USER);
 
         authenticate(new AuthenticatedUser(other.getId(), other.getUsername(), UserRole.USER));
 
@@ -313,7 +313,7 @@ class AiProviderVersionPostgresIT {
     @DisplayName("RBAC：用户 B 修改用户 A 的私有供应商配置返回 403")
     void crossUser_writePrivateProvider_isForbidden() {
         AiProviderConfig privateProvider = createPrivateProvider("owner-c", "private-c");
-        UserEntity other = createUser("other-d", UserRole.USER);
+        User other = createUser("other-d", UserRole.USER);
 
         authenticate(new AuthenticatedUser(other.getId(), other.getUsername(), UserRole.USER));
 
@@ -410,8 +410,8 @@ class AiProviderVersionPostgresIT {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    private UserEntity createUser(String username, UserRole role) {
-        return userRepository.saveAndFlush(UserEntity.builder()
+    private User createUser(String username, UserRole role) {
+        return userRepository.saveAndFlush(User.builder()
                 .username(username)
                 .passwordHash(TEST_PASSWORD_HASH)
                 .role(role)
@@ -423,7 +423,7 @@ class AiProviderVersionPostgresIT {
      * 建一个 USER 作用域、归属指定用户名的私有供应商（绕过 Service 层校验直接落库）。
      */
     private AiProviderConfig createPrivateProvider(String ownerUsername, String providerCode) {
-        UserEntity owner = createUser(ownerUsername, UserRole.USER);
+        User owner = createUser(ownerUsername, UserRole.USER);
         return providerConfigRepository.saveAndFlush(AiProviderConfig.builder()
                 .scope(AiScope.USER)
                 .ownerUserId(owner.getId())

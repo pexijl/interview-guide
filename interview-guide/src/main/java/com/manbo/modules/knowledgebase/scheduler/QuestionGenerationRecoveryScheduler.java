@@ -1,6 +1,6 @@
 package com.manbo.modules.knowledgebase.scheduler;
 
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.QuestionGenStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.service.QuestionGenStateService;
@@ -36,9 +36,9 @@ public class QuestionGenerationRecoveryScheduler {
   }
 
   private void recoverQueued(LocalDateTime threshold) {
-    List<KnowledgeBaseEntity> tasks = knowledgeBaseRepository
+    List<KnowledgeBase> tasks = knowledgeBaseRepository
         .findStaleQuestionGenerationTasks(QuestionGenStatus.QUEUED, threshold);
-    for (KnowledgeBaseEntity task : tasks) {
+    for (KnowledgeBase task : tasks) {
       String taskId = task.getQuestionGenTaskId();
       if (taskId != null
           && stateService.touchQueuedForRecovery(task.getId(), taskId, threshold)) {
@@ -49,9 +49,9 @@ public class QuestionGenerationRecoveryScheduler {
   }
 
   private void recoverProcessing(LocalDateTime threshold) {
-    List<KnowledgeBaseEntity> tasks = knowledgeBaseRepository
+    List<KnowledgeBase> tasks = knowledgeBaseRepository
         .findStaleQuestionGenerationTasks(QuestionGenStatus.PROCESSING, threshold);
-    for (KnowledgeBaseEntity task : tasks) {
+    for (KnowledgeBase task : tasks) {
       String taskId = task.getQuestionGenTaskId();
       if (taskId != null
           && stateService.resetStaleProcessing(task.getId(), taskId, threshold)) {

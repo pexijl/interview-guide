@@ -10,13 +10,13 @@ import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.constant.PromptSecurityConstants;
 import com.manbo.modules.knowledgebase.config.QuestionGenerationConfig;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseQuestionFollowUpDTO;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestionEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
+import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestion;
 import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestionStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository.CategoryCount;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
-import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.prompt.PromptTemplate;
@@ -71,7 +71,7 @@ public class KnowledgeBaseQuestionGenerationService {
             String taskId,
             QuestionGenerationConfig config
     ) {
-        KnowledgeBaseEntity kb = knowledgeBaseRepository.findById(kbId)
+        KnowledgeBase kb = knowledgeBaseRepository.findById(kbId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND));
 
         // 再次确认任务ID匹配
@@ -118,7 +118,7 @@ public class KnowledgeBaseQuestionGenerationService {
     }
 
     private QuestionListDTO callLlm(
-            KnowledgeBaseEntity kb,
+            KnowledgeBase kb,
             String aiProvider,
             String difficulty,
             int questionCount,
@@ -168,13 +168,13 @@ public class KnowledgeBaseQuestionGenerationService {
     }
 
     private GenerationBatch buildEntities(
-            KnowledgeBaseEntity kb,
+            KnowledgeBase kb,
             String difficulty,
             String sourceContext,
             int followUpCount,
             QuestionListDTO generated
     ) {
-        List<KnowledgeBaseQuestionEntity> entities = new ArrayList<>();
+        List<KnowledgeBaseQuestion> entities = new ArrayList<>();
         Set<String> batchKeys = new LinkedHashSet<>();
         int skippedCount = 0;
         for (QuestionDTO dto : generated.questions()) {
@@ -189,9 +189,9 @@ public class KnowledgeBaseQuestionGenerationService {
                 continue;
             }
             String category = normalizeCategory(dto.category(), kb.getName());
-            KnowledgeBaseQuestionEntity entity = new KnowledgeBaseQuestionEntity();
+            KnowledgeBaseQuestion entity = new KnowledgeBaseQuestion();
             entity.setKnowledgeBase(kb);
-            entity.setSkillId(KnowledgeBaseQuestionEntity.DEFAULT_SKILL_ID);
+            entity.setSkillId(KnowledgeBaseQuestion.DEFAULT_SKILL_ID);
             entity.setDifficulty(difficulty);
             entity.setType(trimToNull(dto.type()));
             entity.setCategory(category);
@@ -209,7 +209,7 @@ public class KnowledgeBaseQuestionGenerationService {
         return new GenerationBatch(entities, skippedCount);
     }
 
-    private String buildGenerationContext(KnowledgeBaseEntity kb) {
+    private String buildGenerationContext(KnowledgeBase kb) {
         List<Document> docs = new ArrayList<>();
         Set<String> seenTexts = new LinkedHashSet<>();
         for (String query : buildGenerationQueries()) {
@@ -265,7 +265,7 @@ public class KnowledgeBaseQuestionGenerationService {
         List<String> questions = questionRepository
                 .findTop20ByKnowledgeBase_IdAndDifficultyOrderByUpdatedAtDesc(knowledgeBaseId, difficulty)
                 .stream()
-                .map(KnowledgeBaseQuestionEntity::getQuestion)
+                .map(KnowledgeBaseQuestion::getQuestion)
                 .filter(question -> question != null && !question.isBlank())
                 .map(question -> "- " + question.trim())
                 .toList();
@@ -294,7 +294,7 @@ public class KnowledgeBaseQuestionGenerationService {
     }
 
     private String trimToNull(String value) {
-        return VoiceInterviewMessageEntity.trimToNull(value);
+        return VoiceInterviewMessage.trimToNull(value);
     }
 
     private String normalizeQuestionKey(String question) {
@@ -364,7 +364,7 @@ public class KnowledgeBaseQuestionGenerationService {
     }
 
     private record GenerationBatch(
-            List<KnowledgeBaseQuestionEntity> questions,
+            List<KnowledgeBaseQuestion> questions,
             int skippedCount
     ) {
     }

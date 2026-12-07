@@ -1,6 +1,6 @@
 package com.manbo.rag;
 
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.VectorStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.service.KnowledgeBaseQueryService;
@@ -510,19 +510,19 @@ class RagEvaluationTest {
   private Map<String, Integer> vectorizeFixtures(Map<String, String> fixtureContents) {
     Map<String, Integer> chunkCounts = new LinkedHashMap<>();
     fixtureContents.forEach((fixture, content) -> {
-      KnowledgeBaseEntity kb = new KnowledgeBaseEntity();
+      KnowledgeBase kb = new KnowledgeBase();
       kb.setName("rag-eval-" + fixture);
       kb.setOriginalFilename(fixture);
       kb.setFileHash("rag-eval-" + RUN_ID + "-" + fixture);
       kb.setContentType("text/markdown");
       kb.setFileSize((long) content.length());
       kb.setVectorStatus(VectorStatus.PENDING);
-      KnowledgeBaseEntity saved = knowledgeBaseRepository.save(kb);
+      KnowledgeBase saved = knowledgeBaseRepository.save(kb);
       vectorService.vectorizeAndStore(saved.getId(), content);
       fixtureKbIds.put(fixture, saved.getId());
       // 使用生产链路真实写入的 chunkCount（由向量化快照更新），保证与 chunk-size 配置一致
       int chunks = knowledgeBaseRepository.findById(saved.getId())
-          .map(KnowledgeBaseEntity::getChunkCount).orElse(0);
+          .map(KnowledgeBase::getChunkCount).orElse(0);
       chunkCounts.put(fixture, chunks);
     });
     return chunkCounts;

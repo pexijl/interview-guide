@@ -7,10 +7,13 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "interview_schedule")
 @Data
-public class InterviewScheduleEntity {
+public class InterviewSchedule {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
 
     @Column(name = "company_name", nullable = false)
     private String companyName;

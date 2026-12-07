@@ -7,8 +7,8 @@ import com.manbo.infrastructure.ai.gateway.AiChatRequest;
 import com.manbo.infrastructure.ai.gateway.AiGatewayService;
 import com.manbo.modules.knowledgebase.config.QuestionGenerationConfig;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseQuestionFollowUpDTO;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestionEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
+import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestion;
 import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestionStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository.CategoryCount;
@@ -60,7 +60,7 @@ class KnowledgeBaseQuestionGenerationServiceTest {
     @Mock
     private QuestionGenStateService stateService;
     private KnowledgeBaseQuestionGenerationService service;
-    private KnowledgeBaseEntity kb;
+    private KnowledgeBase kb;
 
     private static QuestionGenerationConfig config(
             String difficulty, int questionCount, int followUpCount, int categoryLimit) {
@@ -73,8 +73,8 @@ class KnowledgeBaseQuestionGenerationServiceTest {
         return new Document(text);
     }
 
-    private static KnowledgeBaseQuestionEntity questionEntity(String question) {
-        KnowledgeBaseQuestionEntity entity = new KnowledgeBaseQuestionEntity();
+    private static KnowledgeBaseQuestion questionEntity(String question) {
+        KnowledgeBaseQuestion entity = new KnowledgeBaseQuestion();
         entity.setQuestion(question);
         return entity;
     }
@@ -98,7 +98,7 @@ class KnowledgeBaseQuestionGenerationServiceTest {
 
     @BeforeEach
     void setUp() {
-        kb = new KnowledgeBaseEntity();
+        kb = new KnowledgeBase();
         kb.setId(KB_ID);
         kb.setName("Java 面试手册");
         kb.setFileHash("hash-abc");
@@ -359,11 +359,11 @@ class KnowledgeBaseQuestionGenerationServiceTest {
 
         service.executeGeneration(KB_ID, TASK_ID, config("mid", 3, 2, 3));
 
-        List<KnowledgeBaseQuestionEntity> questions = capturedQuestions();
+        List<KnowledgeBaseQuestion> questions = capturedQuestions();
         assertThat(questions).hasSize(1);
-        KnowledgeBaseQuestionEntity entity = questions.get(0);
+        KnowledgeBaseQuestion entity = questions.get(0);
         assertThat(entity.getKnowledgeBase()).isSameAs(kb);
-        assertThat(entity.getSkillId()).isEqualTo(KnowledgeBaseQuestionEntity.DEFAULT_SKILL_ID);
+        assertThat(entity.getSkillId()).isEqualTo(KnowledgeBaseQuestion.DEFAULT_SKILL_ID);
         assertThat(entity.getDifficulty()).isEqualTo("mid");
         assertThat(entity.getStatus()).isEqualTo(KnowledgeBaseQuestionStatus.DRAFT);
         assertThat(entity.getType()).isEqualTo("REDIS");
@@ -396,7 +396,7 @@ class KnowledgeBaseQuestionGenerationServiceTest {
         service.executeGeneration(KB_ID, TASK_ID, config("mid", 3, 1, 3));
 
         assertThat(capturedQuestions())
-                .extracting(KnowledgeBaseQuestionEntity::getQuestion)
+                .extracting(KnowledgeBaseQuestion::getQuestion)
                 .containsExactly("什么是 Redis？", "Redis 的持久化方式有哪些？");
         assertThat(capturedSkippedCount()).isEqualTo(2);
     }
@@ -409,7 +409,7 @@ class KnowledgeBaseQuestionGenerationServiceTest {
         service.executeGeneration(KB_ID, TASK_ID, config("mid", 3, 1, 3));
 
         assertThat(capturedQuestions())
-                .extracting(KnowledgeBaseQuestionEntity::getCategory)
+                .extracting(KnowledgeBaseQuestion::getCategory)
                 .containsExactly("Java 面试手册", "Java 面试手册");
     }
 
@@ -422,7 +422,7 @@ class KnowledgeBaseQuestionGenerationServiceTest {
         service.executeGeneration(KB_ID, TASK_ID, config("mid", 3, 1, 3));
 
         assertThat(capturedQuestions())
-                .extracting(KnowledgeBaseQuestionEntity::getCategory)
+                .extracting(KnowledgeBaseQuestion::getCategory)
                 .containsExactly("未分类", "未分类");
     }
 
@@ -440,7 +440,7 @@ class KnowledgeBaseQuestionGenerationServiceTest {
 
         service.executeGeneration(KB_ID, TASK_ID, config("mid", 3, 1, 3));
 
-        KnowledgeBaseQuestionEntity entity = capturedQuestions().get(0);
+        KnowledgeBaseQuestion entity = capturedQuestions().get(0);
         assertThat(entity.getFollowUpsJson()).isEqualTo(objectMapper.writeValueAsString(List.of(
                 new KnowledgeBaseQuestionFollowUpDTO("追问一", null, List.of(), null))));
         assertThat(entity.getType()).isNull();
@@ -532,8 +532,8 @@ class KnowledgeBaseQuestionGenerationServiceTest {
     }
 
     @SuppressWarnings("unchecked")
-    private List<KnowledgeBaseQuestionEntity> capturedQuestions() {
-        ArgumentCaptor<List<KnowledgeBaseQuestionEntity>> captor = ArgumentCaptor.forClass(List.class);
+    private List<KnowledgeBaseQuestion> capturedQuestions() {
+        ArgumentCaptor<List<KnowledgeBaseQuestion>> captor = ArgumentCaptor.forClass(List.class);
         verify(stateService).replaceQuestionsAndComplete(eq(KB_ID), eq(TASK_ID), captor.capture(), anyInt());
         return captor.getValue();
     }

@@ -10,10 +10,10 @@ import com.itextpdf.kernel.pdf.canvas.parser.data.IEventData;
 import com.itextpdf.kernel.pdf.canvas.parser.data.TextRenderInfo;
 import com.itextpdf.kernel.pdf.canvas.parser.listener.IEventListener;
 import com.manbo.common.model.SessionStatus;
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +40,7 @@ class PdfExportServiceTest {
     session.setOverallFeedback("总体评价：" + symbols);
     session.setStrengthsJson("[\"优势：" + symbols + "\"]");
     session.setImprovementsJson("[\"改进：" + symbols + "\"]");
-    InterviewAnswerEntity answer = new InterviewAnswerEntity();
+    InterviewAnswer answer = new InterviewAnswer();
     answer.setQuestionIndex(0);
     answer.setQuestion("问题：" + symbols);
     answer.setUserAnswer("回答：" + symbols);
@@ -96,7 +96,7 @@ class PdfExportServiceTest {
   @Test
   @DisplayName("简历分析报告也应保留带圈编号及普通中英文内容")
   void shouldPreserveNumberedSymbolsInResumeAnalysis() throws IOException {
-    ResumeEntity resume = new ResumeEntity();
+    Resume resume = new Resume();
     resume.setOriginalFilename("Java简历.pdf");
     ResumeAnalysisResponse analysis = new ResumeAnalysisResponse(85,
         new ResumeAnalysisResponse.ScoreDetail(10, 12, 18, 8, 37),

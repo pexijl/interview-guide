@@ -1,7 +1,7 @@
 package com.manbo.modules.knowledgebase.stream;
 
 import com.manbo.modules.knowledgebase.config.VectorizeRecoveryProperties;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.VectorStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.scheduler.VectorizeRecoveryScheduler;
@@ -45,8 +45,8 @@ class VectorizeRecoverySchedulerTest {
     scheduler = new VectorizeRecoveryScheduler(knowledgeBaseRepository, producer, properties);
   }
 
-  private KnowledgeBaseEntity kb(long id, int recoveryCount) {
-    KnowledgeBaseEntity kb = new KnowledgeBaseEntity();
+  private KnowledgeBase kb(long id, int recoveryCount) {
+    KnowledgeBase kb = new KnowledgeBase();
     kb.setId(id);
     kb.setVectorRecoveryCount(recoveryCount);
     return kb;

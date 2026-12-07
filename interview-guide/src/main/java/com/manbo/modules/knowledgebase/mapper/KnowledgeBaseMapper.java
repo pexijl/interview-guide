@@ -1,6 +1,6 @@
 package com.manbo.modules.knowledgebase.mapper;
 
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseListItemDTO;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingConstants;
@@ -21,11 +21,11 @@ public interface KnowledgeBaseMapper {
     /**
      * 将知识库实体转换为列表项DTO
      */
-    KnowledgeBaseListItemDTO toListItemDTO(KnowledgeBaseEntity entity);
+    KnowledgeBaseListItemDTO toListItemDTO(KnowledgeBase entity);
     
     /**
      * 将知识库实体列表转换为列表项DTO列表
      */
-    List<KnowledgeBaseListItemDTO> toListItemDTOList(List<KnowledgeBaseEntity> entities);
+    List<KnowledgeBaseListItemDTO> toListItemDTOList(List<KnowledgeBase> entities);
 }
 

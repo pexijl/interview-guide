@@ -1,10 +1,8 @@
 package com.manbo.modules.resume.service;
 
-import com.manbo.common.exception.BusinessException;
-import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.file.FileStorageService;
 import com.manbo.modules.interview.service.InterviewPersistenceService;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,11 +28,9 @@ public class ResumeDeleteService {
      */
     public void deleteResume(Long id) {
         log.info("收到删除简历请求: id={}", id);
-        
-        // 获取简历信息（用于删除存储文件）
-        ResumeEntity resume = persistenceService.findById(id)
-            .orElseThrow(() -> new BusinessException(
-                ErrorCode.RESUME_NOT_FOUND));
+
+        // 获取并校验简历归属
+        Resume resume = persistenceService.getOwnedResumeOrThrow(id);
         
         // 1. 删除存储的文件（FileStorageService 已内置存在性检查）
         try {

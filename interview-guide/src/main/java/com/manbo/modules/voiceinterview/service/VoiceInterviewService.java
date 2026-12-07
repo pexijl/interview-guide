@@ -6,12 +6,14 @@ import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.infrastructure.ai.runtime.AiUserScope;
 import com.manbo.modules.aiprovider.service.CurrentUserContext;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
+import com.manbo.modules.resume.service.ResumePersistenceService;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.dto.CreateSessionRequest;
 import com.manbo.modules.voiceinterview.dto.SessionMetaDTO;
 import com.manbo.modules.voiceinterview.dto.SessionResponseDTO;
 import com.manbo.modules.voiceinterview.dto.VoiceInterviewMessageDTO;
-import com.manbo.modules.voiceinterview.model.VoiceInterviewMessageEntity;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewMessage;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSessionStatus;
 import com.manbo.modules.voiceinterview.repository.VoiceInterviewEvaluationRepository;
@@ -60,12 +62,17 @@ public class VoiceInterviewService {
     private final RedissonClient redissonClient;
     private final VoiceInterviewProperties properties;
     private final VoiceEvaluateStreamProducer voiceEvaluateStreamProducer;
+    private final ResourceOwnershipGuard ownershipGuard;
+    private final ResumePersistenceService resumePersistenceService;
 
     /**
      * 创建新的语音面试会话
      */
     @Transactional
     public SessionResponseDTO createSession(CreateSessionRequest request) {
+        if (request.getResumeId() != null) {
+            resumePersistenceService.getOwnedResumeOrThrow(request.getResumeId());
+        }
         String effectiveSkillId = request.getSkillId() != null ? request.getSkillId() : InterviewDefaults.SKILL_ID;
         String effectiveLlmProvider = (request.getAiProvider() != null && !request.getAiProvider().isBlank())
                 ? request.getAiProvider()
@@ -115,7 +122,6 @@ public class VoiceInterviewService {
     }
 
     /**
-     * End interview session and update status
      * 结束面试会话并更新状态
      *
      * @param sessionId Session ID (String format, will be converted to Long)
@@ -123,7 +129,7 @@ public class VoiceInterviewService {
     @Transactional
     public void endSession(String sessionId) {
         Long sessionIdLong = parseSessionId(sessionId);
-        VoiceInterviewSession session = getSession(sessionIdLong);
+        VoiceInterviewSession session = getOwnedSessionOrThrow(sessionIdLong);
 
         if (session == null) {
             log.warn("Session not found: {}", sessionId);
@@ -244,8 +250,8 @@ public class VoiceInterviewService {
             return;
         }
 
-        String normalizedUserText = VoiceInterviewMessageEntity.trimToNull(userText);
-        String normalizedAiText = VoiceInterviewMessageEntity.trimToNull(aiText);
+        String normalizedUserText = VoiceInterviewMessage.trimToNull(userText);
+        String normalizedAiText = VoiceInterviewMessage.trimToNull(aiText);
 
         boolean answerAttached = normalizedUserText != null
                 && fillLatestUnansweredQuestion(sessionIdLong, normalizedUserText);
@@ -253,7 +259,7 @@ public class VoiceInterviewService {
             return;
         }
 
-        VoiceInterviewMessageEntity message = VoiceInterviewMessageEntity.builder()
+        VoiceInterviewMessage message = VoiceInterviewMessage.builder()
                 .sessionId(sessionIdLong)
                 .messageType("DIALOGUE")
                 .phase(session.getCurrentPhase())
@@ -290,19 +296,19 @@ public class VoiceInterviewService {
      * @param sessionId Session ID (String format)
      * @return List of messages ordered by sequence number
      */
-    public List<VoiceInterviewMessageEntity> getConversationHistory(String sessionId) {
+    public List<VoiceInterviewMessage> getConversationHistory(String sessionId) {
         Long sessionIdLong = parseSessionId(sessionId);
         return messageRepository.findBySessionIdAndMessageTypeNotOrderBySequenceNumAsc(
-                sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
+                sessionIdLong, VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY);
     }
 
     /**
      * 读取会话已持久化的上下文摘要行（message_type=SUMMARY）。无则空 Optional。
      */
-    public Optional<VoiceInterviewMessageEntity> loadSummaryRow(String sessionId) {
+    public Optional<VoiceInterviewMessage> loadSummaryRow(String sessionId) {
         Long sessionIdLong = parseSessionId(sessionId);
         return messageRepository.findFirstBySessionIdAndMessageTypeOrderBySequenceNumAsc(
-                sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
+                sessionIdLong, VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY);
     }
 
     /**
@@ -315,12 +321,12 @@ public class VoiceInterviewService {
         Long sessionIdLong = parseSessionId(sessionId);
         sessionRepository.findByIdForUpdate(sessionIdLong)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
-        VoiceInterviewMessageEntity row = messageRepository
+        VoiceInterviewMessage row = messageRepository
                 .findFirstBySessionIdAndMessageTypeOrderBySequenceNumAsc(
-                        sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
-                .orElseGet(() -> VoiceInterviewMessageEntity.builder()
+                        sessionIdLong, VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY)
+                .orElseGet(() -> VoiceInterviewMessage.builder()
                         .sessionId(sessionIdLong)
-                        .messageType(VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
+                        .messageType(VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY)
                         .sequenceNum(-1)
                         .build());
         Integer existingBoundary = row.getSummaryCoveredSequenceNum();
@@ -347,12 +353,12 @@ public class VoiceInterviewService {
         Long sessionIdLong = parseSessionId(sessionId);
         sessionRepository.findByIdForUpdate(sessionIdLong)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
-        VoiceInterviewMessageEntity row = messageRepository
+        VoiceInterviewMessage row = messageRepository
                 .findFirstBySessionIdAndMessageTypeOrderBySequenceNumAsc(
-                        sessionIdLong, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
-                .orElseGet(() -> VoiceInterviewMessageEntity.builder()
+                        sessionIdLong, VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY)
+                .orElseGet(() -> VoiceInterviewMessage.builder()
                         .sessionId(sessionIdLong)
-                        .messageType(VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY)
+                        .messageType(VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY)
                         .build());
         row.setAiGeneratedText(summary);
         row.setSequenceNum(-(coveredTurns + 1));
@@ -360,9 +366,10 @@ public class VoiceInterviewService {
     }
 
     /**
-     * Get conversation history as DTOs (for frontend)
+     *
      */
     public List<VoiceInterviewMessageDTO> getConversationHistoryDTO(String sessionId) {
+        getOwnedSessionOrThrow(parseSessionId(sessionId));
         return getConversationHistory(sessionId).stream()
                 .map(msg -> VoiceInterviewMessageDTO.builder()
                         .id(msg.getId())
@@ -378,19 +385,14 @@ public class VoiceInterviewService {
     }
 
     /**
-     * Pause interview session
      * 暂停面试会话
-     *
-     * @param sessionId Session ID
-     * @param reason    Pause reason (user_initiated or timeout)
      */
     @Transactional
     public void pauseSession(String sessionId, String reason) {
         Long sessionIdLong = parseSessionId(sessionId);
-
         VoiceInterviewSession session = sessionRepository.findById(sessionIdLong)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
-
+        ownershipGuard.assertOwnerOrAdmin(session.getUserId(), "语音面试会话");
         if (session.getStatus() != VoiceInterviewSessionStatus.IN_PROGRESS) {
             throw new BusinessException(ErrorCode.BAD_REQUEST,
                     "会话状态为 " + session.getStatus() + "，无法暂停"
@@ -407,19 +409,14 @@ public class VoiceInterviewService {
     }
 
     /**
-     * Resume interview session
      * 恢复面试会话
-     *
-     * @param sessionId Session ID
-     * @return SessionResponseDTO with WebSocket URL
      */
     @Transactional
     public SessionResponseDTO resumeSession(String sessionId) {
         Long sessionIdLong = parseSessionId(sessionId);
-
         VoiceInterviewSession session = sessionRepository.findById(sessionIdLong)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在: " + sessionId));
-
+        ownershipGuard.assertOwnerOrAdmin(session.getUserId(), "语音面试会话");
         if (session.getStatus() != VoiceInterviewSessionStatus.PAUSED) {
             throw new BusinessException(ErrorCode.BAD_REQUEST,
                     "会话状态为 " + session.getStatus() + "，无法恢复"
@@ -470,20 +467,10 @@ public class VoiceInterviewService {
     }
 
     /**
-     * Get session DTO by ID
      * 通过ID获取会话DTO
-     *
-     * @param sessionId Session ID as Long
-     * @return SessionResponseDTO with session details or null if not found
      */
     public SessionResponseDTO getSessionDTO(Long sessionId) {
-        VoiceInterviewSession session = getSession(sessionId);
-
-        if (session == null) {
-            return null;
-        }
-
-        return buildSessionResponse(session);
+        return buildSessionResponse(getOwnedSessionOrThrow(sessionId));
     }
 
     /**
@@ -559,10 +546,18 @@ public class VoiceInterviewService {
         };
     }
 
+    public VoiceInterviewSession getOwnedSessionOrThrow(Long sessionId) {
+        VoiceInterviewSession session = getSession(sessionId);
+        if (session == null) {
+            throw new BusinessException(ErrorCode.VOICE_SESSION_NOT_FOUND, "会话不存在: " + sessionId);
+        }
+        ownershipGuard.assertOwnerOrAdmin(session.getUserId(), "语音面试会话");
+        return session;
+    }
+
     // ==================== Private Helper Methods ====================
 
     /**
-     * Determine the first phase based on enabled phases
      * 根据启用的阶段确定第一个阶段
      */
     private VoiceInterviewSession.InterviewPhase determineFirstPhase(CreateSessionRequest request) {
@@ -618,7 +613,7 @@ public class VoiceInterviewService {
 
     private long countDialogueMessages(Long sessionId) {
         return messageRepository.countBySessionIdAndMessageTypeNot(
-                sessionId, VoiceInterviewMessageEntity.MESSAGE_TYPE_SUMMARY);
+                sessionId, VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY);
     }
 
     /**
@@ -644,7 +639,7 @@ public class VoiceInterviewService {
      */
     @Transactional
     public void triggerEvaluation(Long sessionId) {
-        VoiceInterviewSession session = getSession(sessionId);
+        VoiceInterviewSession session = getOwnedSessionOrThrow(sessionId);
         updateEvaluateStatus(sessionId, AsyncTaskStatus.PENDING, null);
         sendEvaluateTaskAfterCommit(sessionId, session != null ? session.getUserId() : null);
     }
@@ -673,9 +668,8 @@ public class VoiceInterviewService {
      */
     @Transactional
     public void deleteSession(Long sessionId) {
-        if (!sessionRepository.existsById(sessionId)) {
-            throw new BusinessException(ErrorCode.VOICE_SESSION_NOT_FOUND, "会话不存在: " + sessionId);
-        }
+        getOwnedSessionOrThrow(sessionId);
+        invalidateSessionCache(sessionId);
         evaluationRepository.findBySessionId(sessionId).ifPresent(evaluationRepository::delete);
         messageRepository.deleteBySessionId(sessionId);
         sessionRepository.deleteById(sessionId);

@@ -7,7 +7,7 @@ import com.manbo.infrastructure.ai.runtime.AiConfigResolver;
 import com.manbo.infrastructure.ai.runtime.AiRouteRequest;
 import com.manbo.infrastructure.ai.runtime.EmbeddingModelScope;
 import com.manbo.modules.knowledgebase.config.KnowledgeBaseVectorProperties;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.repository.VectorRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -289,14 +289,14 @@ public class KnowledgeBaseVectorService {
             return null;
         }
 
-        List<KnowledgeBaseEntity> kbs = knowledgeBaseRepository.findAllById(distinctIds);
+        List<KnowledgeBase> kbs = knowledgeBaseRepository.findAllById(distinctIds);
         if (kbs.isEmpty()) {
             return null;
         }
 
         Set<Long> boundModelIds = new LinkedHashSet<>();
         boolean hasUnbound = false;
-        for (KnowledgeBaseEntity kb : kbs) {
+        for (KnowledgeBase kb : kbs) {
             if (kb.getEmbeddingModelId() != null) {
                 boundModelIds.add(kb.getEmbeddingModelId());
             } else {

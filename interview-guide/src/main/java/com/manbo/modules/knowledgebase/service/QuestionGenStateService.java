@@ -4,10 +4,7 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.modules.knowledgebase.config.QuestionGenerationConfig;
 import com.manbo.modules.knowledgebase.dto.QuestionGenStatusResponse;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestionEntity;
-import com.manbo.modules.knowledgebase.model.QuestionGenStatus;
-import com.manbo.modules.knowledgebase.model.VectorStatus;
+import com.manbo.modules.knowledgebase.model.*;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +35,7 @@ public class QuestionGenStateService {
             Long knowledgeBaseId,
             QuestionGenerationConfig config
     ) {
-        KnowledgeBaseEntity kb = lockKnowledgeBase(knowledgeBaseId);
+        KnowledgeBase kb = lockKnowledgeBase(knowledgeBaseId);
         if (kb.getVectorStatus() != VectorStatus.COMPLETED) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "知识库尚未完成向量化");
         }
@@ -61,14 +58,14 @@ public class QuestionGenStateService {
 
     @Transactional(readOnly = true)
     public QuestionGenStatusResponse getStatus(Long knowledgeBaseId) {
-        KnowledgeBaseEntity kb = knowledgeBaseRepository.findById(knowledgeBaseId)
+        KnowledgeBase kb = knowledgeBaseRepository.findById(knowledgeBaseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND));
         return toResponse(kb, readConfigOrNull(kb.getQuestionGenConfig()));
     }
 
     @Transactional(readOnly = true)
     public QuestionGenerationConfig getConfig(Long knowledgeBaseId, String taskId) {
-        KnowledgeBaseEntity kb = knowledgeBaseRepository.findById(knowledgeBaseId)
+        KnowledgeBase kb = knowledgeBaseRepository.findById(knowledgeBaseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND));
         if (!taskId.equals(kb.getQuestionGenTaskId())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "题目生成任务已失效");
@@ -82,7 +79,7 @@ public class QuestionGenStateService {
 
     @Transactional(rollbackFor = Exception.class)
     public boolean tryMarkProcessing(Long knowledgeBaseId, String taskId) {
-        KnowledgeBaseEntity kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
+        KnowledgeBase kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
         if (!matches(kb, taskId, QuestionGenStatus.QUEUED)) {
             return false;
         }
@@ -94,7 +91,7 @@ public class QuestionGenStateService {
 
     @Transactional(rollbackFor = Exception.class)
     public boolean resetForRetry(Long knowledgeBaseId, String taskId) {
-        KnowledgeBaseEntity kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
+        KnowledgeBase kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
         if (!matches(kb, taskId, QuestionGenStatus.PROCESSING)) {
             return false;
         }
@@ -105,7 +102,7 @@ public class QuestionGenStateService {
 
     @Transactional(rollbackFor = Exception.class)
     public boolean markFailed(Long knowledgeBaseId, String taskId) {
-        KnowledgeBaseEntity kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
+        KnowledgeBase kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
         if (kb == null || !taskId.equals(kb.getQuestionGenTaskId())) {
             return false;
         }
@@ -122,10 +119,10 @@ public class QuestionGenStateService {
     public boolean replaceQuestionsAndComplete(
             Long knowledgeBaseId,
             String taskId,
-            List<KnowledgeBaseQuestionEntity> questions,
+            List<KnowledgeBaseQuestion> questions,
             int skippedCount
     ) {
-        KnowledgeBaseEntity kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
+        KnowledgeBase kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
         if (!matches(kb, taskId, QuestionGenStatus.PROCESSING)) {
             return false;
         }
@@ -153,7 +150,7 @@ public class QuestionGenStateService {
             String taskId,
             LocalDateTime threshold
     ) {
-        KnowledgeBaseEntity kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
+        KnowledgeBase kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
         if (!matches(kb, taskId, QuestionGenStatus.QUEUED)
                 || !isStale(kb.getQuestionGenUpdatedAt(), threshold)) {
             return false;
@@ -168,7 +165,7 @@ public class QuestionGenStateService {
             String taskId,
             LocalDateTime threshold
     ) {
-        KnowledgeBaseEntity kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
+        KnowledgeBase kb = lockKnowledgeBaseOrNull(knowledgeBaseId);
         if (!matches(kb, taskId, QuestionGenStatus.PROCESSING)
                 || !isStale(kb.getQuestionGenUpdatedAt(), threshold)) {
             return false;
@@ -178,17 +175,17 @@ public class QuestionGenStateService {
         return true;
     }
 
-    private KnowledgeBaseEntity lockKnowledgeBase(Long knowledgeBaseId) {
+    private KnowledgeBase lockKnowledgeBase(Long knowledgeBaseId) {
         return knowledgeBaseRepository.findByIdForUpdate(knowledgeBaseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND));
     }
 
-    private KnowledgeBaseEntity lockKnowledgeBaseOrNull(Long knowledgeBaseId) {
+    private KnowledgeBase lockKnowledgeBaseOrNull(Long knowledgeBaseId) {
         return knowledgeBaseRepository.findByIdForUpdate(knowledgeBaseId).orElse(null);
     }
 
     private boolean matches(
-            KnowledgeBaseEntity kb,
+            KnowledgeBase kb,
             String taskId,
             QuestionGenStatus expectedStatus
     ) {
@@ -225,7 +222,7 @@ public class QuestionGenStateService {
     }
 
     private QuestionGenStatusResponse toResponse(
-            KnowledgeBaseEntity kb,
+            KnowledgeBase kb,
             QuestionGenerationConfig config
     ) {
         return new QuestionGenStatusResponse(

@@ -6,7 +6,7 @@ import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.async.AbstractStreamConsumer;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.knowledgebase.config.VectorizeRecoveryProperties;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.VectorStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.service.KnowledgeBaseParseService;
@@ -147,7 +147,7 @@ public class VectorizeStreamConsumer extends AbstractStreamConsumer<VectorizeStr
     @Override
     protected void processBusiness(VectorizePayload payload) {
         Long kbId = payload.kbId();
-        KnowledgeBaseEntity kb = knowledgeBaseRepository.findById(kbId).orElse(null);
+        KnowledgeBase kb = knowledgeBaseRepository.findById(kbId).orElse(null);
         if (kb == null) {
             log.warn("知识库已被删除，跳过向量化任务: kbId={}", kbId);
             return;

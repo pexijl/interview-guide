@@ -2,14 +2,15 @@ package com.manbo.modules.knowledgebase.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.file.FileHashService;
 import com.manbo.infrastructure.file.FileStorageService;
 import com.manbo.infrastructure.file.FileValidationService;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
 import com.manbo.modules.knowledgebase.limiter.KnowledgeBaseUploadLimiter;
-import com.manbo.infrastructure.file.FileHashService;
-import com.manbo.modules.knowledgebase.stream.VectorizeStreamProducer;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.VectorStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
+import com.manbo.modules.knowledgebase.stream.VectorizeStreamProducer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,8 @@ public class KnowledgeBaseUploadService {
     private final FileHashService fileHashService;
     private final VectorizeStreamProducer vectorizeStreamProducer;
     private final KnowledgeBaseUploadLimiter uploadLimiter;
+    private final ResourceOwnershipGuard ownershipGuard;
+    private final KnowledgeBaseListService listService;
 
     private static final long MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
     
@@ -65,7 +68,7 @@ public class KnowledgeBaseUploadService {
 
         // 3. 检查知识库是否已存在（去重）
         String fileHash = fileHashService.calculateHash(file);
-        Optional<KnowledgeBaseEntity> existingKb = knowledgeBaseRepository.findByFileHash(fileHash);
+        Optional<KnowledgeBase> existingKb = knowledgeBaseRepository.findByUserIdAndFileHash(ownershipGuard.currentUserId(), fileHash);
         if (existingKb.isPresent()) {
             log.info("检测到重复知识库: hash={}", fileHash);
             return persistenceService.handleDuplicateKnowledgeBase(existingKb.get(), fileHash);
@@ -77,7 +80,7 @@ public class KnowledgeBaseUploadService {
         log.info("知识库已存储到RustFS: {}", fileKey);
 
         // 5. 保存知识库元数据到数据库（状态为 PENDING）；失败时补偿删除孤儿对象（按 fileKey，不删实体——此时还没有实体）
-        KnowledgeBaseEntity savedKb;
+        KnowledgeBase savedKb;
         try {
             savedKb = persistenceService.saveKnowledgeBase(file, name, category, fileKey, fileUrl, fileHash);
         } catch (Exception dbError) {
@@ -146,8 +149,7 @@ public class KnowledgeBaseUploadService {
      * @param kbId 知识库ID
      */
     public void revectorize(Long kbId) {
-        KnowledgeBaseEntity kb = knowledgeBaseRepository.findById(kbId)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "知识库不存在"));
+        KnowledgeBase kb = listService.getOwnedKnowledgeBaseOrThrow(kbId);
 
         if (kb.getStorageKey() == null || kb.getStorageKey().trim().isEmpty()
             || kb.getOriginalFilename() == null || kb.getOriginalFilename().trim().isEmpty()) {

@@ -1,6 +1,6 @@
 package com.manbo.modules.interview.mapper;
 
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.dto.InterviewDetailDTO;
 import com.manbo.modules.interview.dto.InterviewHistoryItemDTO;
 import com.manbo.modules.interview.dto.InterviewReportDTO;
@@ -30,22 +30,22 @@ public interface InterviewMapper {
     @Mapping(target = "userAnswer", source = "userAnswer")
     @Mapping(target = "score", source = "score", qualifiedByName = "nullScoreToZero")
     @Mapping(target = "feedback", source = "feedback")
-    InterviewReportDTO.QuestionEvaluation toQuestionEvaluation(InterviewAnswerEntity entity);
+    InterviewReportDTO.QuestionEvaluation toQuestionEvaluation(InterviewAnswer entity);
 
     /**
      * 批量转换面试答案实体
      */
-    List<InterviewReportDTO.QuestionEvaluation> toQuestionEvaluations(List<InterviewAnswerEntity> entities);
+    List<InterviewReportDTO.QuestionEvaluation> toQuestionEvaluations(List<InterviewAnswer> entities);
 
     // ========== AnswerDetailDTO 映射 ==========
 
     /**
-     * InterviewAnswerEntity 转换为 AnswerDetailDTO
+     * InterviewAnswer 转换为 AnswerDetailDTO
      * 注意：keyPoints 需要从 JSON 解析后传入
      */
     @Mapping(target = "keyPoints", source = "keyPoints")
     InterviewDetailDTO.AnswerDetailDTO toAnswerDetailDTO(
-        InterviewAnswerEntity entity,
+        InterviewAnswer entity,
         List<String> keyPoints
     );
 
@@ -53,8 +53,8 @@ public interface InterviewMapper {
      * 批量转换（需要在 Service 层处理 JSON）
      */
     default List<InterviewDetailDTO.AnswerDetailDTO> toAnswerDetailDTOList(
-        List<InterviewAnswerEntity> entities,
-        Function<InterviewAnswerEntity, List<String>> keyPointsExtractor
+        List<InterviewAnswer> entities,
+        Function<InterviewAnswer, List<String>> keyPointsExtractor
     ) {
         return entities.stream()
             .map(e -> toAnswerDetailDTO(e, keyPointsExtractor.apply(e)))

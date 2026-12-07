@@ -7,7 +7,7 @@ import com.manbo.infrastructure.ai.gateway.AiChatRequest;
 import com.manbo.infrastructure.ai.gateway.AiGatewayService;
 import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.ai.stream.SentenceStreamSplitter;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import com.manbo.modules.resume.repository.ResumeRepository;
 import com.manbo.modules.voiceinterview.config.VoiceInterviewProperties;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
@@ -95,7 +95,7 @@ public class VoiceInterviewDialogueService {
                                            List<String> conversationHistory) {
         String resumeText = null;
         if (session.getResumeId() != null) {
-            ResumeEntity resume = resumeRepository.findById(session.getResumeId()).orElse(null);
+            Resume resume = resumeRepository.findById(session.getResumeId()).orElse(null);
             if (resume != null) {
                 resumeText = resume.getResumeText();
             }

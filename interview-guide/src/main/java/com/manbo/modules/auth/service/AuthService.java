@@ -2,7 +2,7 @@ package com.manbo.modules.auth.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.modules.auth.model.UserEntity;
+import com.manbo.modules.auth.model.User;
 import com.manbo.modules.auth.model.UserRole;
 import com.manbo.modules.auth.repository.UserRepository;
 import com.manbo.modules.auth.security.AuthenticatedUser;
@@ -37,7 +37,7 @@ public class AuthService {
         if (userRepository.existsByUsername(adminUser.trim())) {
             return;
         }
-        userRepository.save(UserEntity.builder()
+        userRepository.save(User.builder()
                 .username(adminUser.trim())
                 .passwordHash(passwordEncoder.encode(adminPass))
                 .role(UserRole.ADMIN)
@@ -58,7 +58,7 @@ public class AuthService {
         if (userRepository.existsByUsername(normalized)) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "用户名已存在");
         }
-        UserEntity saved = userRepository.save(UserEntity.builder()
+        User saved = userRepository.save(User.builder()
                 .username(normalized)
                 .passwordHash(passwordEncoder.encode(password))
                 .role(UserRole.USER)
@@ -71,7 +71,7 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthResponse login(String username, String password) {
         String normalized = username == null ? "" : username.trim();
-        UserEntity user = userRepository.findByUsername(normalized)
+        User user = userRepository.findByUsername(normalized)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误"));
         if (!user.isEnabled()) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "账号已禁用");

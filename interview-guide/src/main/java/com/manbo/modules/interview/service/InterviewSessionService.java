@@ -6,13 +6,15 @@ import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.common.model.SessionStatus;
 import com.manbo.infrastructure.redis.RedisService;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
 import com.manbo.modules.interview.cache.InterviewSessionCache;
 import com.manbo.modules.interview.cache.InterviewSessionCache.CachedSession;
 import com.manbo.modules.interview.dto.*;
 import com.manbo.modules.interview.model.HistoricalQuestion;
-import com.manbo.modules.interview.model.InterviewAnswerEntity;
+import com.manbo.modules.interview.model.InterviewAnswer;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.interview.stream.EvaluateStreamProducer;
+import com.manbo.modules.resume.service.ResumePersistenceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -46,6 +48,8 @@ public class InterviewSessionService {
     private final JsonMapper jsonMapper;
     private final EvaluateStreamProducer evaluateStreamProducer;
     private final RedisService redisService;
+    private final ResourceOwnershipGuard ownershipGuard;
+    private final ResumePersistenceService resumePersistenceService;
 
     /**
      * 创建新的面试会话
@@ -58,17 +62,18 @@ public class InterviewSessionService {
             return createSessionInternal(request);
         }
 
+        Long userId = ownershipGuard.currentUserId();
         return redisService.executeWithLock(
-                CREATE_LOCK_PREFIX + requestId,
+                CREATE_LOCK_PREFIX + userId + ":" + requestId,
                 185,
                 600,
                 TimeUnit.SECONDS,
-                () -> createIdempotentSession(request, requestId)
+                () -> createIdempotentSession(request, userId, requestId)
         );
     }
 
-    private InterviewSessionDTO createIdempotentSession(CreateInterviewRequest request, String requestId) {
-        String resultKey = CREATE_RESULT_PREFIX + requestId;
+    private InterviewSessionDTO createIdempotentSession(CreateInterviewRequest request, Long userId, String requestId) {
+        String resultKey = CREATE_RESULT_PREFIX + userId + ":" + requestId;
         String cachedSessionId = redisService.get(resultKey);
         if (cachedSessionId != null) {
             log.info("复用缓存中的幂等创建请求: requestId={}, sessionId={}", requestId, cachedSessionId);
@@ -94,6 +99,10 @@ public class InterviewSessionService {
     }
 
     private InterviewSessionDTO createSessionInternal(CreateInterviewRequest request, String requestId) {
+        Long currentUserId = ownershipGuard.currentUserId();
+        if (request.resumeId() != null) {
+            resumePersistenceService.getOwnedResumeOrThrow(request.resumeId());
+        }
         // 如果指定了resumeId且未强制创建，检查是否有未完成的会话
         if (request.resumeId() != null && !Boolean.TRUE.equals(request.forceCreate())) {
             Optional<InterviewSessionDTO> unfinishedOpt = findUnfinishedSession(request.resumeId());
@@ -160,6 +169,7 @@ public class InterviewSessionService {
         // 幂等请求必须先成功落库，再写入易失缓存，保证进程异常后可从数据库恢复。
         sessionCache.saveSession(
                 sessionId,
+                currentUserId,
                 request.resumeText() != null ? request.resumeText() : "",
                 request.resumeId(),
                 null,
@@ -181,22 +191,42 @@ public class InterviewSessionService {
         );
     }
 
-    public InterviewSessionDTO createSessionFromQuestions(List<InterviewQuestionDTO> questions,
-                                                          String aiProvider,
-                                                          String skillId,
-                                                          String difficulty,
-                                                          Long knowledgeBaseId,
-                                                          String interviewCategory) {
+    public InterviewSessionDTO createSessionFromQuestions(
+            List<InterviewQuestionDTO> questions,
+            String aiProvider,
+            String skillId,
+            String difficulty,
+            Long knowledgeBaseId,
+            String interviewCategory) {
+        Long currentUserId = ownershipGuard.currentUserId();
         if (questions == null || questions.isEmpty()) {
             throw new BusinessException(ErrorCode.INTERVIEW_QUESTION_NOT_FOUND, "面试题目不能为空");
         }
 
         String sessionId = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         persistenceService.saveSession(
-                sessionId, null, questions.size(), questions, aiProvider, skillId, difficulty,
-                "KNOWLEDGE_BASE", knowledgeBaseId, interviewCategory);
-        sessionCache.saveSession(sessionId, "", null, knowledgeBaseId, interviewCategory,
-                questions, 0, SessionStatus.CREATED);
+                sessionId,
+                null,
+                questions.size(),
+                questions,
+                aiProvider,
+                skillId,
+                difficulty,
+                "KNOWLEDGE_BASE",
+                knowledgeBaseId,
+                interviewCategory
+        );
+        sessionCache.saveSession(
+                sessionId,
+                currentUserId,
+                "",
+                null,
+                knowledgeBaseId,
+                interviewCategory,
+                questions,
+                0,
+                SessionStatus.CREATED
+        );
 
         return new InterviewSessionDTO(
                 sessionId,
@@ -226,52 +256,35 @@ public class InterviewSessionService {
      * 获取会话信息（优先从缓存获取，缓存未命中则从数据库恢复）
      */
     public InterviewSessionDTO getSession(String sessionId) {
-        // 1. 尝试从 Redis 缓存获取
-        Optional<CachedSession> cachedOpt = sessionCache.getSession(sessionId);
-        if (cachedOpt.isPresent()) {
-            return toDTO(cachedOpt.get());
-        }
-
-        // 2. 缓存未命中，从数据库恢复
-        CachedSession restoredSession = restoreSessionFromDatabase(sessionId);
-        if (restoredSession == null) {
-            throw new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND);
-        }
-
-        return toDTO(restoredSession);
+        return toDTO(getOrRestoreSession(sessionId));
     }
 
     /**
      * 查找并恢复未完成的面试会话
      */
     public Optional<InterviewSessionDTO> findUnfinishedSession(Long resumeId) {
+        // 先校验简历归属，防止用他人 resumeId 探测未完成会话
+        resumePersistenceService.getOwnedResumeOrThrow(resumeId);
         try {
-            // 1. 先从 Redis 缓存查找
             Optional<String> cachedSessionIdOpt = sessionCache.findUnfinishedSessionId(resumeId);
             if (cachedSessionIdOpt.isPresent()) {
-                String sessionId = cachedSessionIdOpt.get();
-                Optional<CachedSession> cachedOpt = sessionCache.getSession(sessionId);
-                if (cachedOpt.isPresent()) {
-                    log.debug("从 Redis 缓存找到未完成会话: resumeId={}, sessionId={}", resumeId, sessionId);
+                Optional<CachedSession> cachedOpt = sessionCache.getSession(cachedSessionIdOpt.get());
+                if (cachedOpt.isPresent() && ownershipGuard.isOwnerOrAdmin(cachedOpt.get().getUserId())) {
                     return Optional.of(toDTO(cachedOpt.get()));
                 }
             }
-
-            // 2. 缓存未命中，从数据库查找
             Optional<InterviewSession> entityOpt = persistenceService.findUnfinishedSession(resumeId);
             if (entityOpt.isEmpty()) {
                 return Optional.empty();
             }
-
-            InterviewSession entity = entityOpt.get();
-            CachedSession restoredSession = restoreSessionFromEntity(entity);
-            if (restoredSession != null) {
-                return Optional.of(toDTO(restoredSession));
-            }
+            CachedSession restoredSession = restoreSessionFromEntity(entityOpt.get());
+            return restoredSession != null ? Optional.of(toDTO(restoredSession)) : Optional.empty();
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
             log.error("恢复未完成会话失败: {}", e.getMessage(), e);
+            return Optional.empty();
         }
-        return Optional.empty();
     }
 
     /**
@@ -308,8 +321,8 @@ public class InterviewSessionService {
             );
 
             // 恢复已保存的答案
-            List<InterviewAnswerEntity> answers = persistenceService.findAnswersBySessionId(entity.getSessionId());
-            for (InterviewAnswerEntity answer : answers) {
+            List<InterviewAnswer> answers = persistenceService.findAnswersBySessionId(entity.getSessionId());
+            for (InterviewAnswer answer : answers) {
                 int index = answer.getQuestionIndex();
                 if (index >= 0 && index < questions.size()) {
                     InterviewQuestionDTO question = questions.get(index);
@@ -322,6 +335,7 @@ public class InterviewSessionService {
             // 保存到 Redis 缓存
             sessionCache.saveSession(
                     entity.getSessionId(),
+                    entity.getUserId(),
                     entity.getResume() != null ? entity.getResume().getResumeText() : "",
                     entity.getResume() != null ? entity.getResume().getId() : null,
                     entity.getKnowledgeBaseId(),
@@ -539,20 +553,22 @@ public class InterviewSessionService {
      * 获取或恢复会话（优先从缓存获取）
      */
     private CachedSession getOrRestoreSession(String sessionId) {
-        // 1. 尝试从 Redis 缓存获取
         Optional<CachedSession> cachedOpt = sessionCache.getSession(sessionId);
         if (cachedOpt.isPresent()) {
-            // 刷新 TTL
-            sessionCache.refreshSessionTTL(sessionId);
-            return cachedOpt.get();
+            CachedSession cached = cachedOpt.get();
+            if (cached.getUserId() != null) {
+                ownershipGuard.assertOwnerOrAdmin(cached.getUserId(), "面试会话");
+                sessionCache.refreshSessionTTL(sessionId);
+                return cached;
+            }
+            // 兼容老缓存（无 userId 字段）：回库校验并刷新缓存
         }
 
-        // 2. 缓存未命中，从数据库恢复
         CachedSession restoredSession = restoreSessionFromDatabase(sessionId);
         if (restoredSession == null) {
             throw new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND);
         }
-
+        ownershipGuard.assertOwnerOrAdmin(restoredSession.getUserId(), "面试会话");
         return restoredSession;
     }
 

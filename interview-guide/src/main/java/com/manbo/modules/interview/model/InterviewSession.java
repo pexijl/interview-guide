@@ -2,7 +2,7 @@ package com.manbo.modules.interview.model;
 
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.common.model.SessionStatus;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -24,17 +24,19 @@ import java.util.List;
 })
 public class InterviewSession {
 
-    // Getters and Setters
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
 
     // 会话ID (UUID)
     @Column(nullable = false, unique = true, length = 36)
     private String sessionId;
 
-    // 创建请求幂等键（仅文本面试创建链路使用）
-    @Column(name = "request_id", unique = true, length = 64)
+    // 创建请求幂等键（按用户唯一，去掉 unique = true）
+    @Column(name = "request_id", length = 64)
     private String requestId;
 
     // 面试主题
@@ -52,7 +54,7 @@ public class InterviewSession {
     // 关联的简历（可选，支持无简历通用面试）
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "resume_id")
-    private ResumeEntity resume;
+    private Resume resume;
 
     // 问题总数
     private Integer totalQuestions;
@@ -90,7 +92,7 @@ public class InterviewSession {
 
     // 面试答案记录
     @OneToMany(mappedBy = "session", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<InterviewAnswerEntity> answers = new ArrayList<>();
+    private List<InterviewAnswer> answers = new ArrayList<>();
 
     // 创建时间
     @Column(nullable = false)

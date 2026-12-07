@@ -2,7 +2,7 @@ package com.manbo.modules.knowledgebase.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +40,7 @@ public class KnowledgeBaseCountService {
 
         // 验证所有知识库是否存在
         Set<Long> existingIds = new HashSet<>(knowledgeBaseRepository.findAllById(uniqueIds)
-                .stream().map(KnowledgeBaseEntity::getId).toList());
+                .stream().map(KnowledgeBase::getId).toList());
 
         for (Long id : uniqueIds) {
             if (!existingIds.contains(id)) {

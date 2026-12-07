@@ -3,11 +3,12 @@ package com.manbo.modules.knowledgebase.service;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.file.FileStorageService;
-import com.manbo.modules.knowledgebase.mapper.KnowledgeBaseMapper;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseListItemDTO;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseStatsDTO;
-import com.manbo.modules.knowledgebase.model.RagChatMessageEntity.MessageType;
+import com.manbo.modules.knowledgebase.mapper.KnowledgeBaseMapper;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
+import com.manbo.modules.knowledgebase.model.RagChatMessage.MessageType;
 import com.manbo.modules.knowledgebase.model.VectorStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.repository.RagChatMessageRepository;
@@ -32,30 +33,32 @@ public class KnowledgeBaseListService {
     private final RagChatMessageRepository ragChatMessageRepository;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final FileStorageService fileStorageService;
+    private final ResourceOwnershipGuard ownershipGuard;
 
     /**
      * 获取知识库列表（支持状态过滤和排序）
-     * 
+     *
      * @param vectorStatus 向量化状态，null 表示不过滤
-     * @param sortBy 排序字段，null 或 "time" 表示按时间排序
+     * @param sortBy       排序字段，null 或 "time" 表示按时间排序
      * @return 知识库列表
      */
     public List<KnowledgeBaseListItemDTO> listKnowledgeBases(VectorStatus vectorStatus, String sortBy) {
-        List<KnowledgeBaseEntity> entities;
-        
+        List<KnowledgeBase> entities;
+        Long userId = ownershipGuard.currentUserId();
+
         // 如果指定了状态，按状态过滤
         if (vectorStatus != null) {
-            entities = knowledgeBaseRepository.findByVectorStatusOrderByUploadedAtDesc(vectorStatus);
+            entities = knowledgeBaseRepository.findByUserIdAndVectorStatusOrderByUploadedAtDesc(userId, vectorStatus);
         } else {
             // 否则获取所有知识库
-            entities = knowledgeBaseRepository.findAllByOrderByUploadedAtDesc();
+            entities = knowledgeBaseRepository.findByUserIdOrderByUploadedAtDesc(userId);
         }
-        
+
         // 如果指定了排序字段，在内存中排序
         if (sortBy != null && !sortBy.isBlank() && !sortBy.equalsIgnoreCase("time")) {
             entities = sortEntities(entities, sortBy);
         }
-        
+
         return knowledgeBaseMapper.toListItemDTOList(entities);
     }
 
@@ -77,15 +80,7 @@ public class KnowledgeBaseListService {
      * 根据ID获取知识库详情
      */
     public Optional<KnowledgeBaseListItemDTO> getKnowledgeBase(Long id) {
-        return knowledgeBaseRepository.findById(id)
-            .map(knowledgeBaseMapper::toListItemDTO);
-    }
-
-    /**
-     * 根据ID获取知识库实体（用于删除等操作）
-     */
-    public Optional<KnowledgeBaseEntity> getKnowledgeBaseEntity(Long id) {
-        return knowledgeBaseRepository.findById(id);
+        return Optional.of(knowledgeBaseMapper.toListItemDTO(getOwnedKnowledgeBaseOrThrow(id)));
     }
 
     /**
@@ -93,10 +88,10 @@ public class KnowledgeBaseListService {
      */
     public List<String> getKnowledgeBaseNames(List<Long> ids) {
         return ids.stream()
-            .map(id -> knowledgeBaseRepository.findById(id)
-                .map(KnowledgeBaseEntity::getName)
-                .orElse("未知知识库"))
-            .toList();
+                .map(id -> knowledgeBaseRepository.findById(id)
+                        .map(KnowledgeBase::getName)
+                        .orElse("未知知识库"))
+                .toList();
     }
 
     // ========== 分类管理 ==========
@@ -105,18 +100,19 @@ public class KnowledgeBaseListService {
      * 获取所有分类
      */
     public List<String> getAllCategories() {
-        return knowledgeBaseRepository.findAllCategories();
+        return knowledgeBaseRepository.findCategoriesByUserId(ownershipGuard.currentUserId());
     }
 
     /**
      * 根据分类获取知识库列表
      */
     public List<KnowledgeBaseListItemDTO> listByCategory(String category) {
-        List<KnowledgeBaseEntity> entities;
+        List<KnowledgeBase> entities;
+        Long userId = ownershipGuard.currentUserId();
         if (category == null || category.isBlank()) {
-            entities = knowledgeBaseRepository.findByCategoryIsNullOrderByUploadedAtDesc();
+            entities = knowledgeBaseRepository.findByUserIdAndCategoryIsNullOrderByUploadedAtDesc(userId);
         } else {
-            entities = knowledgeBaseRepository.findByCategoryOrderByUploadedAtDesc(category);
+            entities = knowledgeBaseRepository.findByUserIdAndCategoryOrderByUploadedAtDesc(userId, category);
         }
         return knowledgeBaseMapper.toListItemDTOList(entities);
     }
@@ -126,8 +122,7 @@ public class KnowledgeBaseListService {
      */
     @Transactional
     public void updateCategory(Long id, String category) {
-        KnowledgeBaseEntity entity = knowledgeBaseRepository.findById(id)
-            .orElseThrow(() -> new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "知识库不存在"));
+        KnowledgeBase entity = getOwnedKnowledgeBaseOrThrow(id);
         entity.setCategory(category != null && !category.isBlank() ? category : null);
         knowledgeBaseRepository.save(entity);
         log.info("更新知识库分类: id={}, category={}", id, category);
@@ -143,7 +138,7 @@ public class KnowledgeBaseListService {
             return listKnowledgeBases();
         }
         return knowledgeBaseMapper.toListItemDTOList(
-            knowledgeBaseRepository.searchByKeyword(keyword.trim())
+                knowledgeBaseRepository.searchByUserIdAndKeyword(ownershipGuard.currentUserId(), keyword.trim())
         );
     }
 
@@ -159,17 +154,17 @@ public class KnowledgeBaseListService {
     /**
      * 在内存中对实体列表排序
      */
-    private List<KnowledgeBaseEntity> sortEntities(List<KnowledgeBaseEntity> entities, String sortBy) {
+    private List<KnowledgeBase> sortEntities(List<KnowledgeBase> entities, String sortBy) {
         return switch (sortBy.toLowerCase()) {
             case "size" -> entities.stream()
-                .sorted((a, b) -> Long.compare(b.getFileSize(), a.getFileSize()))
-                .toList();
+                    .sorted((a, b) -> Long.compare(b.getFileSize(), a.getFileSize()))
+                    .toList();
             case "access" -> entities.stream()
-                .sorted((a, b) -> Integer.compare(b.getAccessCount(), a.getAccessCount()))
-                .toList();
+                    .sorted((a, b) -> Integer.compare(b.getAccessCount(), a.getAccessCount()))
+                    .toList();
             case "question" -> entities.stream()
-                .sorted((a, b) -> Integer.compare(b.getQuestionCount(), a.getQuestionCount()))
-                .toList();
+                    .sorted((a, b) -> Integer.compare(b.getQuestionCount(), a.getQuestionCount()))
+                    .toList();
             default -> entities; // time 已经在数据库层面排序了
         };
     }
@@ -181,12 +176,13 @@ public class KnowledgeBaseListService {
      * 总提问次数从用户消息数统计，确保多知识库提问只算一次
      */
     public KnowledgeBaseStatsDTO getStatistics() {
+        Long userId = ownershipGuard.currentUserId();
         return new KnowledgeBaseStatsDTO(
-            knowledgeBaseRepository.count(),
-            ragChatMessageRepository.countByType(MessageType.USER),  // 真正的提问次数
-            knowledgeBaseRepository.sumAccessCount(),
-            knowledgeBaseRepository.countByVectorStatus(VectorStatus.COMPLETED),
-            knowledgeBaseRepository.countByVectorStatus(VectorStatus.PROCESSING)
+                knowledgeBaseRepository.countByUserId(userId),
+                ragChatMessageRepository.countBySession_UserIdAndType(userId, MessageType.USER),
+                knowledgeBaseRepository.sumAccessCountByUserId(userId),
+                knowledgeBaseRepository.countByUserIdAndVectorStatus(userId, VectorStatus.COMPLETED),
+                knowledgeBaseRepository.countByUserIdAndVectorStatus(userId, VectorStatus.PROCESSING)
         );
     }
 
@@ -196,8 +192,7 @@ public class KnowledgeBaseListService {
      * 下载知识库文件
      */
     public byte[] downloadFile(Long id) {
-        KnowledgeBaseEntity entity = knowledgeBaseRepository.findById(id)
-            .orElseThrow(() -> new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "知识库不存在"));
+        KnowledgeBase entity = getOwnedKnowledgeBaseOrThrow(id);
 
         String storageKey = entity.getStorageKey();
         if (storageKey == null || storageKey.isBlank()) {
@@ -211,8 +206,35 @@ public class KnowledgeBaseListService {
     /**
      * 获取知识库文件信息（用于下载）
      */
-    public KnowledgeBaseEntity getEntityForDownload(Long id) {
-        return knowledgeBaseRepository.findById(id)
-            .orElseThrow(() -> new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "知识库不存在"));
+    public KnowledgeBase getEntityForDownload(Long id) {
+        return getOwnedKnowledgeBaseOrThrow(id);
+    }
+
+    /**
+     * 读取并校验单条知识库归属（供详情、下载、分类更新、删除、重向量化、题库、知识库面试复用）
+     */
+    public KnowledgeBase getOwnedKnowledgeBaseOrThrow(Long id) {
+        KnowledgeBase entity = knowledgeBaseRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "知识库不存在"));
+        ownershipGuard.assertOwnerOrAdmin(entity.getUserId(), "知识库");
+        return entity;
+    }
+
+    /**
+     * 批量校验知识库存在且全部归当前用户（或管理员）所有，返回查出的实体列表
+     */
+    public List<KnowledgeBase> getOwnedKnowledgeBasesOrThrow(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        List<Long> distinctIds = ids.stream().distinct().toList();
+        List<KnowledgeBase> entities = knowledgeBaseRepository.findAllById(distinctIds);
+        if (entities.size() != distinctIds.size()) {
+            throw new BusinessException(ErrorCode.KNOWLEDGE_BASE_NOT_FOUND, "部分知识库不存在");
+        }
+        for (KnowledgeBase kb : entities) {
+            ownershipGuard.assertOwnerOrAdmin(kb.getUserId(), "知识库");
+        }
+        return entities;
     }
 }

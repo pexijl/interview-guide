@@ -140,6 +140,7 @@ public class KnowledgeBaseQueryService {
 
         QueryContext queryContext = null;
         long retrievalNanos = 0;
+        listService.getOwnedKnowledgeBasesOrThrow(knowledgeBaseIds);
         try {
             countService.updateQuestionCounts(knowledgeBaseIds);
 
@@ -279,7 +280,7 @@ public class KnowledgeBaseQueryService {
             ragMetrics.recordStageDuration("total", "reject", System.nanoTime() - totalStart);
             return Flux.just(NO_RESULT_RESPONSE);
         }
-
+        listService.getOwnedKnowledgeBasesOrThrow(knowledgeBaseIds);
         try {
             // 1. 验证知识库是否存在并更新问题计数
             countService.updateQuestionCounts(knowledgeBaseIds);

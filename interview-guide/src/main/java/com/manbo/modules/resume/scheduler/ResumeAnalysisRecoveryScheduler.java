@@ -2,7 +2,7 @@ package com.manbo.modules.resume.scheduler;
 
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.modules.resume.config.ResumeAnalysisRecoveryProperties;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.Resume;
 import com.manbo.modules.resume.repository.ResumeRepository;
 import com.manbo.modules.resume.stream.AnalyzeStreamProducer;
 import lombok.extern.slf4j.Slf4j;
@@ -39,16 +39,16 @@ public class ResumeAnalysisRecoveryScheduler {
       return;
     }
     LocalDateTime now = LocalDateTime.now();
-    List<ResumeEntity> stalePending = resumeRepository.findStaleByAnalyzeStatus(
+    List<Resume> stalePending = resumeRepository.findStaleByAnalyzeStatus(
         AsyncTaskStatus.PENDING, now.minus(properties.getPendingThreshold()),
         PageRequest.of(0, properties.getBatchSize()));
-    for (ResumeEntity resume : stalePending) {
+    for (Resume resume : stalePending) {
       recover(resume.getId(), true);
     }
-    List<ResumeEntity> staleProcessing = resumeRepository.findStaleByAnalyzeStatus(
+    List<Resume> staleProcessing = resumeRepository.findStaleByAnalyzeStatus(
         AsyncTaskStatus.PROCESSING, now.minus(properties.getProcessingThreshold()),
         PageRequest.of(0, properties.getBatchSize()));
-    for (ResumeEntity resume : staleProcessing) {
+    for (Resume resume : staleProcessing) {
       int reset = resumeRepository.resetStaleAnalyzeProcessing(
           resume.getId(), LocalDateTime.now().minus(properties.getProcessingThreshold()), LocalDateTime.now());
       if (reset == 1) {
@@ -67,7 +67,7 @@ public class ResumeAnalysisRecoveryScheduler {
       }
     }
     resumeRepository.incrementAnalyzeRecoveryCount(resumeId);
-    ResumeEntity resume = resumeRepository.findById(resumeId).orElse(null);
+    Resume resume = resumeRepository.findById(resumeId).orElse(null);
     if (resume == null) {
       return;
     }

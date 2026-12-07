@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @NoArgsConstructor
-public class RagChatMessageEntity {
+public class RagChatMessage {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -30,7 +30,7 @@ public class RagChatMessageEntity {
      */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = false)
-    private RagChatSessionEntity session;
+    private RagChatSession session;
 
     /**
      * 消息类型：USER 或 ASSISTANT

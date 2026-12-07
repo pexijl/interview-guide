@@ -2,7 +2,7 @@ package com.manbo.modules.knowledgebase.stream;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.infrastructure.redis.RedisService;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.service.KnowledgeBaseParseService;
 import com.manbo.modules.knowledgebase.config.VectorizeRecoveryProperties;
@@ -53,8 +53,8 @@ class VectorizeStreamConsumerTest {
         knowledgeBaseRepository, parseService, new VectorizeRecoveryProperties());
   }
 
-  private KnowledgeBaseEntity kb(String storageKey, String filename) {
-    KnowledgeBaseEntity kb = new KnowledgeBaseEntity();
+  private KnowledgeBase kb(String storageKey, String filename) {
+    KnowledgeBase kb = new KnowledgeBase();
     kb.setId(7L);
     kb.setStorageKey(storageKey);
     kb.setOriginalFilename(filename);

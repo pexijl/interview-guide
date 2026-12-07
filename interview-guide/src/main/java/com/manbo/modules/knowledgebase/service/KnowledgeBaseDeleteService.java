@@ -4,8 +4,9 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.transaction.TransactionalExecutor;
 import com.manbo.infrastructure.file.FileStorageService;
-import com.manbo.modules.knowledgebase.model.KnowledgeBaseEntity;
-import com.manbo.modules.knowledgebase.model.RagChatSessionEntity;
+import com.manbo.modules.auth.security.ResourceOwnershipGuard;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
+import com.manbo.modules.knowledgebase.model.RagChatSession;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.repository.RagChatSessionRepository;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,7 @@ public class KnowledgeBaseDeleteService {
     private final KnowledgeBaseVectorService vectorService;
     private final FileStorageService storageService;
     private final TransactionalExecutor transactionalExecutor;
+    private final ResourceOwnershipGuard ownershipGuard;
     
     /**
      * 删除知识库
@@ -52,13 +54,14 @@ public class KnowledgeBaseDeleteService {
 
     private String deleteKnowledgeBaseRecords(Long id) {
         // 1. 获取知识库信息
-        KnowledgeBaseEntity kb = knowledgeBaseRepository.findById(id)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "知识库不存在"));
+        KnowledgeBase kb = knowledgeBaseRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "知识库不存在"));
+        ownershipGuard.assertOwnerOrAdmin(kb.getUserId(), "知识库");
         String storageKey = kb.getStorageKey();
         
         // 2. 删除所有RAG会话中的知识库关联（必须先删除关联，否则外键约束会阻止删除）
-        List<RagChatSessionEntity> sessions = sessionRepository.findByKnowledgeBaseIds(List.of(id));
-        for (RagChatSessionEntity session : sessions) {
+        List<RagChatSession> sessions = sessionRepository.findByKnowledgeBaseIds(List.of(id));
+        for (RagChatSession session : sessions) {
             session.getKnowledgeBases().removeIf(kbEntity -> kbEntity.getId().equals(id));
             sessionRepository.save(session);
             log.debug("已从会话中移除知识库关联: sessionId={}, kbId={}", session.getId(), id);

@@ -1,9 +1,9 @@
 package com.manbo.modules.resume.mapper;
 
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
-import com.manbo.modules.resume.model.ResumeAnalysisEntity;
+import com.manbo.modules.resume.model.Resume;
+import com.manbo.modules.resume.model.ResumeAnalysis;
 import com.manbo.modules.resume.dto.ResumeDetailDTO;
-import com.manbo.modules.resume.model.ResumeEntity;
 import com.manbo.modules.resume.dto.ResumeListItemDTO;
 import org.mapstruct.*;
 
@@ -30,16 +30,16 @@ public interface ResumeMapper {
     @Mapping(target = "skillMatchScore", source = "skillMatchScore", qualifiedByName = "nullToZero")
     @Mapping(target = "expressionScore", source = "expressionScore", qualifiedByName = "nullToZero")
     @Mapping(target = "projectScore", source = "projectScore", qualifiedByName = "nullToZero")
-    ResumeAnalysisResponse.ScoreDetail toScoreDetail(ResumeAnalysisEntity entity);
+    ResumeAnalysisResponse.ScoreDetail toScoreDetail(ResumeAnalysis entity);
 
     // ========== ResumeListItemDTO 映射 ==========
 
     /**
-     * ResumeEntity 转换为 ResumeListItemDTO
+     * Resume 转换为 ResumeListItemDTO
      * 需要额外传入 latestScore, lastAnalyzedAt, interviewCount
      */
     default ResumeListItemDTO toListItemDTO(
-        ResumeEntity resume,
+        Resume resume,
         Integer latestScore,
         LocalDateTime lastAnalyzedAt,
         Integer interviewCount
@@ -59,34 +59,34 @@ public interface ResumeMapper {
     }
 
     /**
-     * 简化版：从 ResumeEntity 直接映射（其他字段为 null）
+     * 简化版：从 Resume 直接映射（其他字段为 null）
      */
     @Mapping(target = "filename", source = "originalFilename")
     @Mapping(target = "latestScore", ignore = true)
     @Mapping(target = "lastAnalyzedAt", ignore = true)
     @Mapping(target = "interviewCount", ignore = true)
-    ResumeListItemDTO toListItemDTOBasic(ResumeEntity entity);
+    ResumeListItemDTO toListItemDTOBasic(Resume entity);
 
     // ========== ResumeDetailDTO 映射 ==========
 
     /**
-     * ResumeEntity 转换为 ResumeDetailDTO（不含 analyses 和 interviews）
+     * Resume 转换为 ResumeDetailDTO（不含 analyses 和 interviews）
      */
     @Mapping(target = "filename", source = "originalFilename")
     @Mapping(target = "analyses", ignore = true)
     @Mapping(target = "interviews", ignore = true)
-    ResumeDetailDTO toDetailDTOBasic(ResumeEntity entity);
+    ResumeDetailDTO toDetailDTOBasic(Resume entity);
 
     // ========== AnalysisHistoryDTO 映射 ==========
 
     /**
-     * ResumeAnalysisEntity 转换为 AnalysisHistoryDTO
+     * ResumeAnalysis 转换为 AnalysisHistoryDTO
      * 注意：strengths 和 suggestions 需要在 Service 层从 JSON 解析后传入
      */
     @Mapping(target = "strengths", source = "strengths")
     @Mapping(target = "suggestions", source = "suggestions")
     ResumeDetailDTO.AnalysisHistoryDTO toAnalysisHistoryDTO(
-        ResumeAnalysisEntity entity,
+        ResumeAnalysis entity,
         List<String> strengths,
         List<Object> suggestions
     );
@@ -95,19 +95,19 @@ public interface ResumeMapper {
      * 批量转换（需要在 Service 层处理 JSON）
      */
     default List<ResumeDetailDTO.AnalysisHistoryDTO> toAnalysisHistoryDTOList(
-        List<ResumeAnalysisEntity> entities,
-        Function<ResumeAnalysisEntity, List<String>> strengthsExtractor,
-        Function<ResumeAnalysisEntity, List<Object>> suggestionsExtractor
+        List<ResumeAnalysis> entities,
+        Function<ResumeAnalysis, List<String>> strengthsExtractor,
+        Function<ResumeAnalysis, List<Object>> suggestionsExtractor
     ) {
         return entities.stream()
             .map(e -> toAnalysisHistoryDTO(e, strengthsExtractor.apply(e), suggestionsExtractor.apply(e)))
             .toList();
     }
 
-    // ========== ResumeAnalysisEntity 创建映射 ==========
+    // ========== ResumeAnalysis 创建映射 ==========
 
     /**
-     * 从 ResumeAnalysisResponse 创建 ResumeAnalysisEntity
+     * 从 ResumeAnalysisResponse 创建 ResumeAnalysis
      * 注意：JSON 字段和 Resume 关联需要在 Service 层设置
      */
     @Mapping(target = "id", ignore = true)
@@ -120,10 +120,10 @@ public interface ResumeMapper {
     @Mapping(target = "skillMatchScore", source = "scoreDetail.skillMatchScore")
     @Mapping(target = "expressionScore", source = "scoreDetail.expressionScore")
     @Mapping(target = "projectScore", source = "scoreDetail.projectScore")
-    ResumeAnalysisEntity toAnalysisEntity(ResumeAnalysisResponse response);
+    ResumeAnalysis toAnalysisEntity(ResumeAnalysisResponse response);
 
     /**
-     * 更新已有的 ResumeAnalysisEntity
+     * 更新已有的 ResumeAnalysis
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "resume", ignore = true)
@@ -135,7 +135,7 @@ public interface ResumeMapper {
     @Mapping(target = "skillMatchScore", source = "scoreDetail.skillMatchScore")
     @Mapping(target = "expressionScore", source = "scoreDetail.expressionScore")
     @Mapping(target = "projectScore", source = "scoreDetail.projectScore")
-    void updateAnalysisEntity(ResumeAnalysisResponse response, @MappingTarget ResumeAnalysisEntity entity);
+    void updateAnalysisEntity(ResumeAnalysisResponse response, @MappingTarget ResumeAnalysis entity);
 
     // ========== 工具方法 ==========
 

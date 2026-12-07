@@ -2,6 +2,7 @@ package com.manbo.modules.resume.controller;
 
 import com.manbo.common.annotation.RateLimit;
 import com.manbo.common.api.Result;
+import com.manbo.common.exception.BusinessException;
 import com.manbo.modules.resume.dto.ResumeDetailDTO;
 import com.manbo.modules.resume.dto.ResumeListItemDTO;
 import com.manbo.modules.resume.service.ResumeDeleteService;
@@ -13,12 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URLEncoder;
@@ -86,9 +82,12 @@ public class ResumeController {
             String filename = URLEncoder.encode(result.filename(), StandardCharsets.UTF_8);
 
             return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + filename)
-                .contentType(MediaType.APPLICATION_PDF)
-                .body(result.pdfBytes());
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + filename)
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(result.pdfBytes());
+
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
             log.error("导出PDF失败: resumeId={}", id, e);
             return ResponseEntity.internalServerError().build();
@@ -128,8 +127,8 @@ public class ResumeController {
     @GetMapping("/api/resumes/health")
     public Result<Map<String, String>> health() {
         return Result.success(Map.of(
-            "status", "UP",
-            "service", "AI Interview Platform - Resume Service"
+                "status", "UP",
+                "service", "AI Interview Platform - Resume Service"
         ));
     }
 

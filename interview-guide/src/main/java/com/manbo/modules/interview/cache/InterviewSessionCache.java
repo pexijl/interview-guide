@@ -27,90 +27,42 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class InterviewSessionCache {
 
-    private final RedisService redisService;
-    private final ObjectMapper objectMapper;
-
     /**
      * 缓存键前缀
      */
     private static final String SESSION_KEY_PREFIX = "interview:session:";
-
     /**
      * 简历ID到会话ID的映射前缀（用于查找未完成会话）
      */
     private static final String RESUME_SESSION_KEY_PREFIX = "interview:resume:";
-
     /**
      * 会话默认过期时间（24小时）
      */
     private static final Duration SESSION_TTL = Duration.ofHours(24);
-
-    /**
-     * 缓存的会话数据
-     */
-    @Data
-    public static class CachedSession implements Serializable {
-        private String sessionId;
-        private String resumeText;
-        private Long resumeId;
-        private Long knowledgeBaseId;
-        private String interviewCategory;
-        private String questionsJson;  // 序列化的问题列表
-        private int currentIndex;
-        private SessionStatus status;
-
-        public CachedSession() {
-        }
-
-        public CachedSession(String sessionId, String resumeText, Long resumeId, Long knowledgeBaseId,
-                            String interviewCategory,
-                            List<InterviewQuestionDTO> questions, int currentIndex,
-                            SessionStatus status, ObjectMapper objectMapper) {
-            this.sessionId = sessionId;
-            this.resumeText = resumeText;
-            this.resumeId = resumeId;
-            this.knowledgeBaseId = knowledgeBaseId;
-            this.interviewCategory = interviewCategory;
-            this.currentIndex = currentIndex;
-            this.status = status;
-            try {
-                this.questionsJson = objectMapper.writeValueAsString(questions);
-            } catch (JacksonException e) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "序列化问题列表失败", e);
-            }
-        }
-
-        public List<InterviewQuestionDTO> getQuestions(ObjectMapper objectMapper) {
-            try {
-                return objectMapper.readValue(questionsJson, new TypeReference<>() {});
-            } catch (JacksonException e) {
-                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "反序列化问题列表失败");
-            }
-        }
-    }
+    private final RedisService redisService;
+    private final ObjectMapper objectMapper;
 
     /**
      * 保存会话到缓存
      */
-    public void saveSession(String sessionId, String resumeText, Long resumeId, Long knowledgeBaseId,
-                           String interviewCategory,
-                           List<InterviewQuestionDTO> questions, int currentIndex,
-                           SessionStatus status) {
+    public void saveSession(String sessionId, Long userId, String resumeText, Long resumeId, Long knowledgeBaseId,
+                            String interviewCategory,
+                            List<InterviewQuestionDTO> questions, int currentIndex,
+                            SessionStatus status) {
         String key = buildSessionKey(sessionId);
         CachedSession cachedSession = new CachedSession(
-            sessionId, resumeText, resumeId, knowledgeBaseId, interviewCategory,
-            questions, currentIndex, status, objectMapper
+                sessionId, userId, resumeText, resumeId, knowledgeBaseId, interviewCategory,
+                questions, currentIndex, status, objectMapper
         );
 
         redisService.set(key, cachedSession, SESSION_TTL);
 
-        // 如果有 resumeId，建立映射关系（用于查找未完成会话）
         if (resumeId != null && isUnfinishedStatus(status)) {
             saveResumeSessionMapping(resumeId, sessionId);
         }
 
-        log.debug("会话已缓存: sessionId={}, resumeId={}, kbId={}, status={}",
-            sessionId, resumeId, knowledgeBaseId, status);
+        log.debug("会话已缓存: sessionId={}, userId={}, resumeId={}, kbId={}, status={}",
+                sessionId, userId, resumeId, knowledgeBaseId, status);
     }
 
     /**
@@ -222,11 +174,11 @@ public class InterviewSessionCache {
         return redisService.exists(key);
     }
 
-    // ==================== 私有方法 ====================
-
     private String buildSessionKey(String sessionId) {
         return SESSION_KEY_PREFIX + sessionId;
     }
+
+    // ==================== 私有方法 ====================
 
     private String buildResumeSessionKey(Long resumeId) {
         return RESUME_SESSION_KEY_PREFIX + resumeId;
@@ -248,5 +200,57 @@ public class InterviewSessionCache {
 
     private boolean isUnfinishedStatus(SessionStatus status) {
         return status == SessionStatus.CREATED || status == SessionStatus.IN_PROGRESS;
+    }
+
+    /**
+     * 缓存的会话数据
+     */
+    @Data
+    public static class CachedSession implements Serializable {
+        private String sessionId;
+        private Long userId;
+        private String resumeText;
+        private Long resumeId;
+        private Long knowledgeBaseId;
+        private String interviewCategory;
+        private String questionsJson;  // 序列化的问题列表
+        private int currentIndex;
+        private SessionStatus status;
+
+        public CachedSession() {
+        }
+
+        public CachedSession(
+                String sessionId,
+                Long userId,
+                String resumeText,
+                Long resumeId,
+                Long knowledgeBaseId,
+                String interviewCategory,
+                List<InterviewQuestionDTO> questions, int currentIndex,
+                SessionStatus status, ObjectMapper objectMapper) {
+            this.sessionId = sessionId;
+            this.userId = userId;
+            this.resumeText = resumeText;
+            this.resumeId = resumeId;
+            this.knowledgeBaseId = knowledgeBaseId;
+            this.interviewCategory = interviewCategory;
+            this.currentIndex = currentIndex;
+            this.status = status;
+            try {
+                this.questionsJson = objectMapper.writeValueAsString(questions);
+            } catch (JacksonException e) {
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "序列化问题列表失败", e);
+            }
+        }
+
+        public List<InterviewQuestionDTO> getQuestions(ObjectMapper objectMapper) {
+            try {
+                return objectMapper.readValue(questionsJson, new TypeReference<>() {
+                });
+            } catch (JacksonException e) {
+                throw new BusinessException(ErrorCode.INTERNAL_ERROR, "反序列化问题列表失败");
+            }
+        }
     }
 }

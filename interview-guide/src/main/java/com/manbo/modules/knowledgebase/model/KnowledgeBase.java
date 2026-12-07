@@ -12,21 +12,20 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Entity
-@Table(name = "knowledge_bases", indexes = {
-        @Index(name = "idx_kb_hash", columnList = "fileHash", unique = true),
+@Table(name = "knowledge_bases", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_kb_user_file_hash", columnNames = {"user_id", "file_hash"})
+}, indexes = {
+        @Index(name = "idx_kb_user_uploaded", columnList = "user_id,uploaded_at"),
         @Index(name = "idx_kb_category", columnList = "category")
-        // 建议补充：@Index(name = "idx_kb_vector_status", columnList = "vectorStatus")
-        // 建议补充：@Index(name = "idx_kb_question_gen_status", columnList = "questionGenStatus")
 })
-// TODO: 重命名为 KnowledgeBase（注意同步 @Entity 默认名与外部引用）
-public class KnowledgeBaseEntity {
+public class KnowledgeBase {
 
-    /**
-     * 主键，自增。
-     */
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
 
     /**
      * 引用 {@code aiprovider} 模块中的嵌入模型 ID。

@@ -1,7 +1,7 @@
 package com.manbo.modules.resume.repository;
 
-import com.manbo.modules.resume.model.ResumeAnalysisEntity;
-import com.manbo.modules.resume.model.ResumeEntity;
+import com.manbo.modules.resume.model.ResumeAnalysis;
+import com.manbo.modules.resume.model.Resume;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -11,20 +11,20 @@ import java.util.List;
  * 简历评测Repository
  */
 @Repository
-public interface ResumeAnalysisRepository extends JpaRepository<ResumeAnalysisEntity, Long> {
+public interface ResumeAnalysisRepository extends JpaRepository<ResumeAnalysis, Long> {
     
     /**
      * 根据简历查找所有评测记录
      */
-    List<ResumeAnalysisEntity> findByResumeOrderByAnalyzedAtDesc(ResumeEntity resume);
+    List<ResumeAnalysis> findByResumeOrderByAnalyzedAtDesc(Resume resume);
     
     /**
      * 根据简历ID查找最新评测记录
      */
-    ResumeAnalysisEntity findFirstByResumeIdOrderByAnalyzedAtDesc(Long resumeId);
+    ResumeAnalysis findFirstByResumeIdOrderByAnalyzedAtDesc(Long resumeId);
     
     /**
      * 根据简历ID查找所有评测记录
      */
-    List<ResumeAnalysisEntity> findByResumeIdOrderByAnalyzedAtDesc(Long resumeId);
+    List<ResumeAnalysis> findByResumeIdOrderByAnalyzedAtDesc(Long resumeId);
 }

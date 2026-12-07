@@ -2,13 +2,8 @@ package com.manbo.modules.interview.controller;
 
 import com.manbo.common.annotation.RateLimit;
 import com.manbo.common.api.Result;
-import com.manbo.modules.interview.dto.CreateInterviewRequest;
-import com.manbo.modules.interview.dto.InterviewDetailDTO;
-import com.manbo.modules.interview.dto.InterviewReportDTO;
-import com.manbo.modules.interview.dto.InterviewSessionDTO;
-import com.manbo.modules.interview.dto.SessionListItemDTO;
-import com.manbo.modules.interview.dto.SubmitAnswerRequest;
-import com.manbo.modules.interview.dto.SubmitAnswerResponse;
+import com.manbo.common.exception.BusinessException;
+import com.manbo.modules.interview.dto.*;
 import com.manbo.modules.interview.service.InterviewHistoryService;
 import com.manbo.modules.interview.service.InterviewPersistenceService;
 import com.manbo.modules.interview.service.InterviewSessionService;
@@ -18,13 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -40,19 +29,19 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Tag(name = "模拟面试", description = "面试会话创建、问答交互与报告生成")
 public class InterviewController {
-    
+
     private final InterviewSessionService sessionService;
     private final InterviewHistoryService historyService;
     private final InterviewPersistenceService persistenceService;
-    
+
     /**
      * 列出所有面试会话（用于面试记录页）
      */
     @GetMapping("/api/interview/sessions")
     public Result<List<SessionListItemDTO>> listSessions() {
-        List<SessionListItemDTO> items = persistenceService.findAll().stream()
-            .map(SessionListItemDTO::from)
-            .toList();
+        List<SessionListItemDTO> items = persistenceService.findAllForCurrentUser().stream()
+                .map(SessionListItemDTO::from)
+                .toList();
         return Result.success(items);
     }
 
@@ -67,7 +56,7 @@ public class InterviewController {
         InterviewSessionDTO session = sessionService.createSession(request);
         return Result.success(session);
     }
-    
+
     /**
      * 获取会话信息
      */
@@ -76,7 +65,7 @@ public class InterviewController {
         InterviewSessionDTO session = sessionService.getSession(sessionId);
         return Result.success(session);
     }
-    
+
     /**
      * 获取当前问题
      */
@@ -84,7 +73,7 @@ public class InterviewController {
     public Result<Map<String, Object>> getCurrentQuestion(@PathVariable String sessionId) {
         return Result.success(sessionService.getCurrentQuestionResponse(sessionId));
     }
-    
+
     /**
      * 提交答案
      */
@@ -100,7 +89,7 @@ public class InterviewController {
         SubmitAnswerResponse response = sessionService.submitAnswer(request);
         return Result.success(response);
     }
-    
+
     /**
      * 生成面试报告
      */
@@ -110,7 +99,7 @@ public class InterviewController {
         InterviewReportDTO report = sessionService.generateReport(sessionId);
         return Result.success(report);
     }
-    
+
     /**
      * 查找未完成的面试会话
      * GET /api/interview/sessions/unfinished/{resumeId}
@@ -119,7 +108,7 @@ public class InterviewController {
     public Result<InterviewSessionDTO> findUnfinishedSession(@PathVariable Long resumeId) {
         return Result.success(sessionService.findUnfinishedSessionOrThrow(resumeId));
     }
-    
+
     /**
      * 暂存答案（不进入下一题）
      */
@@ -134,7 +123,7 @@ public class InterviewController {
         sessionService.saveAnswer(request);
         return Result.success(null);
     }
-    
+
     /**
      * 提前交卷
      */
@@ -144,7 +133,7 @@ public class InterviewController {
         sessionService.completeInterview(sessionId);
         return Result.success(null);
     }
-    
+
     /**
      * 获取面试会话详情
      * GET /api/interview/sessions/{sessionId}/details
@@ -154,7 +143,7 @@ public class InterviewController {
         InterviewDetailDTO detail = historyService.getInterviewDetail(sessionId);
         return Result.success(detail);
     }
-    
+
     /**
      * 导出面试报告为PDF
      */
@@ -162,19 +151,21 @@ public class InterviewController {
     public ResponseEntity<byte[]> exportInterviewPdf(@PathVariable String sessionId) {
         try {
             byte[] pdfBytes = historyService.exportInterviewPdf(sessionId);
-            String filename = URLEncoder.encode("模拟面试报告_" + sessionId + ".pdf", 
-                StandardCharsets.UTF_8);
-            
+            String filename = URLEncoder.encode("模拟面试报告_" + sessionId + ".pdf",
+                    StandardCharsets.UTF_8);
+
             return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + filename)
-                .contentType(MediaType.APPLICATION_PDF)
-                .body(pdfBytes);
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + filename)
+                    .contentType(MediaType.APPLICATION_PDF)
+                    .body(pdfBytes);
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
             log.error("导出PDF失败", e);
             return ResponseEntity.internalServerError().build();
         }
     }
-    
+
     /**
      * 删除面试会话
      */
