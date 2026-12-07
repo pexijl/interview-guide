@@ -3,21 +3,22 @@ package com.manbo.modules.resume.service;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.export.PdfExportService;
-import com.manbo.modules.interview.mapper.InterviewMapper;
-import com.manbo.modules.resume.mapper.ResumeMapper;
+import com.manbo.infrastructure.file.FileStorageService;
 import com.manbo.modules.interview.dto.InterviewHistoryItemDTO;
-import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
+import com.manbo.modules.interview.mapper.InterviewMapper;
 import com.manbo.modules.interview.service.InterviewPersistenceService;
-import com.manbo.modules.resume.model.Resume;
-import com.manbo.modules.resume.model.ResumeAnalysis;
+import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
 import com.manbo.modules.resume.dto.ResumeDetailDTO;
 import com.manbo.modules.resume.dto.ResumeListItemDTO;
+import com.manbo.modules.resume.mapper.ResumeMapper;
+import com.manbo.modules.resume.model.Resume;
+import com.manbo.modules.resume.model.ResumeAnalysis;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -35,9 +36,10 @@ public class ResumeHistoryService {
     private final ResumePersistenceService resumePersistenceService;
     private final InterviewPersistenceService interviewPersistenceService;
     private final PdfExportService pdfExportService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final ResumeMapper resumeMapper;
     private final InterviewMapper interviewMapper;
+    private final FileStorageService fileStorageService;
 
     /**
      * 获取所有简历列表
@@ -61,16 +63,16 @@ public class ResumeHistoryService {
 
             // 使用 MapStruct 映射
             return new ResumeListItemDTO(
-                resume.getId(),
-                resume.getOriginalFilename(),
-                resume.getFileSize(),
-                resume.getUploadedAt(),
-                resume.getAccessCount(),
-                latestScore,
-                lastAnalyzedAt,
-                interviewCount,
-                resume.getAnalyzeStatus(),
-                resume.getAnalyzeError()
+                    resume.getId(),
+                    resume.getOriginalFilename(),
+                    resume.getFileSize(),
+                    resume.getUploadedAt(),
+                    resume.getAccessCount(),
+                    latestScore,
+                    lastAnalyzedAt,
+                    interviewCount,
+                    resume.getAnalyzeStatus(),
+                    resume.getAnalyzeError()
             );
         }).toList();
     }
@@ -84,29 +86,29 @@ public class ResumeHistoryService {
         // 获取所有分析记录，使用 MapStruct 批量转换
         List<ResumeAnalysis> analyses = resumePersistenceService.findAnalysesByResumeId(id);
         List<ResumeDetailDTO.AnalysisHistoryDTO> analysisHistory = resumeMapper.toAnalysisHistoryDTOList(
-            analyses,
-            this::extractStrengths,
-            this::extractSuggestions
+                analyses,
+                this::extractStrengths,
+                this::extractSuggestions
         );
 
         // 使用 InterviewMapper 转换面试历史
         List<InterviewHistoryItemDTO> interviewHistory = interviewMapper.toInterviewHistoryList(
-            interviewPersistenceService.findByResumeId(id)
+                interviewPersistenceService.findByResumeId(id)
         );
 
         return new ResumeDetailDTO(
-            resume.getId(),
-            resume.getOriginalFilename(),
-            resume.getFileSize(),
-            resume.getContentType(),
-            resume.getStorageUrl(),
-            resume.getUploadedAt(),
-            resume.getAccessCount(),
-            resume.getResumeText(),
-            resume.getAnalyzeStatus(),
-            resume.getAnalyzeError(),
-            analysisHistory,
-            interviewHistory
+                resume.getId(),
+                resume.getOriginalFilename(),
+                resume.getFileSize(),
+                resume.getContentType(),
+                resume.getStorageUrl(),
+                resume.getUploadedAt(),
+                resume.getAccessCount(),
+                resume.getResumeText(),
+                resume.getAnalyzeStatus(),
+                resume.getAnalyzeError(),
+                analysisHistory,
+                interviewHistory
         );
     }
 
@@ -116,8 +118,8 @@ public class ResumeHistoryService {
     private List<String> extractStrengths(ResumeAnalysis entity) {
         try {
             if (entity.getStrengthsJson() != null) {
-                return objectMapper.readValue(
-                    entity.getStrengthsJson(),
+                return jsonMapper.readValue(
+                        entity.getStrengthsJson(),
                         new TypeReference<>() {
                         }
                 );
@@ -134,8 +136,8 @@ public class ResumeHistoryService {
     private List<Object> extractSuggestions(ResumeAnalysis entity) {
         try {
             if (entity.getSuggestionsJson() != null) {
-                return objectMapper.readValue(
-                    entity.getSuggestionsJson(),
+                return jsonMapper.readValue(
+                        entity.getSuggestionsJson(),
                         new TypeReference<>() {
                         }
                 );
@@ -169,8 +171,36 @@ public class ResumeHistoryService {
     }
 
     /**
+     * 下载简历原文件（校验当前用户归属）
+     */
+    public ResumeFileDownload downloadResumeFile(Long resumeId) {
+        Resume resume = resumePersistenceService.getOwnedResumeOrThrow(resumeId);
+        String storageKey = resume.getStorageKey();
+        if (storageKey == null || storageKey.isBlank()) {
+            throw new BusinessException(ErrorCode.STORAGE_DOWNLOAD_FAILED, "文件存储信息不存在");
+        }
+
+        log.info("下载简历文件: id={}, filename={}", resumeId, resume.getOriginalFilename());
+        byte[] content = fileStorageService.downloadFile(storageKey);
+        String filename = (resume.getOriginalFilename() != null && !resume.getOriginalFilename().isBlank())
+                ? resume.getOriginalFilename()
+                : ("resume-" + resumeId);
+        String contentType = (resume.getContentType() != null && !resume.getContentType().isBlank())
+                ? resume.getContentType()
+                : "application/octet-stream";
+
+        return new ResumeFileDownload(content, filename, contentType);
+    }
+
+    /**
      * PDF导出结果
      */
-    public record ExportResult(byte[] pdfBytes, String filename) {}
-}
+    public record ExportResult(byte[] pdfBytes, String filename) {
+    }
 
+    /**
+     * 简历原文件下载结果
+     */
+    public record ResumeFileDownload(byte[] content, String filename, String contentType) {
+    }
+}

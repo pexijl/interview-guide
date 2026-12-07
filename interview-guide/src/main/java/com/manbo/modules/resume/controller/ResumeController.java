@@ -95,6 +95,25 @@ public class ResumeController {
     }
 
     /**
+     * 下载简历原文件（鉴权并校验归属）
+     */
+    @GetMapping("/api/resumes/{id}/download")
+    public ResponseEntity<byte[]> downloadResume(@PathVariable Long id) {
+        var result = historyService.downloadResumeFile(id);
+        String encodedFilename = URLEncoder.encode(result.filename(), StandardCharsets.UTF_8)
+                .replaceAll("\\+", "%20");
+        String contentType = (result.contentType() != null && !result.contentType().isBlank())
+                ? result.contentType()
+                : MediaType.APPLICATION_OCTET_STREAM_VALUE;
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + encodedFilename + "\"; filename*=UTF-8''" + encodedFilename)
+                .header(HttpHeaders.CONTENT_TYPE, contentType)
+                .body(result.content());
+    }
+
+    /**
      * 删除简历
      *
      * @param id 简历ID
