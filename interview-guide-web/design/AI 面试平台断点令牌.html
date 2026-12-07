@@ -1,0 +1,329 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI 面试平台断点令牌</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root {
+  --color-neutral-50: #F5F5F5;
+  --color-neutral-100: #EBEBEB;
+  --color-neutral-200: #D6D6D6;
+  --color-neutral-300: #B3B3B3;
+  --color-neutral-400: #9B9B9B;
+  --color-neutral-500: #6F6F6F;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3B3B3B;
+  --color-neutral-800: #1E1E1E;
+  --color-neutral-900: #1C1C1C;
+  --color-primary-50: #F2F2F2;
+  --color-primary-100: #E4E4E4;
+  --color-primary-200: #CFCFCF;
+  --color-primary-300: #ABABAB;
+  --color-primary-400: #838383;
+  --color-primary-500: #4A4A4A;
+  --color-primary-600: #111111;
+  --color-primary-700: #0D0D0D;
+  --color-primary-800: #080808;
+  --color-primary-900: #000000;
+  --color-white: #FFFFFF;
+  --color-green-600: #00803C;
+  --color-green-300: #2EE06A;
+  --color-red-600: #C9252D;
+  --color-red-300: #FF6961;
+  --color-rainbow-orange: #FF8A2A;
+  --color-rainbow-pink: #F957A0;
+  --color-rainbow-mint: #2FD9B9;
+  --color-orange-700: #B24700;
+  --color-orange-300: #FF9F4A;
+  --color-black: #000000;
+  --color-graphite: #2D2D2D;
+  --font-display: -apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-body: -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-mono: ui-monospace,"SF Mono",Menlo,"JetBrains Mono",Consolas,monospace;
+  --text-display: 3rem;
+  --leading-display: 1.15;
+  --weight-display: 700;
+  --text-h1: 2.25rem;
+  --leading-h1: 1.2;
+  --weight-h1: 700;
+  --text-h2: 1.75rem;
+  --leading-h2: 1.3;
+  --weight-h2: 600;
+  --text-h3: 1.375rem;
+  --leading-h3: 1.4;
+  --weight-h3: 600;
+  --text-body-lg: 1.125rem;
+  --leading-body-lg: 1.75;
+  --weight-body-lg: 400;
+  --text-body: 1rem;
+  --leading-body: 1.75;
+  --weight-body: 400;
+  --text-small: 0.875rem;
+  --leading-small: 1.6;
+  --weight-small: 400;
+  --text-caption: 0.75rem;
+  --leading-caption: 1.5;
+  --weight-caption: 500;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(.32,.72,0,1);
+  --ease-emphasized: cubic-bezier(.34,1.3,.64,1);
+  --material-blur: saturate(180%) blur(20px);
+  --material-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+  --gradient-ai-soft: linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)));
+  --bg: var(--color-neutral-50);
+  --surface: var(--color-white);
+  --surface-sunken: var(--color-neutral-100);
+  --border: var(--color-neutral-200);
+  --text: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-500);
+  --primary: var(--color-primary-600);
+  --primary-hover: var(--color-primary-500);
+  --primary-text: var(--color-primary-600);
+  --on-primary: var(--color-white);
+  --primary-soft: var(--color-primary-50);
+  --ai: var(--color-neutral-900);
+  --ai-soft: var(--color-neutral-100);
+  --success: var(--color-green-600);
+  --warning: var(--color-orange-700);
+  --danger: var(--color-red-600);
+  --state-speaking: var(--color-neutral-900);
+  --state-listening: var(--color-primary-600);
+  --state-thinking: var(--color-neutral-500);
+  --state-recording: var(--color-red-600);
+  --score-excellent: var(--color-green-600);
+  --score-good: var(--color-primary-600);
+  --score-fair: var(--color-orange-700);
+  --score-weak: var(--color-red-600);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --border: var(--color-neutral-700);
+    --text: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-400);
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --primary-text: var(--color-primary-50);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+    --ai: var(--color-neutral-50);
+    --ai-soft: var(--color-graphite);
+    --success: var(--color-green-300);
+    --warning: var(--color-orange-300);
+    --danger: var(--color-red-300);
+    --state-speaking: var(--color-neutral-50);
+    --state-listening: var(--color-primary-50);
+    --state-thinking: var(--color-neutral-400);
+    --state-recording: var(--color-red-300);
+    --score-excellent: var(--color-green-300);
+    --score-good: var(--color-primary-50);
+    --score-fair: var(--color-orange-300);
+    --score-weak: var(--color-red-300);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-black);
+  --surface: var(--color-neutral-800);
+  --surface-sunken: var(--color-graphite);
+  --border: var(--color-neutral-700);
+  --text: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-400);
+  --primary: var(--color-primary-50);
+  --primary-hover: var(--color-primary-200);
+  --primary-text: var(--color-primary-50);
+  --on-primary: var(--color-black);
+  --primary-soft: var(--color-graphite);
+  --ai: var(--color-neutral-50);
+  --ai-soft: var(--color-graphite);
+  --success: var(--color-green-300);
+  --warning: var(--color-orange-300);
+  --danger: var(--color-red-300);
+  --state-speaking: var(--color-neutral-50);
+  --state-listening: var(--color-primary-50);
+  --state-thinking: var(--color-neutral-400);
+  --state-recording: var(--color-red-300);
+  --score-excellent: var(--color-green-300);
+  --score-good: var(--color-primary-50);
+  --score-fair: var(--color-orange-300);
+  --score-weak: var(--color-red-300);
+  color-scheme: dark;
+}
+:root {
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:400 15px/1.7 var(--font-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:980px;margin:auto;padding-block:48px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-display);margin:0;line-height:1.25;letter-spacing:-.01em}
+h1{font-size:clamp(2rem,6vw,3rem)} h2{font-size:1.5rem;margin-bottom:8px} h3{font-size:1rem;margin:16px 0 8px}
+header{text-align:center} header::after{content:"";display:block;height:4px;width:120px;margin:20px auto;border-radius:9px;background:var(--gradient-ai)}
+.muted{color:var(--text-muted);margin:4px 0 12px}
+section{margin-top:56px}
+button{font:inherit;color:inherit;cursor:pointer} :focus-visible{outline:2px solid var(--text);outline-offset:2px}
+code,pre{font-family:var(--font-mono);font-size:12px}
+.btn{border:0;border-radius:var(--radius-full);padding:6px 18px;background:var(--surface-sunken);font-weight:600;font-size:13px} .primary{background:var(--primary);color:var(--on-primary)}
+.link{background:none;border:0;padding:0;font-family:var(--font-mono);font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.ruler{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+.seg{border:0;border-radius:var(--radius-sm);background:var(--surface);padding:12px 4px;border-bottom:4px solid transparent;min-width:0} .seg code{display:block;color:var(--text-muted)}
+.seg.on{border-image:var(--gradient-ai) 1;border-radius:0}
+input[type=range]{width:100%;accent-color:var(--text);margin-block:12px}
+.read{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline} .read strong{font:700 var(--text-h2) var(--font-mono)}
+.stagebox{margin-top:12px;overflow:hidden}
+.dev{margin:auto;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);padding:8px;font-size:11px;transition:width var(--duration-fast)}
+.cols{display:grid;height:28px;margin-bottom:8px} .cols i{background:var(--gradient-ai-soft);border:1px solid var(--border);border-radius:3px}
+.lay{display:grid;gap:8px} .pane{background:var(--surface-sunken);border-radius:var(--radius-sm);padding:8px;min-width:0}
+.q{background:var(--gradient-ai-soft);font-weight:600;min-height:96px}
+.scroll{overflow-x:auto} table{width:100%;border-collapse:collapse;white-space:nowrap} th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--border);font-size:13px}
+tr.on{background:var(--surface)} tr.on td:first-child{box-shadow:inset 3px 0 var(--text)}
+pre{background:var(--surface-sunken);border-radius:var(--radius-md);padding:16px;max-height:280px;overflow:auto;margin:8px 0}
+#note{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:90%;background:var(--text);color:var(--bg);border-radius:var(--radius-md);padding:8px 16px;font-size:13px;z-index:9}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<div class="wrap">
+<header><h1>AI 面试平台断点令牌</h1><p class="muted">4 个断点，5 个区间，手机优先。</p><p class="muted" id="now"></p><button class="btn" id="theme">切换深色 / 浅色</button></header>
+<section><h2>宽度模拟器</h2><p class="muted">拖动滑块或点区间，查看栅格、侧栏和题目字号如何变化。示意图按比例缩放。</p>
+<div class="ruler"><button class="seg" data-set="375" data-tier="xs"><b>xs</b><code>0</code></button><button class="seg" data-set="640" data-tier="sm"><b>sm</b><code>640</code></button><button class="seg" data-set="768" data-tier="md"><b>md</b><code>768</code></button><button class="seg" data-set="1024" data-tier="lg"><b>lg</b><code>1024</code></button><button class="seg" data-set="1280" data-tier="xl"><b>xl</b><code>1280</code></button></div><label for="w" class="muted">模拟窗口宽度</label><input type="range" id="w" min="320" max="1600" value="1280">
+<div class="read" aria-live="polite"><strong id="rw"></strong><span id="ri"></span></div>
+<div class="stagebox" id="box"><div class="dev" id="dev"><div class="cols" id="cols"></div><div class="lay" id="lay"><div class="pane" id="side">题目列表</div><div class="pane q">AI 面试官 · 题目与画面</div></div></div></div></section>
+<section><h2>区间与栅格</h2><div class="scroll"><table><tr><th>区间</th><th>窗口宽度</th><th>典型设备</th><th>列数</th><th>列间距</th><th>页边距</th></tr><tr data-tier="xs"><td><b>xs</b></td><td><code>0–639px</code></td><td>手机竖屏</td><td>4</td><td>12px</td><td>16px</td></tr><tr data-tier="sm"><td><b>sm</b></td><td><code>640–767px</code></td><td>大屏手机、手机横屏</td><td>4</td><td>12px</td><td>16px</td></tr><tr data-tier="md"><td><b>md</b></td><td><code>768–1023px</code></td><td>平板竖屏</td><td>8</td><td>16px</td><td>24px</td></tr><tr data-tier="lg"><td><b>lg</b></td><td><code>1024–1279px</code></td><td>平板横屏、笔记本</td><td>12</td><td>24px</td><td>32px</td></tr><tr data-tier="xl"><td><b>xl</b></td><td><code>≥ 1280px</code></td><td>桌面显示器</td><td>12</td><td>24px</td><td>48px</td></tr></table></div></section>
+<section><h2>面试间适配规则</h2><div class="scroll"><table><tr><th>区间</th><th>题目字号</th><th>题目侧栏</th><th>操作栏</th></tr><tr data-tier="xs"><td><b>xs</b></td><td>22px</td><td>移到内容下方</td><td>底部固定，按钮平分宽度</td></tr><tr data-tier="sm"><td><b>sm</b></td><td>28px</td><td>移到内容下方</td><td>底部固定，按钮居中</td></tr><tr data-tier="md"><td><b>md</b></td><td>28px</td><td>常驻，收窄到 200px</td><td>底部固定，按钮居中</td></tr><tr data-tier="lg"><td><b>lg</b></td><td>28px</td><td>常驻 280px</td><td>底部固定，按钮居中</td></tr><tr data-tier="xl"><td><b>xl</b></td><td>28px</td><td>常驻 280px</td><td>底部固定，按钮居中</td></tr></table></div></section>
+<section><h2>设备能力查询</h2><p class="muted">宽度之外的适配条件。点名称可复制。</p><div class="scroll"><table><tr><th>名称</th><th>查询条件</th><th>用途</th></tr><tr><td><button class="link" data-copy="@media (max-height: 500px)">short</button></td><td><code>(max-height: 500px)</code></td><td>横屏手机：压缩顶部栏和操作栏</td></tr><tr><td><button class="link" data-copy="@media (pointer: coarse)">touch</button></td><td><code>(pointer: coarse)</code></td><td>触屏：点击区域至少 44px</td></tr><tr><td><button class="link" data-copy="@media (hover: hover)">hover</button></td><td><code>(hover: hover)</code></td><td>只在支持悬停的设备上写 hover 样式</td></tr><tr><td><button class="link" data-copy="@media (prefers-reduced-motion: reduce)">reduce</button></td><td><code>(prefers-reduced-motion: reduce)</code></td><td>停用动画</td></tr></table></div></section>
+<section><h2>导出</h2><h3>breakpoints.css</h3><button class="btn primary" data-from="css">复制</button><pre id="css">/* breakpoints.css */
+/* 变量供 JS 读取；@media 条件里不能使用 var() */
+:root {
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}
+
+/* 手机优先写法 */
+@media (min-width: 640px) { /* sm 及以上 */ }
+@media (min-width: 768px) { /* md 及以上 */ }
+@media (min-width: 1024px) { /* lg 及以上 */ }
+@media (min-width: 1280px) { /* xl 及以上 */ }
+@media (max-height: 500px) { /* short */ }
+@media (pointer: coarse) { /* touch */ }
+@media (hover: hover) { /* hover */ }
+@media (prefers-reduced-motion: reduce) { /* reduce */ }
+</pre><h3>SCSS</h3><button class="btn primary" data-from="scss">复制</button><pre id="scss">// _breakpoints.scss
+$breakpoints: (sm: 640px, md: 768px, lg: 1024px, xl: 1280px);
+
+@mixin up($name) {
+  @media (min-width: map-get($breakpoints, $name)) { @content; }
+}
+@mixin down($name) {
+  @media (max-width: map-get($breakpoints, $name) - 0.02px) { @content; }
+}
+</pre><h3>TypeScript</h3><button class="btn primary" data-from="ts">复制</button><pre id="ts">// breakpoints.ts
+export const breakpoints = {"sm": 640, "md": 768, "lg": 1024, "xl": 1280} as const;
+
+export const up = (k: keyof typeof breakpoints) =>
+  `(min-width: ${breakpoints[k]}px)`;
+
+// 用法：window.matchMedia(up('lg')).matches
+</pre><h3>JSON</h3><button class="btn primary" data-from="json">复制</button><pre id="json">{
+  "breakpoint": {
+    "sm": 640,
+    "md": 768,
+    "lg": 1024,
+    "xl": 1280
+  },
+  "query": {
+    "short": "(max-height: 500px)",
+    "touch": "(pointer: coarse)",
+    "hover": "(hover: hover)",
+    "reduce": "(prefers-reduced-motion: reduce)"
+  },
+  "tiers": [
+    {
+      "name": "xs",
+      "min": 0,
+      "max": 639,
+      "columns": 4,
+      "gutter": 12,
+      "margin": 16
+    },
+    {
+      "name": "sm",
+      "min": 640,
+      "max": 767,
+      "columns": 4,
+      "gutter": 12,
+      "margin": 16
+    },
+    {
+      "name": "md",
+      "min": 768,
+      "max": 1023,
+      "columns": 8,
+      "gutter": 16,
+      "margin": 24
+    },
+    {
+      "name": "lg",
+      "min": 1024,
+      "max": 1279,
+      "columns": 12,
+      "gutter": 24,
+      "margin": 32
+    },
+    {
+      "name": "xl",
+      "min": 1280,
+      "max": null,
+      "columns": 12,
+      "gutter": 24,
+      "margin": 48
+    }
+  ]
+}</pre></section>
+</div>
+<div id="note" role="status" hidden></div>
+<script>
+const T=[{"n": "xs", "a": 0, "d": "手机竖屏", "c": 4, "g": 12, "m": 16, "q": 22, "s": "移到内容下方"}, {"n": "sm", "a": 640, "d": "大屏手机、手机横屏", "c": 4, "g": 12, "m": 16, "q": 28, "s": "移到内容下方"}, {"n": "md", "a": 768, "d": "平板竖屏", "c": 8, "g": 16, "m": 24, "q": 28, "s": "常驻，收窄到 200px"}, {"n": "lg", "a": 1024, "d": "平板横屏、笔记本", "c": 12, "g": 24, "m": 32, "q": 28, "s": "常驻 280px"}, {"n": "xl", "a": 1280, "d": "桌面显示器", "c": 12, "g": 24, "m": 48, "q": 28, "s": "常驻 280px"}],$=i=>document.getElementById(i);
+const tier=w=>[...T].reverse().find(t=>w>=t.a);
+function draw(){const w=+$('w').value,t=tier(w),max=$('box').clientWidth,s=Math.min(1,max/1600),px=Math.max(200,w/1600*max);
+$('rw').textContent=w+'px';$('ri').textContent=`${t.n} · ${t.d} · ${t.c} 列 · 题目 ${t.q}px · 侧栏${t.s}`;
+$('dev').style.width=Math.min(px,max)+'px';
+$('cols').style.gridTemplateColumns=`repeat(${t.c},minmax(0,1fr))`;$('cols').style.gap=Math.max(2,t.g/6)+'px';$('cols').innerHTML='<i></i>'.repeat(t.c);
+const wide=t.a>=1024,side=$('side');const shown=t.a>=768;side.style.order=shown?0:1;
+$('lay').style.gridTemplateColumns=shown?(wide?'minmax(0,1fr) minmax(0,3fr)':'minmax(0,1fr) minmax(0,4fr)'):'minmax(0,1fr)';
+document.querySelectorAll('[data-tier]').forEach(e=>e.classList.toggle('on',e.dataset.tier===t.n))}
+const now=()=>$('now').textContent=`你当前的窗口：${innerWidth}px，属于 ${tier(innerWidth).n} 区间`;
+$('w').addEventListener('input',draw);addEventListener('resize',()=>{now();draw()});now();draw();
+let t;const say=m=>{const e=$('note');e.textContent=m;e.hidden=false;clearTimeout(t);t=setTimeout(()=>e.hidden=true,2000)};
+document.addEventListener('click',ev=>{const z=ev.target.closest('[data-set]');if(z){$('w').value=z.dataset.set;draw();return}
+const b=ev.target.closest('[data-copy],[data-from]');if(!b)return;const el=b.dataset.from&&$(b.dataset.from);const v=el?el.textContent:b.dataset.copy;
+const fail=()=>{if(el){getSelection().selectAllChildren(el);say('请按 Ctrl+C 复制选中内容')}else say('请手动复制：'+v)};
+try{navigator.clipboard.writeText(v).then(()=>say(el?'已复制':'已复制 '+v),fail)}catch(e){fail()}});
+$('theme').onclick=()=>{const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=d?'light':'dark'};
+</script>
+
+</body></html>

@@ -1,0 +1,374 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI 面试平台边框阴影令牌</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root {
+  --color-neutral-50: #F5F5F5;
+  --color-neutral-100: #EBEBEB;
+  --color-neutral-200: #D6D6D6;
+  --color-neutral-300: #B3B3B3;
+  --color-neutral-400: #9B9B9B;
+  --color-neutral-500: #6F6F6F;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3B3B3B;
+  --color-neutral-800: #1E1E1E;
+  --color-neutral-900: #1C1C1C;
+  --color-primary-50: #F2F2F2;
+  --color-primary-100: #E4E4E4;
+  --color-primary-200: #CFCFCF;
+  --color-primary-300: #ABABAB;
+  --color-primary-400: #838383;
+  --color-primary-500: #4A4A4A;
+  --color-primary-600: #111111;
+  --color-primary-700: #0D0D0D;
+  --color-primary-800: #080808;
+  --color-primary-900: #000000;
+  --color-white: #FFFFFF;
+  --color-green-600: #00803C;
+  --color-green-300: #2EE06A;
+  --color-red-600: #C9252D;
+  --color-red-300: #FF6961;
+  --color-rainbow-orange: #FF8A2A;
+  --color-rainbow-pink: #F957A0;
+  --color-rainbow-mint: #2FD9B9;
+  --color-orange-700: #B24700;
+  --color-orange-300: #FF9F4A;
+  --color-black: #000000;
+  --color-graphite: #2D2D2D;
+  --font-display: -apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-body: -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-mono: ui-monospace,"SF Mono",Menlo,"JetBrains Mono",Consolas,monospace;
+  --text-display: 3rem;
+  --leading-display: 1.15;
+  --weight-display: 700;
+  --text-h1: 2.25rem;
+  --leading-h1: 1.2;
+  --weight-h1: 700;
+  --text-h2: 1.75rem;
+  --leading-h2: 1.3;
+  --weight-h2: 600;
+  --text-h3: 1.375rem;
+  --leading-h3: 1.4;
+  --weight-h3: 600;
+  --text-body-lg: 1.125rem;
+  --leading-body-lg: 1.75;
+  --weight-body-lg: 400;
+  --text-body: 1rem;
+  --leading-body: 1.75;
+  --weight-body: 400;
+  --text-small: 0.875rem;
+  --leading-small: 1.6;
+  --weight-small: 400;
+  --text-caption: 0.75rem;
+  --leading-caption: 1.5;
+  --weight-caption: 500;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(.32,.72,0,1);
+  --ease-emphasized: cubic-bezier(.34,1.3,.64,1);
+  --material-blur: saturate(180%) blur(20px);
+  --material-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+  --gradient-ai-soft: linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)));
+  --bg: var(--color-neutral-50);
+  --surface: var(--color-white);
+  --surface-sunken: var(--color-neutral-100);
+  --border: var(--color-neutral-200);
+  --text: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-500);
+  --primary: var(--color-primary-600);
+  --primary-hover: var(--color-primary-500);
+  --primary-text: var(--color-primary-600);
+  --on-primary: var(--color-white);
+  --primary-soft: var(--color-primary-50);
+  --ai: var(--color-neutral-900);
+  --ai-soft: var(--color-neutral-100);
+  --success: var(--color-green-600);
+  --warning: var(--color-orange-700);
+  --danger: var(--color-red-600);
+  --state-speaking: var(--color-neutral-900);
+  --state-listening: var(--color-primary-600);
+  --state-thinking: var(--color-neutral-500);
+  --state-recording: var(--color-red-600);
+  --score-excellent: var(--color-green-600);
+  --score-good: var(--color-primary-600);
+  --score-fair: var(--color-orange-700);
+  --score-weak: var(--color-red-600);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --border: var(--color-neutral-700);
+    --text: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-400);
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --primary-text: var(--color-primary-50);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+    --ai: var(--color-neutral-50);
+    --ai-soft: var(--color-graphite);
+    --success: var(--color-green-300);
+    --warning: var(--color-orange-300);
+    --danger: var(--color-red-300);
+    --state-speaking: var(--color-neutral-50);
+    --state-listening: var(--color-primary-50);
+    --state-thinking: var(--color-neutral-400);
+    --state-recording: var(--color-red-300);
+    --score-excellent: var(--color-green-300);
+    --score-good: var(--color-primary-50);
+    --score-fair: var(--color-orange-300);
+    --score-weak: var(--color-red-300);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-black);
+  --surface: var(--color-neutral-800);
+  --surface-sunken: var(--color-graphite);
+  --border: var(--color-neutral-700);
+  --text: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-400);
+  --primary: var(--color-primary-50);
+  --primary-hover: var(--color-primary-200);
+  --primary-text: var(--color-primary-50);
+  --on-primary: var(--color-black);
+  --primary-soft: var(--color-graphite);
+  --ai: var(--color-neutral-50);
+  --ai-soft: var(--color-graphite);
+  --success: var(--color-green-300);
+  --warning: var(--color-orange-300);
+  --danger: var(--color-red-300);
+  --state-speaking: var(--color-neutral-50);
+  --state-listening: var(--color-primary-50);
+  --state-thinking: var(--color-neutral-400);
+  --state-recording: var(--color-red-300);
+  --score-excellent: var(--color-green-300);
+  --score-good: var(--color-primary-50);
+  --score-fair: var(--color-orange-300);
+  --score-weak: var(--color-red-300);
+  color-scheme: dark;
+}
+:root {
+  --border-width-thin: 1px;
+  --border-width-medium: 2px;
+  --border-width-thick: 4px;
+  --border-color-subtle: color-mix(in srgb, var(--border) 60%, transparent);
+  --border-color-default: var(--border);
+  --border-color-strong: color-mix(in srgb, var(--text-muted) 80%, var(--surface));
+  --border-color-selected: var(--text);
+  --border-color-error: var(--danger);
+  --radius-none: 0;
+  --radius-xs: 4px;
+  --radius-xl: 28px;
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / .05);
+  --shadow-xl: 0 32px 80px rgb(0 0 0 / .2);
+  --shadow-inset: inset 0 1px 3px rgb(0 0 0 / .1);
+  --stroke-card: var(--border-width-thin) solid var(--border-color-default);
+  --stroke-input: var(--border-width-thin) solid var(--border-color-strong);
+  --stroke-selected: var(--border-width-medium) solid var(--border-color-selected);
+  --stroke-error: var(--border-width-thin) solid var(--border-color-error);
+  --stroke-dropzone: var(--border-width-medium) dashed var(--border-color-strong);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --shadow-xs: 0 1px 1px rgb(0 0 0 / .4);
+    --shadow-sm: 0 1px 3px rgb(0 0 0 / .5);
+    --shadow-md: 0 8px 24px rgb(0 0 0 / .55);
+    --shadow-lg: 0 24px 60px rgb(0 0 0 / .65);
+    --shadow-xl: 0 32px 80px rgb(0 0 0 / .75);
+    --shadow-inset: inset 0 1px 3px rgb(0 0 0 / .5);
+  }
+}
+:root[data-theme="dark"] {
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / .4);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .5);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .55);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .65);
+  --shadow-xl: 0 32px 80px rgb(0 0 0 / .75);
+  --shadow-inset: inset 0 1px 3px rgb(0 0 0 / .5);
+}
+.border-ai {
+  border: var(--border-width-medium) solid transparent;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box,
+              var(--gradient-ai) border-box;
+}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:400 15px/1.7 var(--font-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:980px;margin:auto;padding-block:48px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:var(--font-display);margin:0;line-height:1.25;letter-spacing:-.01em}
+h1{font-size:clamp(2rem,6vw,3rem)} h2{font-size:1.5rem;margin-bottom:12px}
+header{text-align:center} header::after{content:"";display:block;height:4px;width:120px;margin:20px auto;border-radius:9px;background:var(--gradient-ai)}
+.muted{color:var(--text-muted);font-size:13px;margin:0}
+section{margin-top:56px}
+button{font:inherit;color:inherit;cursor:pointer} :focus-visible{outline:var(--border-width-medium) solid var(--text);outline-offset:2px}
+code,pre{font-family:var(--font-mono);font-size:12px}
+.btn{border:0;border-radius:var(--radius-full);padding:8px 20px;background:var(--surface-sunken);font-weight:600;font-size:13px} .primary{background:var(--primary);color:var(--on-primary)}
+.link{background:none;border:0;padding:0;font-family:var(--font-mono);font-size:12px;text-decoration:underline;text-underline-offset:3px;text-align:left;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:24px 16px}
+.tile{display:flex;flex-direction:column;gap:4px;min-width:0}
+.demo{height:80px;background:var(--surface);border-radius:var(--radius-md);display:grid;place-items:center;font-size:13px}
+.fill{background:var(--gradient-ai-soft);border:var(--stroke-input)}
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.card{background:var(--surface);border:var(--stroke-card);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);padding:20px;min-width:0}
+.nest{background:var(--surface);border:var(--stroke-card);border-radius:var(--radius-xl);padding:16px}
+.nest div{border-radius:calc(var(--radius-xl) - 16px);background:var(--surface-sunken);padding:20px}
+.card.border-ai{box-shadow:var(--shadow-md);border:var(--border-width-medium) solid transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--gradient-ai) border-box}
+.opt{display:block;width:100%;text-align:left;margin-top:8px;padding:10px 14px;background:var(--surface);border:var(--stroke-card);border-radius:var(--radius-md)}
+.opt[aria-pressed="true"]{border:var(--stroke-selected);padding:9px 13px}
+label{display:block;margin-top:16px} input[type=range]{width:100%;accent-color:var(--text)}
+.lab{height:160px;display:grid;place-items:center} #box{width:200px;height:96px;background:var(--surface);border:var(--stroke-card)}
+ul{padding-left:20px}
+pre{background:var(--surface-sunken);border-radius:var(--radius-md);padding:16px;max-height:300px;overflow:auto;margin:8px 0 24px}
+#note{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:90%;background:var(--text);color:var(--bg);border-radius:var(--radius-md);padding:8px 16px;font-size:13px;z-index:400}
+</style>
+<div class="wrap">
+<header><h1>AI 面试平台边框阴影令牌</h1><p class="muted">用线条划分区域，用阴影表达高度。点击令牌名即可复制变量。</p><p></p><button class="btn" id="theme">切换深色 / 浅色</button></header>
+<section><h2>线宽</h2><div class="grid"><div class="tile"><div class="demo" style="border-top:var(--border-width-thin) solid var(--text)"></div><button class="link" data-copy="var(--border-width-thin)">--border-width-thin</button><code>1px</code><span class="muted">默认分隔线、卡片描边</span></div><div class="tile"><div class="demo" style="border-top:var(--border-width-medium) solid var(--text)"></div><button class="link" data-copy="var(--border-width-medium)">--border-width-medium</button><code>2px</code><span class="muted">选中项、焦点轮廓、AI 描边</span></div><div class="tile"><div class="demo" style="border-top:var(--border-width-thick) solid var(--text)"></div><button class="link" data-copy="var(--border-width-thick)">--border-width-thick</button><code>4px</code><span class="muted">强调条、进度指示</span></div></div></section>
+<section><h2>边框色</h2><div class="grid"><div class="tile"><div class="demo" style="border:2px solid var(--border-color-subtle)"></div><button class="link" data-copy="var(--border-color-subtle)">--border-color-subtle</button><span class="muted">列表分隔</span></div><div class="tile"><div class="demo" style="border:2px solid var(--border-color-default)"></div><button class="link" data-copy="var(--border-color-default)">--border-color-default</button><span class="muted">卡片、分区</span></div><div class="tile"><div class="demo" style="border:2px solid var(--border-color-strong)"></div><button class="link" data-copy="var(--border-color-strong)">--border-color-strong</button><span class="muted">输入框、可交互控件</span></div><div class="tile"><div class="demo" style="border:2px solid var(--border-color-selected)"></div><button class="link" data-copy="var(--border-color-selected)">--border-color-selected</button><span class="muted">选中项</span></div><div class="tile"><div class="demo" style="border:2px solid var(--border-color-error)"></div><button class="link" data-copy="var(--border-color-error)">--border-color-error</button><span class="muted">错误状态</span></div></div></section>
+<section><h2>组合描边</h2><div class="grid"><div class="tile"><div class="demo" style="border:var(--stroke-card)">卡片</div><button class="link" data-copy="var(--stroke-card)">--stroke-card</button></div><div class="tile"><div class="demo" style="border:var(--stroke-input)">输入框</div><button class="link" data-copy="var(--stroke-input)">--stroke-input</button></div><div class="tile"><div class="demo" style="border:var(--stroke-selected)">选中</div><button class="link" data-copy="var(--stroke-selected)">--stroke-selected</button></div><div class="tile"><div class="demo" style="border:var(--stroke-error)">错误</div><button class="link" data-copy="var(--stroke-error)">--stroke-error</button></div><div class="tile"><div class="demo" style="border:var(--stroke-dropzone)">简历上传区</div><button class="link" data-copy="var(--stroke-dropzone)">--stroke-dropzone</button></div></div></section>
+<section><h2>圆角</h2><div class="grid"><div class="tile"><div class="demo fill" style="border-radius:var(--radius-none)"></div><button class="link" data-copy="var(--radius-none)">--radius-none</button><code>0</code><span class="muted">通栏区域</span></div><div class="tile"><div class="demo fill" style="border-radius:var(--radius-xs)"></div><button class="link" data-copy="var(--radius-xs)">--radius-xs</button><code>4px</code><span class="muted">进度条、标记</span></div><div class="tile"><div class="demo fill" style="border-radius:var(--radius-sm)"></div><button class="link" data-copy="var(--radius-sm)">--radius-sm</button><code>8px</code><span class="muted">小标签、提示</span></div><div class="tile"><div class="demo fill" style="border-radius:var(--radius-md)"></div><button class="link" data-copy="var(--radius-md)">--radius-md</button><code>12px</code><span class="muted">输入框、气泡</span></div><div class="tile"><div class="demo fill" style="border-radius:var(--radius-lg)"></div><button class="link" data-copy="var(--radius-lg)">--radius-lg</button><code>20px</code><span class="muted">卡片、对话框</span></div><div class="tile"><div class="demo fill" style="border-radius:var(--radius-xl)"></div><button class="link" data-copy="var(--radius-xl)">--radius-xl</button><code>28px</code><span class="muted">大面板、视频舞台</span></div><div class="tile"><div class="demo fill" style="border-radius:var(--radius-full)"></div><button class="link" data-copy="var(--radius-full)">--radius-full</button><code>999px</code><span class="muted">胶囊按钮、头像</span></div></div></section>
+<section><h2>阴影</h2><p class="muted">深色模式使用更重的阴影值，浮层仍需配合描边。</p><p></p><div class="grid"><div class="tile"><div class="demo" style="box-shadow:var(--shadow-xs)"></div><button class="link" data-copy="var(--shadow-xs)">--shadow-xs</button><span class="muted">按钮、开关</span></div><div class="tile"><div class="demo" style="box-shadow:var(--shadow-sm)"></div><button class="link" data-copy="var(--shadow-sm)">--shadow-sm</button><span class="muted">卡片静止态</span></div><div class="tile"><div class="demo" style="box-shadow:var(--shadow-md)"></div><button class="link" data-copy="var(--shadow-md)">--shadow-md</button><span class="muted">悬停卡片、下拉</span></div><div class="tile"><div class="demo" style="box-shadow:var(--shadow-lg)"></div><button class="link" data-copy="var(--shadow-lg)">--shadow-lg</button><span class="muted">对话框、抽屉</span></div><div class="tile"><div class="demo" style="box-shadow:var(--shadow-xl)"></div><button class="link" data-copy="var(--shadow-xl)">--shadow-xl</button><span class="muted">全屏浮层</span></div><div class="tile"><div class="demo" style="box-shadow:var(--shadow-inset)"></div><button class="link" data-copy="var(--shadow-inset)">--shadow-inset</button><span class="muted">凹陷轨道</span></div></div></section>
+<section><h2>应用示例</h2><div class="ex">
+<div class="card border-ai"><b>AI 面试官</b><br>彩虹描边只用于正在提问的 AI 卡片。<p><button class="link" data-copy=".border-ai">.border-ai</button></p></div>
+<div class="card"><b>面试难度</b><button class="opt" aria-pressed="false">初级</button><button class="opt" aria-pressed="true">中级</button><button class="opt" aria-pressed="false">高级</button></div>
+<div class="nest"><div><b>嵌套圆角</b><br>内圆角 = 外圆角 − 内边距<br><code>28 − 16 = 12px</code></div></div></div></section>
+<section><h2>试一试</h2><div class="lab"><div id="box"></div></div><label for="r">圆角 <code id="rv">20px</code></label><input type="range" id="r" min="0" max="48" value="20"><label for="s">阴影级别 <code id="sv">md</code></label><input type="range" id="s" min="0" max="4" value="2"></section>
+<section><h2>使用规则</h2><ul><li>卡片静止时用描边或小阴影，不要两者都加重。</li><li>可交互控件的边框用 <code>strong</code>，装饰性分隔用 <code>subtle</code> 或 <code>default</code>。</li><li>选中状态除了加粗边框，还要设置 <code>aria-pressed</code> 或 <code>aria-selected</code>。</li><li>焦点样式沿用效果令牌里的 <code>--focus-ring</code>。</li></ul></section>
+<section><h2>导出</h2><p class="muted">border-shadow.css 含原有圆角与阴影、新增令牌、深色阴影和 .border-ai。</p><p></p><button class="btn primary" data-from="css">复制 CSS</button><pre id="css">/* border-shadow.css：在 tokens.css 之后引入 */
+:root {
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+}
+:root {
+  --border-width-thin: 1px;
+  --border-width-medium: 2px;
+  --border-width-thick: 4px;
+  --border-color-subtle: color-mix(in srgb, var(--border) 60%, transparent);
+  --border-color-default: var(--border);
+  --border-color-strong: color-mix(in srgb, var(--text-muted) 80%, var(--surface));
+  --border-color-selected: var(--text);
+  --border-color-error: var(--danger);
+  --radius-none: 0;
+  --radius-xs: 4px;
+  --radius-xl: 28px;
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / .05);
+  --shadow-xl: 0 32px 80px rgb(0 0 0 / .2);
+  --shadow-inset: inset 0 1px 3px rgb(0 0 0 / .1);
+  --stroke-card: var(--border-width-thin) solid var(--border-color-default);
+  --stroke-input: var(--border-width-thin) solid var(--border-color-strong);
+  --stroke-selected: var(--border-width-medium) solid var(--border-color-selected);
+  --stroke-error: var(--border-width-thin) solid var(--border-color-error);
+  --stroke-dropzone: var(--border-width-medium) dashed var(--border-color-strong);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --shadow-xs: 0 1px 1px rgb(0 0 0 / .4);
+    --shadow-sm: 0 1px 3px rgb(0 0 0 / .5);
+    --shadow-md: 0 8px 24px rgb(0 0 0 / .55);
+    --shadow-lg: 0 24px 60px rgb(0 0 0 / .65);
+    --shadow-xl: 0 32px 80px rgb(0 0 0 / .75);
+    --shadow-inset: inset 0 1px 3px rgb(0 0 0 / .5);
+  }
+}
+:root[data-theme="dark"] {
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / .4);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .5);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .55);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .65);
+  --shadow-xl: 0 32px 80px rgb(0 0 0 / .75);
+  --shadow-inset: inset 0 1px 3px rgb(0 0 0 / .5);
+}
+.border-ai {
+  border: var(--border-width-medium) solid transparent;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box,
+              var(--gradient-ai) border-box;
+}
+</pre><button class="btn primary" data-from="json">复制 JSON</button><pre id="json">{
+  "borderWidth": {
+    "thin": "1px",
+    "medium": "2px",
+    "thick": "4px"
+  },
+  "borderColor": {
+    "subtle": "color-mix(in srgb, var(--border) 60%, transparent)",
+    "default": "var(--border)",
+    "strong": "color-mix(in srgb, var(--text-muted) 80%, var(--surface))",
+    "selected": "var(--text)",
+    "error": "var(--danger)"
+  },
+  "stroke": {
+    "card": "var(--border-width-thin) solid var(--border-color-default)",
+    "input": "var(--border-width-thin) solid var(--border-color-strong)",
+    "selected": "var(--border-width-medium) solid var(--border-color-selected)",
+    "error": "var(--border-width-thin) solid var(--border-color-error)",
+    "dropzone": "var(--border-width-medium) dashed var(--border-color-strong)"
+  },
+  "radius": {
+    "none": "0",
+    "xs": "4px",
+    "sm": "8px",
+    "md": "12px",
+    "lg": "20px",
+    "xl": "28px",
+    "full": "999px"
+  },
+  "shadow": {
+    "xs": "0 1px 1px rgb(0 0 0 / .05)",
+    "sm": "0 1px 3px rgb(0 0 0 / .06)",
+    "md": "0 8px 24px rgb(0 0 0 / .08)",
+    "lg": "0 24px 60px rgb(0 0 0 / .14)",
+    "xl": "0 32px 80px rgb(0 0 0 / .2)",
+    "inset": "inset 0 1px 3px rgb(0 0 0 / .1)"
+  },
+  "shadowDark": {
+    "xs": "0 1px 1px rgb(0 0 0 / .4)",
+    "sm": "0 1px 3px rgb(0 0 0 / .5)",
+    "md": "0 8px 24px rgb(0 0 0 / .55)",
+    "lg": "0 24px 60px rgb(0 0 0 / .65)",
+    "xl": "0 32px 80px rgb(0 0 0 / .75)",
+    "inset": "inset 0 1px 3px rgb(0 0 0 / .5)"
+  }
+}</pre></section>
+</div>
+<div id="note" role="status" hidden></div>
+<script>
+const $=i=>document.getElementById(i),L=['xs','sm','md','lg','xl'];
+const lab=()=>{const r=$('r').value,s=L[$('s').value];$('box').style.borderRadius=r+'px';$('box').style.boxShadow=`var(--shadow-${s})`;$('rv').textContent=r+'px';$('sv').textContent=s};
+$('r').oninput=lab;$('s').oninput=lab;lab();
+let t;const say=m=>{const e=$('note');e.textContent=m;e.hidden=false;clearTimeout(t);t=setTimeout(()=>e.hidden=true,2000)};
+document.addEventListener('click',ev=>{const o=ev.target.closest('.opt');if(o){o.parentNode.querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-pressed',x===o));return}
+const b=ev.target.closest('[data-copy],[data-from]');if(!b)return;const el=b.dataset.from&&$(b.dataset.from);const v=el?el.textContent:b.dataset.copy;
+const fail=()=>{if(el){getSelection().selectAllChildren(el);say('请按 Ctrl+C 复制选中内容')}else say('请手动复制：'+v)};
+try{navigator.clipboard.writeText(v).then(()=>say(el?'已复制':'已复制 '+v),fail)}catch(e){fail()}});
+$('theme').onclick=()=>{const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=d?'light':'dark'};
+</script>
+
+</body></html>

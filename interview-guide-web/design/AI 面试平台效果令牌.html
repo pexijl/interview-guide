@@ -1,0 +1,344 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI 面试平台效果令牌</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root {
+  --color-neutral-50: #F5F5F5;
+  --color-neutral-100: #EBEBEB;
+  --color-neutral-200: #D6D6D6;
+  --color-neutral-300: #B3B3B3;
+  --color-neutral-400: #9B9B9B;
+  --color-neutral-500: #6F6F6F;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3B3B3B;
+  --color-neutral-800: #1E1E1E;
+  --color-neutral-900: #1C1C1C;
+  --color-primary-50: #F2F2F2;
+  --color-primary-100: #E4E4E4;
+  --color-primary-200: #CFCFCF;
+  --color-primary-300: #ABABAB;
+  --color-primary-400: #838383;
+  --color-primary-500: #4A4A4A;
+  --color-primary-600: #111111;
+  --color-primary-700: #0D0D0D;
+  --color-primary-800: #080808;
+  --color-primary-900: #000000;
+  --color-white: #FFFFFF;
+  --color-green-600: #00803C;
+  --color-green-300: #2EE06A;
+  --color-red-600: #C9252D;
+  --color-red-300: #FF6961;
+  --color-rainbow-orange: #FF8A2A;
+  --color-rainbow-pink: #F957A0;
+  --color-rainbow-mint: #2FD9B9;
+  --color-orange-700: #B24700;
+  --color-orange-300: #FF9F4A;
+  --color-black: #000000;
+  --color-graphite: #2D2D2D;
+  --font-display: -apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-body: -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-mono: ui-monospace,"SF Mono",Menlo,"JetBrains Mono",Consolas,monospace;
+  --text-display: 3rem;
+  --leading-display: 1.15;
+  --weight-display: 700;
+  --text-h1: 2.25rem;
+  --leading-h1: 1.2;
+  --weight-h1: 700;
+  --text-h2: 1.75rem;
+  --leading-h2: 1.3;
+  --weight-h2: 600;
+  --text-h3: 1.375rem;
+  --leading-h3: 1.4;
+  --weight-h3: 600;
+  --text-body-lg: 1.125rem;
+  --leading-body-lg: 1.75;
+  --weight-body-lg: 400;
+  --text-body: 1rem;
+  --leading-body: 1.75;
+  --weight-body: 400;
+  --text-small: 0.875rem;
+  --leading-small: 1.6;
+  --weight-small: 400;
+  --text-caption: 0.75rem;
+  --leading-caption: 1.5;
+  --weight-caption: 500;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(.32,.72,0,1);
+  --ease-emphasized: cubic-bezier(.34,1.3,.64,1);
+  --material-blur: saturate(180%) blur(20px);
+  --material-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+  --gradient-ai-soft: linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)));
+  --bg: var(--color-neutral-50);
+  --surface: var(--color-white);
+  --surface-sunken: var(--color-neutral-100);
+  --border: var(--color-neutral-200);
+  --text: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-500);
+  --primary: var(--color-primary-600);
+  --primary-hover: var(--color-primary-500);
+  --primary-text: var(--color-primary-600);
+  --on-primary: var(--color-white);
+  --primary-soft: var(--color-primary-50);
+  --ai: var(--color-neutral-900);
+  --ai-soft: var(--color-neutral-100);
+  --success: var(--color-green-600);
+  --warning: var(--color-orange-700);
+  --danger: var(--color-red-600);
+  --state-speaking: var(--color-neutral-900);
+  --state-listening: var(--color-primary-600);
+  --state-thinking: var(--color-neutral-500);
+  --state-recording: var(--color-red-600);
+  --score-excellent: var(--color-green-600);
+  --score-good: var(--color-primary-600);
+  --score-fair: var(--color-orange-700);
+  --score-weak: var(--color-red-600);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --border: var(--color-neutral-700);
+    --text: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-400);
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --primary-text: var(--color-primary-50);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+    --ai: var(--color-neutral-50);
+    --ai-soft: var(--color-graphite);
+    --success: var(--color-green-300);
+    --warning: var(--color-orange-300);
+    --danger: var(--color-red-300);
+    --state-speaking: var(--color-neutral-50);
+    --state-listening: var(--color-primary-50);
+    --state-thinking: var(--color-neutral-400);
+    --state-recording: var(--color-red-300);
+    --score-excellent: var(--color-green-300);
+    --score-good: var(--color-primary-50);
+    --score-fair: var(--color-orange-300);
+    --score-weak: var(--color-red-300);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-black);
+  --surface: var(--color-neutral-800);
+  --surface-sunken: var(--color-graphite);
+  --border: var(--color-neutral-700);
+  --text: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-400);
+  --primary: var(--color-primary-50);
+  --primary-hover: var(--color-primary-200);
+  --primary-text: var(--color-primary-50);
+  --on-primary: var(--color-black);
+  --primary-soft: var(--color-graphite);
+  --ai: var(--color-neutral-50);
+  --ai-soft: var(--color-graphite);
+  --success: var(--color-green-300);
+  --warning: var(--color-orange-300);
+  --danger: var(--color-red-300);
+  --state-speaking: var(--color-neutral-50);
+  --state-listening: var(--color-primary-50);
+  --state-thinking: var(--color-neutral-400);
+  --state-recording: var(--color-red-300);
+  --score-excellent: var(--color-green-300);
+  --score-good: var(--color-primary-50);
+  --score-fair: var(--color-orange-300);
+  --score-weak: var(--color-red-300);
+  color-scheme: dark;
+}
+:root {
+  --opacity-disabled: 0.4;
+  --opacity-secondary: 0.64;
+  --opacity-hover: 0.06;
+  --opacity-pressed: 0.12;
+  --opacity-selected: 0.1;
+  --opacity-skeleton: 0.08;
+  --blur-sm: 8px;
+  --blur-md: 20px;
+  --blur-lg: 40px;
+  --material-thin-fill: color-mix(in srgb, var(--surface) 56%, transparent);
+  --material-thin-filter: saturate(180%) blur(var(--blur-sm));
+  --material-regular-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --material-regular-filter: saturate(180%) blur(var(--blur-md));
+  --material-thick-fill: color-mix(in srgb, var(--surface) 88%, transparent);
+  --material-thick-filter: saturate(180%) blur(var(--blur-md));
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--text) 56%, transparent);
+  --focus-ring-error: 0 0 0 3px color-mix(in srgb, var(--danger) 56%, transparent);
+  --glow-ai: 0 0 32px color-mix(in srgb, var(--color-rainbow-pink) 45%, transparent);
+  --filter-disabled: grayscale(1);
+  --filter-privacy: blur(var(--blur-lg));
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --material-thin-fill: var(--surface);
+    --material-thin-filter: none;
+    --material-regular-fill: var(--surface);
+    --material-regular-filter: none;
+    --material-thick-fill: var(--surface);
+    --material-thick-filter: none;
+  }
+}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:400 15px/1.7 var(--font-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:980px;margin:auto;padding-block:48px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:var(--font-display);margin:0;line-height:1.25;letter-spacing:-.01em}
+h1{font-size:clamp(2rem,6vw,3rem)} h2{font-size:1.5rem;margin-bottom:8px}
+header{text-align:center} header::after{content:"";display:block;height:4px;width:120px;margin:20px auto;border-radius:9px;background:var(--gradient-ai)}
+.muted{color:var(--text-muted);margin:4px 0 12px}
+section{margin-top:56px}
+button{font:inherit;color:inherit;cursor:pointer} :focus-visible{outline:0;box-shadow:var(--focus-ring)}
+code,pre{font-family:var(--font-mono);font-size:12px}
+.btn{border:0;border-radius:var(--radius-full);padding:8px 20px;background:var(--surface-sunken);font-weight:600;font-size:13px} .primary{background:var(--primary);color:var(--on-primary)}
+.link{background:none;border:0;padding:0;font-family:var(--font-mono);font-size:12px;text-decoration:underline;text-underline-offset:3px;text-align:left;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:16px}
+.tile{display:flex;flex-direction:column;gap:4px;min-width:0}
+.chk,.art{height:96px;border-radius:var(--radius-md);overflow:hidden;display:grid;place-items:center;border:1px solid var(--border)}
+.chk{background:var(--surface)} .chk i{width:56px;height:56px;border-radius:var(--radius-sm);background:var(--text)}
+.art{position:relative;background:repeating-linear-gradient(60deg,transparent 0 22px,rgb(0 0 0 / .55) 22px 34px),var(--gradient-ai)}
+.art span{width:70%;height:68%;display:grid;place-items:center;text-align:center;padding:4px;border-radius:var(--radius-sm);font-weight:700}
+.scroll{overflow-x:auto} table{width:100%;border-collapse:collapse;white-space:nowrap} th,td{text-align:left;padding:8px 16px 8px 0;border-bottom:1px solid var(--border);font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:24px;align-items:center;background:var(--surface);border-radius:var(--radius-lg);padding:32px 24px;margin-bottom:16px}
+.state{position:relative;border:0;background:var(--surface-sunken);border-radius:var(--radius-md);padding:12px 20px;overflow:hidden}
+.state::after{content:"";position:absolute;inset:0;background:currentColor;opacity:var(--o,0)}
+.fr{border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);padding:10px 14px;box-shadow:var(--focus-ring)}
+.fr.err{border-color:var(--danger);box-shadow:var(--focus-ring-error)}
+.orb{width:64px;height:64px;border-radius:99px;background:var(--gradient-ai);box-shadow:var(--glow-ai)}
+.face{width:64px;height:64px;border-radius:99px;background:var(--gradient-ai);filter:var(--filter-disabled);opacity:var(--opacity-disabled)}
+.priv{width:64px;height:64px;border-radius:99px;background:var(--gradient-ai);filter:var(--filter-privacy);clip-path:circle(50%)}
+.sk{width:160px;display:grid;gap:8px} .sk i{height:12px;border-radius:9px;background:color-mix(in srgb,var(--text) calc(var(--opacity-skeleton) * 100%),transparent)}
+.play{position:relative;height:220px;border-radius:var(--radius-lg);overflow:hidden;display:grid;place-items:center;background:repeating-linear-gradient(60deg,transparent 0 22px,rgb(0 0 0 / .5) 22px 30px),var(--gradient-ai)}
+.glass{background:color-mix(in srgb,var(--surface) var(--a,72%),transparent);-webkit-backdrop-filter:saturate(180%) blur(var(--b,20px));backdrop-filter:saturate(180%) blur(var(--b,20px));border-radius:var(--radius-lg);padding:20px 24px;max-width:90%}
+label{display:block;margin-top:12px} input[type=range]{width:100%;accent-color:var(--text)}
+ul{padding-left:20px}
+pre{background:var(--surface-sunken);border-radius:var(--radius-md);padding:16px;max-height:300px;overflow:auto;margin:8px 0 24px}
+#note{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:90%;background:var(--text);color:var(--bg);border-radius:var(--radius-md);padding:8px 16px;font-size:13px;z-index:400}
+</style>
+<div class="wrap">
+<header><h1>AI 面试平台效果令牌</h1><p class="muted">不透明度、状态叠加、毛玻璃、焦点环和光晕。点击令牌名即可复制变量。</p><button class="btn" id="theme">切换深色 / 浅色</button></header>
+<section><h2>不透明度</h2><div class="grid"><div class="tile"><div class="chk"><i style="opacity:var(--opacity-disabled)"></i></div><button class="link" data-copy="var(--opacity-disabled)">--opacity-disabled</button><code>0.4</code></div><div class="tile"><div class="chk"><i style="opacity:var(--opacity-secondary)"></i></div><button class="link" data-copy="var(--opacity-secondary)">--opacity-secondary</button><code>0.64</code></div><div class="tile"><div class="chk"><i style="opacity:var(--opacity-hover)"></i></div><button class="link" data-copy="var(--opacity-hover)">--opacity-hover</button><code>0.06</code></div><div class="tile"><div class="chk"><i style="opacity:var(--opacity-pressed)"></i></div><button class="link" data-copy="var(--opacity-pressed)">--opacity-pressed</button><code>0.12</code></div><div class="tile"><div class="chk"><i style="opacity:var(--opacity-selected)"></i></div><button class="link" data-copy="var(--opacity-selected)">--opacity-selected</button><code>0.1</code></div><div class="tile"><div class="chk"><i style="opacity:var(--opacity-skeleton)"></i></div><button class="link" data-copy="var(--opacity-skeleton)">--opacity-skeleton</button><code>0.08</code></div></div><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--opacity-disabled)">--opacity-disabled</button></td><td><code>0.4</code></td><td>禁用控件（与按钮令牌一致）</td></tr><tr><td><button class="link" data-copy="var(--opacity-secondary)">--opacity-secondary</button></td><td><code>0.64</code></td><td>次要图标、未选中图形</td></tr><tr><td><button class="link" data-copy="var(--opacity-hover)">--opacity-hover</button></td><td><code>0.06</code></td><td>悬停叠加层</td></tr><tr><td><button class="link" data-copy="var(--opacity-pressed)">--opacity-pressed</button></td><td><code>0.12</code></td><td>按下叠加层</td></tr><tr><td><button class="link" data-copy="var(--opacity-selected)">--opacity-selected</button></td><td><code>0.1</code></td><td>选中项叠加层</td></tr><tr><td><button class="link" data-copy="var(--opacity-skeleton)">--opacity-skeleton</button></td><td><code>0.08</code></td><td>骨架屏底色</td></tr></table></div></section>
+<section><h2>交互状态叠加</h2><p class="muted">用文字色做半透明覆盖层，不用为每种状态单独配色。</p><div class="row"><span class="state">默认</span><span class="state" style="--o:var(--opacity-hover)">悬停</span><span class="state" style="--o:var(--opacity-selected)">选中</span><span class="state" style="--o:var(--opacity-pressed)">按下</span><span class="state" style="opacity:var(--opacity-disabled)">禁用</span></div></section>
+<section><h2>模糊</h2><div class="grid"><div class="tile"><div class="art"><span style="-webkit-backdrop-filter:blur(var(--blur-sm));backdrop-filter:blur(var(--blur-sm))">面试 Aa</span></div><button class="link" data-copy="var(--blur-sm)">--blur-sm</button><code>8px</code></div><div class="tile"><div class="art"><span style="-webkit-backdrop-filter:blur(var(--blur-md));backdrop-filter:blur(var(--blur-md))">面试 Aa</span></div><button class="link" data-copy="var(--blur-md)">--blur-md</button><code>20px</code></div><div class="tile"><div class="art"><span style="-webkit-backdrop-filter:blur(var(--blur-lg));backdrop-filter:blur(var(--blur-lg))">面试 Aa</span></div><button class="link" data-copy="var(--blur-lg)">--blur-lg</button><code>40px</code></div></div><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--blur-sm)">--blur-sm</button></td><td><code>8px</code></td><td>小浮层</td></tr><tr><td><button class="link" data-copy="var(--blur-md)">--blur-md</button></td><td><code>20px</code></td><td>导航栏（与现有毛玻璃一致）</td></tr><tr><td><button class="link" data-copy="var(--blur-lg)">--blur-lg</button></td><td><code>40px</code></td><td>背景虚化、隐私遮挡</td></tr></table></div></section>
+<section><h2>毛玻璃材质</h2><div class="grid"><div class="tile"><div class="art"><span style="background:var(--material-thin-fill);-webkit-backdrop-filter:var(--material-thin-filter);backdrop-filter:var(--material-thin-filter)">悬浮字幕条</span></div><button class="link" data-copy="var(--material-thin-fill)">--material-thin-fill</button><code>表面 56% · 模糊 sm</code></div><div class="tile"><div class="art"><span style="background:var(--material-regular-fill);-webkit-backdrop-filter:var(--material-regular-filter);backdrop-filter:var(--material-regular-filter)">顶部栏、导航</span></div><button class="link" data-copy="var(--material-regular-fill)">--material-regular-fill</button><code>表面 72% · 模糊 md</code></div><div class="tile"><div class="art"><span style="background:var(--material-thick-fill);-webkit-backdrop-filter:var(--material-thick-filter);backdrop-filter:var(--material-thick-filter)">抽屉、浮层</span></div><button class="link" data-copy="var(--material-thick-fill)">--material-thick-fill</button><code>表面 88% · 模糊 md</code></div></div>
+<p class="muted">调一调，找合适的组合。滑块只改下面的预览。</p><div class="play"><div class="glass" id="glass"><b>AI 面试官</b><br>请介绍一个你解决过的难题。</div></div>
+<label for="a">表面不透明度 <code id="av">72%</code></label><input type="range" id="a" min="20" max="100" value="72">
+<label for="b">模糊半径 <code id="bv">20px</code></label><input type="range" id="b" min="0" max="48" value="20"></section>
+<section><h2>焦点、光晕与滤镜</h2><div class="row"><span class="fr">焦点输入框</span><span class="fr err">错误焦点</span><span class="orb" role="img" aria-label="AI 光晕"></span><span class="face" role="img" aria-label="禁用头像"></span><span class="priv" role="img" aria-label="虚化示例"></span><span class="sk" role="img" aria-label="骨架屏"><i></i><i style="width:70%"></i></span></div><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--focus-ring)">--focus-ring</button></td><td><code>0 0 0 3px color-mix(in srgb, var(--text) 56%, transparent)</code></td><td>键盘焦点</td></tr><tr><td><button class="link" data-copy="var(--focus-ring-error)">--focus-ring-error</button></td><td><code>0 0 0 3px color-mix(in srgb, var(--danger) 56%, transparent)</code></td><td>错误输入框焦点</td></tr><tr><td><button class="link" data-copy="var(--glow-ai)">--glow-ai</button></td><td><code>0 0 32px color-mix(in srgb, var(--color-rainbow-pink) 45%, transparent)</code></td><td>AI 提问时的光晕</td></tr><tr><td><button class="link" data-copy="var(--filter-disabled)">--filter-disabled</button></td><td><code>grayscale(1)</code></td><td>不可用的头像与插画</td></tr><tr><td><button class="link" data-copy="var(--filter-privacy)">--filter-privacy</button></td><td><code>blur(var(--blur-lg))</code></td><td>摄像头背景或敏感内容虚化</td></tr></table></div></section>
+<section><h2>使用规则</h2><ul><li>不要用 <code>opacity</code> 把文字变浅，次要文字用 <code>--text-muted</code>，对比度才可控。</li><li>禁用控件除了变淡，还要加 <code>disabled</code> 属性。</li><li><code>opacity</code> 小于 1 和模糊都会产生新的层叠上下文，见层级令牌。</li><li>大面积模糊耗性能，面试时摄像头画面上方避免叠加多层。</li><li><code>filter</code> 虚化只是视觉效果，敏感数据要在服务端脱敏。</li></ul></section>
+<section><h2>导出</h2><p class="muted">effects.css 含“减少透明度”适配和状态叠加类。遮罩沿用层级令牌里的 --scrim-*。</p><button class="btn primary" data-from="css">复制 CSS</button><pre id="css">/* effects.css：在 tokens.css 之后引入 */
+:root {
+  --opacity-disabled: 0.4;
+  --opacity-secondary: 0.64;
+  --opacity-hover: 0.06;
+  --opacity-pressed: 0.12;
+  --opacity-selected: 0.1;
+  --opacity-skeleton: 0.08;
+  --blur-sm: 8px;
+  --blur-md: 20px;
+  --blur-lg: 40px;
+  --material-thin-fill: color-mix(in srgb, var(--surface) 56%, transparent);
+  --material-thin-filter: saturate(180%) blur(var(--blur-sm));
+  --material-regular-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --material-regular-filter: saturate(180%) blur(var(--blur-md));
+  --material-thick-fill: color-mix(in srgb, var(--surface) 88%, transparent);
+  --material-thick-filter: saturate(180%) blur(var(--blur-md));
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--text) 56%, transparent);
+  --focus-ring-error: 0 0 0 3px color-mix(in srgb, var(--danger) 56%, transparent);
+  --glow-ai: 0 0 32px color-mix(in srgb, var(--color-rainbow-pink) 45%, transparent);
+  --filter-disabled: grayscale(1);
+  --filter-privacy: blur(var(--blur-lg));
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --material-thin-fill: var(--surface);
+    --material-thin-filter: none;
+    --material-regular-fill: var(--surface);
+    --material-regular-filter: none;
+    --material-thick-fill: var(--surface);
+    --material-thick-filter: none;
+  }
+}
+
+/* 状态叠加层：用文字色做半透明覆盖，深浅色都适用 */
+.state-layer { position: relative; isolation: isolate; }
+.state-layer::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: currentColor; opacity: 0; pointer-events: none;
+}
+.state-layer[aria-selected="true"]::after { opacity: var(--opacity-selected); }
+@media (hover: hover) { .state-layer:hover::after { opacity: var(--opacity-hover); } }
+.state-layer:active::after { opacity: var(--opacity-pressed); }
+</pre><button class="btn primary" data-from="json">复制 JSON</button><pre id="json">{
+  "opacity": {
+    "disabled": 0.4,
+    "secondary": 0.64,
+    "hover": 0.06,
+    "pressed": 0.12,
+    "selected": 0.1,
+    "skeleton": 0.08
+  },
+  "blur": {
+    "sm": "8px",
+    "md": "20px",
+    "lg": "40px"
+  },
+  "material": {
+    "thin": {
+      "surfaceOpacity": 0.56,
+      "blur": "sm"
+    },
+    "regular": {
+      "surfaceOpacity": 0.72,
+      "blur": "md"
+    },
+    "thick": {
+      "surfaceOpacity": 0.88,
+      "blur": "md"
+    }
+  },
+  "effect": {
+    "focus-ring": "0 0 0 3px color-mix(in srgb, var(--text) 56%, transparent)",
+    "focus-ring-error": "0 0 0 3px color-mix(in srgb, var(--danger) 56%, transparent)",
+    "glow-ai": "0 0 32px color-mix(in srgb, var(--color-rainbow-pink) 45%, transparent)",
+    "filter-disabled": "grayscale(1)",
+    "filter-privacy": "blur(var(--blur-lg))"
+  }
+}</pre></section>
+</div>
+<div id="note" role="status" hidden></div>
+<script>
+const $=i=>document.getElementById(i);
+$('a').oninput=e=>{$('glass').style.setProperty('--a',e.target.value+'%');$('av').textContent=e.target.value+'%'};
+$('b').oninput=e=>{$('glass').style.setProperty('--b',e.target.value+'px');$('bv').textContent=e.target.value+'px'};
+let t;const say=m=>{const e=$('note');e.textContent=m;e.hidden=false;clearTimeout(t);t=setTimeout(()=>e.hidden=true,2000)};
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-copy],[data-from]');if(!b)return;const el=b.dataset.from&&$(b.dataset.from);const v=el?el.textContent:b.dataset.copy;
+const fail=()=>{if(el){getSelection().selectAllChildren(el);say('请按 Ctrl+C 复制选中内容')}else say('请手动复制：'+v)};
+try{navigator.clipboard.writeText(v).then(()=>say(el?'已复制':'已复制 '+v),fail)}catch(e){fail()}});
+$('theme').onclick=()=>{const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=d?'light':'dark'};
+</script>
+
+</body></html>

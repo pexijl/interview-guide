@@ -1,0 +1,644 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI 面试平台设计令牌</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* 布局：单列规格手册，顶部导航 + 分区 */
+:root {
+  --color-neutral-50: #F5F5F5;
+  --color-neutral-100: #EBEBEB;
+  --color-neutral-200: #D6D6D6;
+  --color-neutral-300: #B3B3B3;
+  --color-neutral-400: #9B9B9B;
+  --color-neutral-500: #6F6F6F;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3B3B3B;
+  --color-neutral-800: #1E1E1E;
+  --color-neutral-900: #1C1C1C;
+  --color-primary-50: #F2F2F2;
+  --color-primary-100: #E4E4E4;
+  --color-primary-200: #CFCFCF;
+  --color-primary-300: #ABABAB;
+  --color-primary-400: #838383;
+  --color-primary-500: #4A4A4A;
+  --color-primary-600: #111111;
+  --color-primary-700: #0D0D0D;
+  --color-primary-800: #080808;
+  --color-primary-900: #000000;
+  --color-white: #FFFFFF;
+  --color-green-600: #00803C;
+  --color-green-300: #2EE06A;
+  --color-red-600: #C9252D;
+  --color-red-300: #FF6961;
+  --color-rainbow-orange: #FF8A2A;
+  --color-rainbow-pink: #F957A0;
+  --color-rainbow-mint: #2FD9B9;
+  --color-orange-700: #B24700;
+  --color-orange-300: #FF9F4A;
+  --color-black: #000000;
+  --color-graphite: #2D2D2D;
+  --font-display: -apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-body: -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-mono: ui-monospace,"SF Mono",Menlo,"JetBrains Mono",Consolas,monospace;
+  --text-display: 3rem;
+  --leading-display: 1.15;
+  --weight-display: 700;
+  --text-h1: 2.25rem;
+  --leading-h1: 1.2;
+  --weight-h1: 700;
+  --text-h2: 1.75rem;
+  --leading-h2: 1.3;
+  --weight-h2: 600;
+  --text-h3: 1.375rem;
+  --leading-h3: 1.4;
+  --weight-h3: 600;
+  --text-body-lg: 1.125rem;
+  --leading-body-lg: 1.75;
+  --weight-body-lg: 400;
+  --text-body: 1rem;
+  --leading-body: 1.75;
+  --weight-body: 400;
+  --text-small: 0.875rem;
+  --leading-small: 1.6;
+  --weight-small: 400;
+  --text-caption: 0.75rem;
+  --leading-caption: 1.5;
+  --weight-caption: 500;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(.32,.72,0,1);
+  --ease-emphasized: cubic-bezier(.34,1.3,.64,1);
+  --material-blur: saturate(180%) blur(20px);
+  --material-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+  --gradient-ai-soft: linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)));
+  --bg: var(--color-neutral-50);
+  --surface: var(--color-white);
+  --surface-sunken: var(--color-neutral-100);
+  --border: var(--color-neutral-200);
+  --text: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-500);
+  --primary: var(--color-primary-600);
+  --primary-hover: var(--color-primary-500);
+  --primary-text: var(--color-primary-600);
+  --on-primary: var(--color-white);
+  --primary-soft: var(--color-primary-50);
+  --ai: var(--color-neutral-900);
+  --ai-soft: var(--color-neutral-100);
+  --success: var(--color-green-600);
+  --warning: var(--color-orange-700);
+  --danger: var(--color-red-600);
+  --state-speaking: var(--color-neutral-900);
+  --state-listening: var(--color-primary-600);
+  --state-thinking: var(--color-neutral-500);
+  --state-recording: var(--color-red-600);
+  --score-excellent: var(--color-green-600);
+  --score-good: var(--color-primary-600);
+  --score-fair: var(--color-orange-700);
+  --score-weak: var(--color-red-600);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --border: var(--color-neutral-700);
+    --text: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-400);
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --primary-text: var(--color-primary-50);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+    --ai: var(--color-neutral-50);
+    --ai-soft: var(--color-graphite);
+    --success: var(--color-green-300);
+    --warning: var(--color-orange-300);
+    --danger: var(--color-red-300);
+    --state-speaking: var(--color-neutral-50);
+    --state-listening: var(--color-primary-50);
+    --state-thinking: var(--color-neutral-400);
+    --state-recording: var(--color-red-300);
+    --score-excellent: var(--color-green-300);
+    --score-good: var(--color-primary-50);
+    --score-fair: var(--color-orange-300);
+    --score-weak: var(--color-red-300);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-black);
+  --surface: var(--color-neutral-800);
+  --surface-sunken: var(--color-graphite);
+  --border: var(--color-neutral-700);
+  --text: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-400);
+  --primary: var(--color-primary-50);
+  --primary-hover: var(--color-primary-200);
+  --primary-text: var(--color-primary-50);
+  --on-primary: var(--color-black);
+  --primary-soft: var(--color-graphite);
+  --ai: var(--color-neutral-50);
+  --ai-soft: var(--color-graphite);
+  --success: var(--color-green-300);
+  --warning: var(--color-orange-300);
+  --danger: var(--color-red-300);
+  --state-speaking: var(--color-neutral-50);
+  --state-listening: var(--color-primary-50);
+  --state-thinking: var(--color-neutral-400);
+  --state-recording: var(--color-red-300);
+  --score-excellent: var(--color-green-300);
+  --score-good: var(--color-primary-50);
+  --score-fair: var(--color-orange-300);
+  --score-weak: var(--color-red-300);
+  color-scheme: dark;
+}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:400 15px/1.7 var(--font-body)}
+.wrap{max-width:980px;margin:auto;padding-block:48px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-display);line-height:1.3;margin:0;text-wrap:balance}
+h1{font-size:clamp(2rem,6vw,3rem)} h2{font-size:1.5rem;margin-bottom:16px} h3{font-size:1rem;margin:24px 0 8px}
+section{margin-top:64px;scroll-margin-top:64px}
+code,pre{font-family:var(--font-mono);font-size:12px}
+.muted{color:var(--text-muted)}
+nav{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:24px;border-block:1px solid var(--border);padding-block:12px}
+a{color:var(--primary-text)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--primary-text);outline-offset:2px}
+.ramp{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+@media(max-width:700px){.ramp{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.sw{background:none;border:0;padding:0;text-align:left;min-width:0}
+.sw i{display:block;height:64px;border-radius:var(--radius-md);border:1px solid var(--border)}
+.sw b,.sw code{display:block;font-size:11px} .sw code{color:var(--text-muted)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+th,td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--border)}
+.dot{display:inline-block;width:16px;height:16px;border-radius:4px;border:1px solid var(--border);vertical-align:middle;margin-right:8px}
+.link{background:none;border:0;padding:0;color:var(--primary-text);font-family:var(--font-mono);font-size:12px}
+.aa{padding:2px 8px;border-radius:var(--radius-sm);border:1px solid var(--border)}
+.type{border-bottom:1px solid var(--border);padding-block:12px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}
+.type p{margin:0;flex-basis:100%}
+.row{display:grid;grid-template-columns:80px 100px 48px;gap:12px;align-items:center;background:none;border:0;padding:4px 0;text-align:left}
+.row span{height:16px;background:var(--primary)}
+.tiles{display:flex;flex-wrap:wrap;gap:24px}
+.tile{width:128px;height:96px;background:var(--primary-soft);border:1px solid var(--primary);display:grid;place-content:center;text-align:center}
+.tile code{display:block} .flat{background:var(--surface);border-color:var(--border);border-radius:var(--radius-md)}
+.mo{margin-bottom:12px} .track{background:var(--surface-sunken);border-radius:99px;padding:4px}
+.track span{display:block;width:20px;height:20px;border-radius:99px;background:var(--primary);position:relative;left:0;transition-property:left;transition-timing-function:var(--ease-standard)}
+.play .track span{left:calc(100% - 20px)}
+.btn{border:1px solid var(--primary);background:var(--primary);color:var(--on-primary);padding:8px 16px;border-radius:var(--radius-md);font-weight:600;transition:background var(--duration-fast)}
+.btn:hover{background:var(--primary-hover)}
+.ghost{background:transparent;color:var(--primary-text)} .ghost:hover{background:var(--primary-soft)}
+.demo{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:var(--shadow-md);padding:24px;min-width:0}
+.card h3{margin:12px 0 4px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.st{border:1px solid currentColor;border-radius:99px;padding:2px 12px;font-size:13px}
+.ai{background:var(--ai-soft);border-radius:var(--radius-md);padding:12px 16px;margin-block:16px} .ai b{color:var(--ai)}
+.wave{display:flex;align-items:center;gap:5px;height:40px} .wave i{width:4px;border-radius:9px;background:var(--state-listening)}
+.end{background:transparent;border-color:var(--danger);color:var(--danger)} .end:hover{background:var(--surface-sunken)}
+.big{font:700 2.25rem var(--font-display);color:var(--score-good)} .big small{font-size:13px}
+.score{display:grid;grid-template-columns:64px minmax(0,1fr) 88px;gap:8px;align-items:center;margin-top:12px;font-size:13px}
+.score .track{padding:0;overflow:hidden} .score b{display:block;height:8px}
+.tag{background:var(--primary-soft);color:var(--primary-text);border-radius:99px;padding:2px 10px;font-size:12px}
+mark{background:linear-gradient(transparent 60%,color-mix(in srgb,var(--ai) 28%,transparent) 60%);color:inherit}
+input{width:100%;font:inherit;color:var(--text);background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--radius-md);padding:8px 12px;margin-block:4px 12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px}
+pre{background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--radius-md);padding:16px;max-height:360px;overflow:auto;margin:0}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;border-radius:var(--radius-md);max-width:90%;font-size:13px}
+body{-webkit-font-smoothing:antialiased}
+h1,h2{letter-spacing:-.022em;font-weight:700} h1{font-size:clamp(2.25rem,7vw,3.5rem);line-height:1.15} h2{font-size:1.75rem}
+header{text-align:center} mark{background:linear-gradient(90deg,var(--primary-text),var(--ai));-webkit-background-clip:text;background-clip:text;color:transparent}
+nav{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:5;justify-content:center;border:1px solid var(--border);border-radius:var(--radius-lg);padding:10px 16px;background:var(--material-fill);-webkit-backdrop-filter:var(--material-blur);backdrop-filter:var(--material-blur)}
+nav a{color:var(--text);text-decoration:none;font-size:13px} nav a:hover{color:var(--primary-text)}
+section{scroll-margin-top:80px}
+.card{border:0;box-shadow:var(--shadow-md);padding:28px}
+.btn{border-radius:var(--radius-full);padding:8px 20px;transition:background var(--duration-base),transform var(--duration-base) var(--ease-emphasized)}
+.btn:active{transform:scale(.96)}
+.ghost{border-color:transparent;background:var(--primary-soft)}
+.end{border-color:transparent;background:var(--surface-sunken)}
+.st{border:0;background:var(--surface);box-shadow:var(--shadow-sm);padding:6px 14px}
+.flat{border:0} .ai{border-radius:var(--radius-md)}
+body{background:var(--bg)}
+mark{background:var(--text);-webkit-background-clip:text;background-clip:text}
+header::after{content:"";display:block;height:4px;width:120px;margin:20px auto 0;border-radius:9px;background:var(--gradient-ai)}
+.ai{background:var(--gradient-ai-soft)} .ai b::before{content:"";display:inline-block;width:10px;height:10px;border-radius:99px;margin-right:8px;background:var(--gradient-ai)}
+.wave i{background:var(--gradient-ai)}
+.aigrad{height:64px;border-radius:var(--radius-md);background:var(--gradient-ai);border:0;width:100%}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<div class="wrap">
+<header><h1>AI 面试平台 <mark>设计令牌</mark></h1>
+<p class="muted">黑白用于界面和操作，彩虹渐变只代表 AI，另有面试状态色与评分色。点击色块或令牌名即可复制变量。</p>
+<button class="btn ghost" id="theme">切换深色 / 浅色</button>
+<nav><a href="#color">色彩</a><a href="#semantic">语义色</a><a href="#type">字体</a><a href="#space">间距</a><a href="#shape">圆角与阴影</a><a href="#motion">动效</a><a href="#demo">组件预览</a><a href="#export">导出</a></nav></header>
+<section id="color"><h2>基础色板</h2><h3>中性 · 纯灰</h3><div class="ramp"><button class="sw" data-copy="var(--color-neutral-50)" title="复制 var(--color-neutral-50)"><i style="background:#F5F5F5"></i><b>50</b><code>#F5F5F5</code></button><button class="sw" data-copy="var(--color-neutral-100)" title="复制 var(--color-neutral-100)"><i style="background:#EBEBEB"></i><b>100</b><code>#EBEBEB</code></button><button class="sw" data-copy="var(--color-neutral-200)" title="复制 var(--color-neutral-200)"><i style="background:#D6D6D6"></i><b>200</b><code>#D6D6D6</code></button><button class="sw" data-copy="var(--color-neutral-300)" title="复制 var(--color-neutral-300)"><i style="background:#B3B3B3"></i><b>300</b><code>#B3B3B3</code></button><button class="sw" data-copy="var(--color-neutral-400)" title="复制 var(--color-neutral-400)"><i style="background:#9B9B9B"></i><b>400</b><code>#9B9B9B</code></button><button class="sw" data-copy="var(--color-neutral-500)" title="复制 var(--color-neutral-500)"><i style="background:#6F6F6F"></i><b>500</b><code>#6F6F6F</code></button><button class="sw" data-copy="var(--color-neutral-600)" title="复制 var(--color-neutral-600)"><i style="background:#525252"></i><b>600</b><code>#525252</code></button><button class="sw" data-copy="var(--color-neutral-700)" title="复制 var(--color-neutral-700)"><i style="background:#3B3B3B"></i><b>700</b><code>#3B3B3B</code></button><button class="sw" data-copy="var(--color-neutral-800)" title="复制 var(--color-neutral-800)"><i style="background:#1E1E1E"></i><b>800</b><code>#1E1E1E</code></button><button class="sw" data-copy="var(--color-neutral-900)" title="复制 var(--color-neutral-900)"><i style="background:#1C1C1C"></i><b>900</b><code>#1C1C1C</code></button></div><h3>主色 · 石墨黑</h3><div class="ramp"><button class="sw" data-copy="var(--color-primary-50)" title="复制 var(--color-primary-50)"><i style="background:#F2F2F2"></i><b>50</b><code>#F2F2F2</code></button><button class="sw" data-copy="var(--color-primary-100)" title="复制 var(--color-primary-100)"><i style="background:#E4E4E4"></i><b>100</b><code>#E4E4E4</code></button><button class="sw" data-copy="var(--color-primary-200)" title="复制 var(--color-primary-200)"><i style="background:#CFCFCF"></i><b>200</b><code>#CFCFCF</code></button><button class="sw" data-copy="var(--color-primary-300)" title="复制 var(--color-primary-300)"><i style="background:#ABABAB"></i><b>300</b><code>#ABABAB</code></button><button class="sw" data-copy="var(--color-primary-400)" title="复制 var(--color-primary-400)"><i style="background:#838383"></i><b>400</b><code>#838383</code></button><button class="sw" data-copy="var(--color-primary-500)" title="复制 var(--color-primary-500)"><i style="background:#4A4A4A"></i><b>500</b><code>#4A4A4A</code></button><button class="sw" data-copy="var(--color-primary-600)" title="复制 var(--color-primary-600)"><i style="background:#111111"></i><b>600</b><code>#111111</code></button><button class="sw" data-copy="var(--color-primary-700)" title="复制 var(--color-primary-700)"><i style="background:#0D0D0D"></i><b>700</b><code>#0D0D0D</code></button><button class="sw" data-copy="var(--color-primary-800)" title="复制 var(--color-primary-800)"><i style="background:#080808"></i><b>800</b><code>#080808</code></button><button class="sw" data-copy="var(--color-primary-900)" title="复制 var(--color-primary-900)"><i style="background:#000000"></i><b>900</b><code>#000000</code></button></div><h3>AI 彩虹点缀（只用于 AI 内容与装饰，不做文字色）</h3><button class="aigrad" data-copy="var(--gradient-ai)" aria-label="复制 var(--gradient-ai)"></button><p><code>#FF8A2A → #F957A0 → #2FD9B9</code></p></section>
+<section id="semantic"><h2>语义色</h2><p class="muted">组件只引用语义令牌，换主题时不用改组件。</p><div class="scroll"><table><tr><th>令牌</th><th>用途</th><th>浅色</th><th>深色</th></tr><tr><td><button class="link" data-copy="var(--bg)">--bg</button></td><td>页面背景</td><td><span class="dot" style="background:#F5F5F5"></span><code>neutral-50</code></td><td><span class="dot" style="background:#000000"></span><code>black</code></td></tr><tr><td><button class="link" data-copy="var(--surface)">--surface</button></td><td>卡片表面</td><td><span class="dot" style="background:#FFFFFF"></span><code>white</code></td><td><span class="dot" style="background:#1E1E1E"></span><code>neutral-800</code></td></tr><tr><td><button class="link" data-copy="var(--surface-sunken)">--surface-sunken</button></td><td>凹陷区域</td><td><span class="dot" style="background:#EBEBEB"></span><code>neutral-100</code></td><td><span class="dot" style="background:#2D2D2D"></span><code>graphite</code></td></tr><tr><td><button class="link" data-copy="var(--border)">--border</button></td><td>分隔线</td><td><span class="dot" style="background:#D6D6D6"></span><code>neutral-200</code></td><td><span class="dot" style="background:#3B3B3B"></span><code>neutral-700</code></td></tr><tr><td><button class="link" data-copy="var(--text)">--text</button></td><td>正文</td><td><span class="dot" style="background:#1C1C1C"></span><code>neutral-900</code></td><td><span class="dot" style="background:#F5F5F5"></span><code>neutral-50</code></td></tr><tr><td><button class="link" data-copy="var(--text-muted)">--text-muted</button></td><td>次要文字</td><td><span class="dot" style="background:#6F6F6F"></span><code>neutral-500</code></td><td><span class="dot" style="background:#9B9B9B"></span><code>neutral-400</code></td></tr><tr><td><button class="link" data-copy="var(--primary)">--primary</button></td><td>主按钮填充</td><td><span class="dot" style="background:#111111"></span><code>primary-600</code></td><td><span class="dot" style="background:#F2F2F2"></span><code>primary-50</code></td></tr><tr><td><button class="link" data-copy="var(--primary-hover)">--primary-hover</button></td><td>主按钮悬停</td><td><span class="dot" style="background:#4A4A4A"></span><code>primary-500</code></td><td><span class="dot" style="background:#CFCFCF"></span><code>primary-200</code></td></tr><tr><td><button class="link" data-copy="var(--primary-text)">--primary-text</button></td><td>链接 / 强调文字</td><td><span class="dot" style="background:#111111"></span><code>primary-600</code></td><td><span class="dot" style="background:#F2F2F2"></span><code>primary-50</code></td></tr><tr><td><button class="link" data-copy="var(--on-primary)">--on-primary</button></td><td>主色上的文字</td><td><span class="dot" style="background:#FFFFFF"></span><code>white</code></td><td><span class="dot" style="background:#000000"></span><code>black</code></td></tr><tr><td><button class="link" data-copy="var(--primary-soft)">--primary-soft</button></td><td>主色浅底</td><td><span class="dot" style="background:#F2F2F2"></span><code>primary-50</code></td><td><span class="dot" style="background:#2D2D2D"></span><code>graphite</code></td></tr><tr><td><button class="link" data-copy="var(--ai)">--ai</button></td><td>AI 面试官 / AI 评语</td><td><span class="dot" style="background:#1C1C1C"></span><code>neutral-900</code></td><td><span class="dot" style="background:#F5F5F5"></span><code>neutral-50</code></td></tr><tr><td><button class="link" data-copy="var(--ai-soft)">--ai-soft</button></td><td>AI 内容浅底</td><td><span class="dot" style="background:#EBEBEB"></span><code>neutral-100</code></td><td><span class="dot" style="background:#2D2D2D"></span><code>graphite</code></td></tr><tr><td><button class="link" data-copy="var(--success)">--success</button></td><td>成功</td><td><span class="dot" style="background:#00803C"></span><code>green-600</code></td><td><span class="dot" style="background:#2EE06A"></span><code>green-300</code></td></tr><tr><td><button class="link" data-copy="var(--warning)">--warning</button></td><td>警告 / 时间将尽</td><td><span class="dot" style="background:#B24700"></span><code>orange-700</code></td><td><span class="dot" style="background:#FF9F4A"></span><code>orange-300</code></td></tr><tr><td><button class="link" data-copy="var(--danger)">--danger</button></td><td>危险 / 结束面试</td><td><span class="dot" style="background:#C9252D"></span><code>red-600</code></td><td><span class="dot" style="background:#FF6961"></span><code>red-300</code></td></tr><tr><td><button class="link" data-copy="var(--state-speaking)">--state-speaking</button></td><td>状态：AI 提问中</td><td><span class="dot" style="background:#1C1C1C"></span><code>neutral-900</code></td><td><span class="dot" style="background:#F5F5F5"></span><code>neutral-50</code></td></tr><tr><td><button class="link" data-copy="var(--state-listening)">--state-listening</button></td><td>状态：聆听作答</td><td><span class="dot" style="background:#111111"></span><code>primary-600</code></td><td><span class="dot" style="background:#F2F2F2"></span><code>primary-50</code></td></tr><tr><td><button class="link" data-copy="var(--state-thinking)">--state-thinking</button></td><td>状态：AI 分析中</td><td><span class="dot" style="background:#6F6F6F"></span><code>neutral-500</code></td><td><span class="dot" style="background:#9B9B9B"></span><code>neutral-400</code></td></tr><tr><td><button class="link" data-copy="var(--state-recording)">--state-recording</button></td><td>状态：录制中</td><td><span class="dot" style="background:#C9252D"></span><code>red-600</code></td><td><span class="dot" style="background:#FF6961"></span><code>red-300</code></td></tr><tr><td><button class="link" data-copy="var(--score-excellent)">--score-excellent</button></td><td>评分 85–100 优秀</td><td><span class="dot" style="background:#00803C"></span><code>green-600</code></td><td><span class="dot" style="background:#2EE06A"></span><code>green-300</code></td></tr><tr><td><button class="link" data-copy="var(--score-good)">--score-good</button></td><td>评分 70–84 良好</td><td><span class="dot" style="background:#111111"></span><code>primary-600</code></td><td><span class="dot" style="background:#F2F2F2"></span><code>primary-50</code></td></tr><tr><td><button class="link" data-copy="var(--score-fair)">--score-fair</button></td><td>评分 60–69 合格</td><td><span class="dot" style="background:#B24700"></span><code>orange-700</code></td><td><span class="dot" style="background:#FF9F4A"></span><code>orange-300</code></td></tr><tr><td><button class="link" data-copy="var(--score-weak)">--score-weak</button></td><td>评分 0–59 待提升</td><td><span class="dot" style="background:#C9252D"></span><code>red-600</code></td><td><span class="dot" style="background:#FF6961"></span><code>red-300</code></td></tr></table></div>
+<h3>对比度（WCAG，普通字号 AA 需 4.5:1）</h3><div class="scroll"><table><tr><th>组合</th><th>浅色</th><th>深色</th></tr><tr><td>正文 / 背景</td><td><span class="aa" style="color:#1C1C1C;background:#F5F5F5">Aa 文</span> 15.63:1 AA ✓</td><td><span class="aa" style="color:#F5F5F5;background:#000000">Aa 文</span> 19.26:1 AA ✓</td></tr><tr><td>次要文字 / 背景</td><td><span class="aa" style="color:#6F6F6F;background:#F5F5F5">Aa 文</span> 4.61:1 AA ✓</td><td><span class="aa" style="color:#9B9B9B;background:#000000">Aa 文</span> 7.56:1 AA ✓</td></tr><tr><td>次要文字 / 卡片</td><td><span class="aa" style="color:#6F6F6F;background:#FFFFFF">Aa 文</span> 5.02:1 AA ✓</td><td><span class="aa" style="color:#9B9B9B;background:#1E1E1E">Aa 文</span> 6.00:1 AA ✓</td></tr><tr><td>链接 / 背景</td><td><span class="aa" style="color:#111111;background:#F5F5F5">Aa 文</span> 17.32:1 AA ✓</td><td><span class="aa" style="color:#F2F2F2;background:#000000">Aa 文</span> 18.76:1 AA ✓</td></tr><tr><td>按钮文字 / 主色</td><td><span class="aa" style="color:#FFFFFF;background:#111111">Aa 文</span> 18.88:1 AA ✓</td><td><span class="aa" style="color:#000000;background:#F2F2F2">Aa 文</span> 18.76:1 AA ✓</td></tr><tr><td>成功 / 卡片</td><td><span class="aa" style="color:#00803C;background:#FFFFFF">Aa 文</span> 5.06:1 AA ✓</td><td><span class="aa" style="color:#2EE06A;background:#1E1E1E">Aa 文</span> 9.52:1 AA ✓</td></tr><tr><td>危险 / 卡片</td><td><span class="aa" style="color:#C9252D;background:#FFFFFF">Aa 文</span> 5.55:1 AA ✓</td><td><span class="aa" style="color:#FF6961;background:#1E1E1E">Aa 文</span> 5.91:1 AA ✓</td></tr><tr><td>警告 / 卡片</td><td><span class="aa" style="color:#B24700;background:#FFFFFF">Aa 文</span> 5.53:1 AA ✓</td><td><span class="aa" style="color:#FF9F4A;background:#1E1E1E">Aa 文</span> 8.18:1 AA ✓</td></tr><tr><td>AI 文字 / AI 浅底</td><td><span class="aa" style="color:#1C1C1C;background:#EBEBEB">Aa 文</span> 14.30:1 AA ✓</td><td><span class="aa" style="color:#F5F5F5;background:#2D2D2D">Aa 文</span> 12.63:1 AA ✓</td></tr><tr><td>正文 / AI 浅底</td><td><span class="aa" style="color:#1C1C1C;background:#EBEBEB">Aa 文</span> 14.30:1 AA ✓</td><td><span class="aa" style="color:#F5F5F5;background:#2D2D2D">Aa 文</span> 12.63:1 AA ✓</td></tr><tr><td>良好评分 / 卡片</td><td><span class="aa" style="color:#111111;background:#FFFFFF">Aa 文</span> 18.88:1 AA ✓</td><td><span class="aa" style="color:#F2F2F2;background:#1E1E1E">Aa 文</span> 14.89:1 AA ✓</td></tr></table></div></section>
+<section id="type"><h2>字体层级</h2><p class="muted">苹果设备使用系统自带的 SF 与苹方；其他系统回退到 Inter 与 Noto Sans SC。</p><div class="type"><button class="link" data-copy="var(--text-display)">display</button><code>48px / 1.15 / 700</code><p style="font:700 var(--text-display)/1.15 var(--font-display)">准备好开始面试了吗</p></div><div class="type"><button class="link" data-copy="var(--text-h1)">h1</button><code>36px / 1.2 / 700</code><p style="font:700 var(--text-h1)/1.2 var(--font-display)">面试评估报告</p></div><div class="type"><button class="link" data-copy="var(--text-h2)">h2</button><code>28px / 1.3 / 600</code><p style="font:600 var(--text-h2)/1.3 var(--font-display)">能力维度分析</p></div><div class="type"><button class="link" data-copy="var(--text-h3)">h3</button><code>22px / 1.4 / 600</code><p style="font:600 var(--text-h3)/1.4 var(--font-display)">第 3 题 · 项目经历</p></div><div class="type"><button class="link" data-copy="var(--text-body-lg)">body-lg</button><code>18px / 1.75 / 400</code><p style="font:400 var(--text-body-lg)/1.75 var(--font-body)">请介绍一个你主导解决过的技术难题。</p></div><div class="type"><button class="link" data-copy="var(--text-body)">body</button><code>16px / 1.75 / 400</code><p style="font:400 var(--text-body)/1.75 var(--font-body)">回答结构清晰，建议补充量化结果和个人贡献。</p></div><div class="type"><button class="link" data-copy="var(--text-small)">small</button><code>14px / 1.6 / 400</code><p style="font:400 var(--text-small)/1.6 var(--font-body)">作答时长建议 2–3 分钟</p></div><div class="type"><button class="link" data-copy="var(--text-caption)">caption</button><code>12px / 1.5 / 500</code><p style="font:500 var(--text-caption)/1.5 var(--font-mono)">REC 02:14 / 03:00</p></div></section>
+<section id="space"><h2>间距（4px 基准）</h2><button class="row" data-copy="var(--space-1)"><code>space-1</code><span style="width:4px"></span><code>4px</code></button><button class="row" data-copy="var(--space-2)"><code>space-2</code><span style="width:8px"></span><code>8px</code></button><button class="row" data-copy="var(--space-3)"><code>space-3</code><span style="width:12px"></span><code>12px</code></button><button class="row" data-copy="var(--space-4)"><code>space-4</code><span style="width:16px"></span><code>16px</code></button><button class="row" data-copy="var(--space-5)"><code>space-5</code><span style="width:24px"></span><code>24px</code></button><button class="row" data-copy="var(--space-6)"><code>space-6</code><span style="width:32px"></span><code>32px</code></button><button class="row" data-copy="var(--space-7)"><code>space-7</code><span style="width:48px"></span><code>48px</code></button><button class="row" data-copy="var(--space-8)"><code>space-8</code><span style="width:64px"></span><code>64px</code></button><button class="row" data-copy="var(--space-9)"><code>space-9</code><span style="width:96px"></span><code>96px</code></button><h3>响应式断点</h3><table style="width:auto"><tr><td><code>sm</code></td><td>≥ 640px</td></tr><tr><td><code>md</code></td><td>≥ 768px</td></tr><tr><td><code>lg</code></td><td>≥ 1024px</td></tr><tr><td><code>xl</code></td><td>≥ 1280px</td></tr></table></section>
+<section id="shape"><h2>圆角与阴影</h2><div class="tiles"><button class="tile" data-copy="var(--radius-sm)" style="border-radius:8px">sm<code>8px</code></button><button class="tile" data-copy="var(--radius-md)" style="border-radius:12px">md<code>12px</code></button><button class="tile" data-copy="var(--radius-lg)" style="border-radius:20px">lg<code>20px</code></button><button class="tile" data-copy="var(--radius-full)" style="border-radius:999px">full<code>999px</code></button></div><h3>阴影</h3><div class="tiles"><button class="tile flat" data-copy="var(--shadow-sm)" style="box-shadow:var(--shadow-sm)">sm<code>shadow-sm</code></button><button class="tile flat" data-copy="var(--shadow-md)" style="box-shadow:var(--shadow-md)">md<code>shadow-md</code></button><button class="tile flat" data-copy="var(--shadow-lg)" style="box-shadow:var(--shadow-lg)">lg<code>shadow-lg</code></button></div></section>
+<section id="motion"><h2>动效时长</h2><div id="mo"><div class="mo"><code>fast · 120ms</code><div class="track"><span style="transition-duration:120ms"></span></div></div><div class="mo"><code>base · 200ms</code><div class="track"><span style="transition-duration:200ms"></span></div></div><div class="mo"><code>slow · 360ms</code><div class="track"><span style="transition-duration:360ms"></span></div></div></div><button class="btn" id="play">播放动效</button><p><code>standard cubic-bezier(.32,.72,0,1)<br>emphasized cubic-bezier(.34,1.3,.64,1)</code></p></section>
+<section id="demo"><h2>组件预览</h2><p class="muted">以下内容均为示例数据。</p>
+<h3>面试状态</h3><div class="bar">
+<span class="st" style="color:var(--state-speaking)">◆ AI 提问中</span><span class="st" style="color:var(--state-listening)">● 聆听作答</span><span class="st" style="color:var(--state-thinking)">◌ AI 分析中</span><span class="st" style="color:var(--state-recording)">■ 录制中</span></div>
+<div class="demo">
+<article class="card"><div class="head"><span class="tag">第 3 / 6 题</span><span style="color:var(--warning);font-family:var(--font-mono)">剩余 00:28</span></div>
+<div class="ai"><b>AI 面试官</b><br>请介绍一个你主导解决过的技术难题。</div>
+<div class="wave" aria-label="语音波形示例"><i style="height:8px"></i><i style="height:16px"></i><i style="height:26px"></i><i style="height:14px"></i><i style="height:32px"></i><i style="height:22px"></i><i style="height:10px"></i><i style="height:28px"></i><i style="height:36px"></i><i style="height:18px"></i><i style="height:12px"></i><i style="height:24px"></i><i style="height:30px"></i><i style="height:14px"></i><i style="height:8px"></i><i style="height:20px"></i><i style="height:26px"></i><i style="height:12px"></i></div>
+<div class="bar"><button class="btn">完成回答</button><button class="btn ghost">再听一遍</button><button class="btn end">结束面试</button></div></article>
+<article class="card"><div class="head"><h3 style="margin:0">评估报告</h3><span class="big">78<small> / 100 良好</small></span></div>
+<div class="score"><span>专业知识</span><div class="track"><b style="width:88%;background:var(--score-excellent)"></b></div><code>88 优秀</code></div><div class="score"><span>逻辑结构</span><div class="track"><b style="width:76%;background:var(--score-good)"></b></div><code>76 良好</code></div><div class="score"><span>沟通表达</span><div class="track"><b style="width:65%;background:var(--score-fair)"></b></div><code>65 合格</code></div><div class="score"><span>项目深度</span><div class="track"><b style="width:54%;background:var(--score-weak)"></b></div><code>54 待提升</code></div>
+<div class="ai"><b>AI 评语</b><br>思路清楚，建议用数据说明改进效果。</div></article>
+</div></section>
+<section id="export"><h2>导出</h2>
+<h3>tokens.css</h3><div class="bar"><button class="btn" data-from="css">复制 CSS</button></div><pre id="css">:root {
+  --color-neutral-50: #F5F5F5;
+  --color-neutral-100: #EBEBEB;
+  --color-neutral-200: #D6D6D6;
+  --color-neutral-300: #B3B3B3;
+  --color-neutral-400: #9B9B9B;
+  --color-neutral-500: #6F6F6F;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3B3B3B;
+  --color-neutral-800: #1E1E1E;
+  --color-neutral-900: #1C1C1C;
+  --color-primary-50: #F2F2F2;
+  --color-primary-100: #E4E4E4;
+  --color-primary-200: #CFCFCF;
+  --color-primary-300: #ABABAB;
+  --color-primary-400: #838383;
+  --color-primary-500: #4A4A4A;
+  --color-primary-600: #111111;
+  --color-primary-700: #0D0D0D;
+  --color-primary-800: #080808;
+  --color-primary-900: #000000;
+  --color-white: #FFFFFF;
+  --color-green-600: #00803C;
+  --color-green-300: #2EE06A;
+  --color-red-600: #C9252D;
+  --color-red-300: #FF6961;
+  --color-rainbow-orange: #FF8A2A;
+  --color-rainbow-pink: #F957A0;
+  --color-rainbow-mint: #2FD9B9;
+  --color-orange-700: #B24700;
+  --color-orange-300: #FF9F4A;
+  --color-black: #000000;
+  --color-graphite: #2D2D2D;
+  --font-display: -apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-body: -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-mono: ui-monospace,"SF Mono",Menlo,"JetBrains Mono",Consolas,monospace;
+  --text-display: 3rem;
+  --leading-display: 1.15;
+  --weight-display: 700;
+  --text-h1: 2.25rem;
+  --leading-h1: 1.2;
+  --weight-h1: 700;
+  --text-h2: 1.75rem;
+  --leading-h2: 1.3;
+  --weight-h2: 600;
+  --text-h3: 1.375rem;
+  --leading-h3: 1.4;
+  --weight-h3: 600;
+  --text-body-lg: 1.125rem;
+  --leading-body-lg: 1.75;
+  --weight-body-lg: 400;
+  --text-body: 1rem;
+  --leading-body: 1.75;
+  --weight-body: 400;
+  --text-small: 0.875rem;
+  --leading-small: 1.6;
+  --weight-small: 400;
+  --text-caption: 0.75rem;
+  --leading-caption: 1.5;
+  --weight-caption: 500;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(.32,.72,0,1);
+  --ease-emphasized: cubic-bezier(.34,1.3,.64,1);
+  --material-blur: saturate(180%) blur(20px);
+  --material-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+  --gradient-ai-soft: linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)));
+  --bg: var(--color-neutral-50);
+  --surface: var(--color-white);
+  --surface-sunken: var(--color-neutral-100);
+  --border: var(--color-neutral-200);
+  --text: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-500);
+  --primary: var(--color-primary-600);
+  --primary-hover: var(--color-primary-500);
+  --primary-text: var(--color-primary-600);
+  --on-primary: var(--color-white);
+  --primary-soft: var(--color-primary-50);
+  --ai: var(--color-neutral-900);
+  --ai-soft: var(--color-neutral-100);
+  --success: var(--color-green-600);
+  --warning: var(--color-orange-700);
+  --danger: var(--color-red-600);
+  --state-speaking: var(--color-neutral-900);
+  --state-listening: var(--color-primary-600);
+  --state-thinking: var(--color-neutral-500);
+  --state-recording: var(--color-red-600);
+  --score-excellent: var(--color-green-600);
+  --score-good: var(--color-primary-600);
+  --score-fair: var(--color-orange-700);
+  --score-weak: var(--color-red-600);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --border: var(--color-neutral-700);
+    --text: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-400);
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --primary-text: var(--color-primary-50);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+    --ai: var(--color-neutral-50);
+    --ai-soft: var(--color-graphite);
+    --success: var(--color-green-300);
+    --warning: var(--color-orange-300);
+    --danger: var(--color-red-300);
+    --state-speaking: var(--color-neutral-50);
+    --state-listening: var(--color-primary-50);
+    --state-thinking: var(--color-neutral-400);
+    --state-recording: var(--color-red-300);
+    --score-excellent: var(--color-green-300);
+    --score-good: var(--color-primary-50);
+    --score-fair: var(--color-orange-300);
+    --score-weak: var(--color-red-300);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-black);
+  --surface: var(--color-neutral-800);
+  --surface-sunken: var(--color-graphite);
+  --border: var(--color-neutral-700);
+  --text: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-400);
+  --primary: var(--color-primary-50);
+  --primary-hover: var(--color-primary-200);
+  --primary-text: var(--color-primary-50);
+  --on-primary: var(--color-black);
+  --primary-soft: var(--color-graphite);
+  --ai: var(--color-neutral-50);
+  --ai-soft: var(--color-graphite);
+  --success: var(--color-green-300);
+  --warning: var(--color-orange-300);
+  --danger: var(--color-red-300);
+  --state-speaking: var(--color-neutral-50);
+  --state-listening: var(--color-primary-50);
+  --state-thinking: var(--color-neutral-400);
+  --state-recording: var(--color-red-300);
+  --score-excellent: var(--color-green-300);
+  --score-good: var(--color-primary-50);
+  --score-fair: var(--color-orange-300);
+  --score-weak: var(--color-red-300);
+  color-scheme: dark;
+}
+</pre>
+<h3>tokens.json</h3><div class="bar"><button class="btn" data-from="json">复制 JSON</button></div><pre id="json">{
+  "color": {
+    "neutral-50": "#F5F5F5",
+    "neutral-100": "#EBEBEB",
+    "neutral-200": "#D6D6D6",
+    "neutral-300": "#B3B3B3",
+    "neutral-400": "#9B9B9B",
+    "neutral-500": "#6F6F6F",
+    "neutral-600": "#525252",
+    "neutral-700": "#3B3B3B",
+    "neutral-800": "#1E1E1E",
+    "neutral-900": "#1C1C1C",
+    "primary-50": "#F2F2F2",
+    "primary-100": "#E4E4E4",
+    "primary-200": "#CFCFCF",
+    "primary-300": "#ABABAB",
+    "primary-400": "#838383",
+    "primary-500": "#4A4A4A",
+    "primary-600": "#111111",
+    "primary-700": "#0D0D0D",
+    "primary-800": "#080808",
+    "primary-900": "#000000",
+    "white": "#FFFFFF",
+    "green-600": "#00803C",
+    "green-300": "#2EE06A",
+    "red-600": "#C9252D",
+    "red-300": "#FF6961",
+    "rainbow-orange": "#FF8A2A",
+    "rainbow-pink": "#F957A0",
+    "rainbow-mint": "#2FD9B9",
+    "orange-700": "#B24700",
+    "orange-300": "#FF9F4A",
+    "black": "#000000",
+    "graphite": "#2D2D2D"
+  },
+  "semantic": {
+    "light": {
+      "bg": "#F5F5F5",
+      "surface": "#FFFFFF",
+      "surface-sunken": "#EBEBEB",
+      "border": "#D6D6D6",
+      "text": "#1C1C1C",
+      "text-muted": "#6F6F6F",
+      "primary": "#111111",
+      "primary-hover": "#4A4A4A",
+      "primary-text": "#111111",
+      "on-primary": "#FFFFFF",
+      "primary-soft": "#F2F2F2",
+      "ai": "#1C1C1C",
+      "ai-soft": "#EBEBEB",
+      "success": "#00803C",
+      "warning": "#B24700",
+      "danger": "#C9252D",
+      "state-speaking": "#1C1C1C",
+      "state-listening": "#111111",
+      "state-thinking": "#6F6F6F",
+      "state-recording": "#C9252D",
+      "score-excellent": "#00803C",
+      "score-good": "#111111",
+      "score-fair": "#B24700",
+      "score-weak": "#C9252D"
+    },
+    "dark": {
+      "bg": "#000000",
+      "surface": "#1E1E1E",
+      "surface-sunken": "#2D2D2D",
+      "border": "#3B3B3B",
+      "text": "#F5F5F5",
+      "text-muted": "#9B9B9B",
+      "primary": "#F2F2F2",
+      "primary-hover": "#CFCFCF",
+      "primary-text": "#F2F2F2",
+      "on-primary": "#000000",
+      "primary-soft": "#2D2D2D",
+      "ai": "#F5F5F5",
+      "ai-soft": "#2D2D2D",
+      "success": "#2EE06A",
+      "warning": "#FF9F4A",
+      "danger": "#FF6961",
+      "state-speaking": "#F5F5F5",
+      "state-listening": "#F2F2F2",
+      "state-thinking": "#9B9B9B",
+      "state-recording": "#FF6961",
+      "score-excellent": "#2EE06A",
+      "score-good": "#F2F2F2",
+      "score-fair": "#FF9F4A",
+      "score-weak": "#FF6961"
+    }
+  },
+  "font": {
+    "display": "-apple-system,BlinkMacSystemFont,\"SF Pro Display\",\"PingFang SC\",\"Inter\",\"Noto Sans SC\",system-ui,sans-serif",
+    "body": "-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"PingFang SC\",\"Inter\",\"Noto Sans SC\",system-ui,sans-serif",
+    "mono": "ui-monospace,\"SF Mono\",Menlo,\"JetBrains Mono\",Consolas,monospace"
+  },
+  "typography": {
+    "display": {
+      "size": "48px",
+      "lineHeight": 1.15,
+      "weight": 700,
+      "family": "display"
+    },
+    "h1": {
+      "size": "36px",
+      "lineHeight": 1.2,
+      "weight": 700,
+      "family": "display"
+    },
+    "h2": {
+      "size": "28px",
+      "lineHeight": 1.3,
+      "weight": 600,
+      "family": "display"
+    },
+    "h3": {
+      "size": "22px",
+      "lineHeight": 1.4,
+      "weight": 600,
+      "family": "display"
+    },
+    "body-lg": {
+      "size": "18px",
+      "lineHeight": 1.75,
+      "weight": 400,
+      "family": "body"
+    },
+    "body": {
+      "size": "16px",
+      "lineHeight": 1.75,
+      "weight": 400,
+      "family": "body"
+    },
+    "small": {
+      "size": "14px",
+      "lineHeight": 1.6,
+      "weight": 400,
+      "family": "body"
+    },
+    "caption": {
+      "size": "12px",
+      "lineHeight": 1.5,
+      "weight": 500,
+      "family": "mono"
+    }
+  },
+  "space": {
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 24,
+    "6": 32,
+    "7": 48,
+    "8": 64,
+    "9": 96
+  },
+  "radius": {
+    "sm": 8,
+    "md": 12,
+    "lg": 20,
+    "full": 999
+  },
+  "shadow": {
+    "sm": "0 1px 3px rgb(0 0 0 / .06)",
+    "md": "0 8px 24px rgb(0 0 0 / .08)",
+    "lg": "0 24px 60px rgb(0 0 0 / .14)"
+  },
+  "duration": {
+    "fast": "120ms",
+    "base": "200ms",
+    "slow": "360ms"
+  },
+  "easing": {
+    "standard": "cubic-bezier(.32,.72,0,1)",
+    "emphasized": "cubic-bezier(.34,1.3,.64,1)"
+  },
+  "material": {
+    "blur": "saturate(180%) blur(20px)",
+    "surfaceOpacity": 0.72
+  },
+  "gradient": {
+    "ai": "linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9)",
+    "aiSoft": "linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)))"
+  },
+  "breakpoint": {
+    "sm": 640,
+    "md": 768,
+    "lg": 1024,
+    "xl": 1280
+  }
+}</pre></section>
+</div>
+<div id="toast" role="status" hidden></div>
+<script>
+let t;const say=m=>{const e=document.getElementById('toast');e.textContent=m;e.hidden=false;clearTimeout(t);t=setTimeout(()=>e.hidden=true,1600)};
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-copy],[data-from]');if(!b)return;
+const el=b.dataset.from&&document.getElementById(b.dataset.from);const v=el?el.textContent:b.dataset.copy;
+const fail=()=>{if(el){getSelection().selectAllChildren(el);say('请按 Ctrl+C 复制选中内容')}else say('请手动复制：'+v)};
+try{navigator.clipboard.writeText(v).then(()=>say(el?'已复制':'已复制 '+v),fail)}catch(e){fail()}});
+document.getElementById('theme').onclick=()=>{const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=d?'light':'dark'};
+document.getElementById('play').onclick=()=>document.getElementById('mo').classList.toggle('play');
+</script>
+
+</body></html>
