@@ -1,72 +1,103 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-COMMIT_MSG_FILE="$1"
+COMMIT_MSG_FILE="${1:-}"
 
-# 颜色定义
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-CYAN='\033[0;36m'
-NC='\033[0m'
+# 0. 参数与文件校验（避免 set -e 下静默失败）
+if [[ -z "$COMMIT_MSG_FILE" || ! -f "$COMMIT_MSG_FILE" ]]; then
+    printf 'commit-msg: 找不到提交信息文件（%s）\n' "${COMMIT_MSG_FILE:-未提供参数}" >&2
+    exit 1
+fi
 
-# 读取第一行（去除 Windows CRLF 回车符）
-FIRST_LINE=$(head -n 1 "$COMMIT_MSG_FILE" | tr -d '\r')
+# 颜色：仅当 stderr 是终端且未设置 NO_COLOR 时启用，避免污染 IDE / CI 日志
+if [[ -t 2 && -z "${NO_COLOR:-}" ]]; then
+    RED=$'\033[0;31m'
+    GREEN=$'\033[0;32m'
+    YELLOW=$'\033[1;33m'
+    CYAN=$'\033[0;36m'
+    NC=$'\033[0m'
+else
+    RED=''
+    GREEN=''
+    YELLOW=''
+    CYAN=''
+    NC=''
+fi
+
+# 读取第一个非注释、非空行（兼容 commit.template 与 git commit -v）
+# 同时去除 Windows CRLF 回车符
+FIRST_LINE=$(
+    tr -d '\r' < "$COMMIT_MSG_FILE" \
+        | grep -vE '^[[:space:]]*#' \
+        | grep -m1 -vE '^[[:space:]]*$'
+) || FIRST_LINE=''
 
 # 1. 放行 Git 自动生成的特殊提交信息
-if [[ "$FIRST_LINE" =~ ^(Merge\ |Revert\ \"|fixup!\ |squash!\ |amend!\ ) ]]; then
+if [[ "$FIRST_LINE" =~ ^(Merge\ |Revert\ \"|Reapply\ \"|fixup!\ |squash!\ |amend!\ ) ]]; then
     exit 0
 fi
 
-# 2. 检查是否为空提交（忽略注释行）
-if [[ -z "${FIRST_LINE// /}" ]] || [[ "$FIRST_LINE" =~ ^# ]]; then
-    echo -e "${RED}✖ 提交失败：提交信息不能为空。${NC}"
+# 2. 检查是否为空提交
+if [[ -z "$FIRST_LINE" ]]; then
+    printf '%s✖ 提交失败：提交信息不能为空。%s\n' "$RED" "$NC" >&2
     exit 1
 fi
 
 # 3. 校验 Conventional Commits 格式
 # 格式: <type>[(<scope>)][!]: <subject>
 # 示例: feat(auth): 支持 OAuth2 登录 / fix!: 移除旧版 API
-PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/-]+\))?!?: .+$'
+PATTERN='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9._/-]+\))?!?: [^[:space:]].*$'
 
 if ! [[ "$FIRST_LINE" =~ $PATTERN ]]; then
-    echo -e "${RED}✖ 提交信息格式不符合 Conventional Commits 规范！${NC}"
-    echo -e "${YELLOW}当前输入:${NC} $FIRST_LINE"
-    echo ""
-    echo -e "${CYAN}标准格式:${NC} <type>(<scope>): <subject>"
-    echo -e "${CYAN}允许的 type:${NC}"
-    echo "  feat     - 新功能"
-    echo "  fix      - 修复 Bug"
-    echo "  docs     - 文档变更"
-    echo "  style    - 代码格式（不影响逻辑，如空格、分号）"
-    echo "  refactor - 重构（既非新功能也非修 Bug）"
-    echo "  perf     - 性能优化"
-    echo "  test     - 增加或修改测试"
-    echo "  build    - 构建系统或外部依赖变更（如 Gradle、Vite、Docker）"
-    echo "  ci       - CI/CD 配置变更"
-    echo "  chore    - 其他杂项（不修改 src 或 test）"
-    echo "  revert   - 回滚之前的提交"
-    echo ""
-    echo -e "${GREEN}正确示例:${NC}"
-    echo "  feat(api): 新增用户权限校验接口"
-    echo "  fix(db): 修复连接池超时未释放的问题"
-    echo "  feat!: 升级核心配置结构（破坏性变更）"
+    printf '%s✖ 提交信息格式不符合 Conventional Commits 规范！%s\n' "$RED" "$NC" >&2
+    printf '%s当前输入:%s %s\n' "$YELLOW" "$NC" "$FIRST_LINE" >&2
+    printf '\n' >&2
+    printf '%s标准格式:%s <type>(<scope>): <subject>\n' "$CYAN" "$NC" >&2
+    printf '%s注意:%s type 必须小写；scope 仅允许字母、数字与 . _ / -（不支持逗号分隔多个 scope）\n' "$CYAN" "$NC" >&2
+    printf '\n' >&2
+    printf '%s允许的 type:%s\n' "$CYAN" "$NC" >&2
+    printf '  feat     - 新功能\n' >&2
+    printf '  fix      - 修复 Bug\n' >&2
+    printf '  docs     - 文档变更\n' >&2
+    printf '  style    - 代码格式（不影响逻辑，如空格、分号）\n' >&2
+    printf '  refactor - 重构（既非新功能也非修 Bug）\n' >&2
+    printf '  perf     - 性能优化\n' >&2
+    printf '  test     - 增加或修改测试\n' >&2
+    printf '  build    - 构建系统或外部依赖变更（如 Gradle、Vite、Docker）\n' >&2
+    printf '  ci       - CI/CD 配置变更\n' >&2
+    printf '  chore    - 其他杂项（不修改 src 或 test）\n' >&2
+    printf '  revert   - 回滚之前的提交\n' >&2
+    printf '\n' >&2
+    printf '%s正确示例:%s\n' "$GREEN" "$NC" >&2
+    printf '  feat(api): 新增用户权限校验接口\n' >&2
+    printf '  fix(db): 修复连接池超时未释放的问题\n' >&2
+    printf '  feat!: 升级核心配置结构（破坏性变更）\n' >&2
     exit 1
 fi
 
 # 4. 校验标题长度（建议不超过 72 个字符）
+# 按 Unicode 字符计数，不依赖 locale（UTF-8 续字节 0x80-0xBF 不计入）
 MAX_LENGTH=72
-LINE_LENGTH=${#FIRST_LINE}
+BYTE_HEX=$(
+    printf '%s' "$FIRST_LINE" \
+        | od -An -v -tx1 \
+        | tr -s ' \t' '\n' \
+        | grep -E '^[0-9a-f]{2}$'
+) || BYTE_HEX=''
+LINE_LENGTH=$(printf '%s\n' "$BYTE_HEX" | grep -cvE '^(8|9|a|b)') || LINE_LENGTH=0
+
 if [ "$LINE_LENGTH" -gt "$MAX_LENGTH" ]; then
-    echo -e "${RED}✖ 提交标题过长：当前 ${LINE_LENGTH} 字符，最大允许 ${MAX_LENGTH} 字符。${NC}"
-    echo -e "${YELLOW}当前输入:${NC} $FIRST_LINE"
+    printf '%s✖ 提交标题过长：当前 %s 字符，最大允许 %s 字符。%s\n' \
+        "$RED" "$LINE_LENGTH" "$MAX_LENGTH" "$NC" >&2
+    printf '%s当前输入:%s %s\n' "$YELLOW" "$NC" "$FIRST_LINE" >&2
     exit 1
 fi
 
 # 5. 校验标题末尾不能有句号
-if [[ "$FIRST_LINE" =~ [。\.]$ ]]; then
-    echo -e "${RED}✖ 提交标题末尾请勿添加句号。${NC}"
-    echo -e "${YELLOW}当前输入:${NC} $FIRST_LINE"
+# 用通配符而非方括号正则：多字节字符在 [] 内于 C.UTF-8 等 locale 下匹配会失效
+if [[ "$FIRST_LINE" == *。 || "$FIRST_LINE" == *. ]]; then
+    printf '%s✖ 提交标题末尾请勿添加句号。%s\n' "$RED" "$NC" >&2
+    printf '%s当前输入:%s %s\n' "$YELLOW" "$NC" "$FIRST_LINE" >&2
     exit 1
 fi
 
