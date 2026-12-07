@@ -6,7 +6,6 @@ import com.manbo.common.transaction.TransactionalExecutor;
 import com.manbo.infrastructure.async.AbstractStreamProducer;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.interview.repository.InterviewSessionRepository;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -15,7 +14,6 @@ import java.util.Map;
  * 面试评估任务生产者
  * 负责发送评估任务到 Redis Stream
  */
-@Slf4j
 @Component
 public class EvaluateStreamProducer extends AbstractStreamProducer<String> {
 

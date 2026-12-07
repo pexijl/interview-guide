@@ -177,7 +177,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
     }
 
     @Override
-    public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+    public void afterConnectionEstablished(WebSocketSession session) {
         String sessionId = extractSessionId(session);
 
         // 防 IDOR：强制校验已登录身份与语音面试会话归属（管理员放行）
@@ -809,7 +809,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                                     sessionId);
                             try {
                                 byte[] fallbackPcm = synthesizePcmSafely(speechRoute, aiReply);
-                                if (fallbackPcm != null && fallbackPcm.length > 0) {
+                                if (fallbackPcm.length > 0) {
                                     sendAudio(session, convertPcmToWav(fallbackPcm), aiReply);
                                 }
                             } catch (Exception e) {
@@ -849,7 +849,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                                     sessionId, failedCount);
                             try {
                                 byte[] fallbackPcm = synthesizePcmSafely(speechRoute, aiReply);
-                                if (fallbackPcm != null && fallbackPcm.length > 0) {
+                                if (fallbackPcm.length > 0) {
                                     byte[] wavAudio = convertPcmToWav(fallbackPcm);
                                     log.info("[Session: {}] Fallback TTS succeeded, WAV size: {} bytes",
                                             sessionId, wavAudio.length);
@@ -904,7 +904,7 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
                         return;
                     }
 
-                    if (aiAudio == null || aiAudio.length == 0) {
+                    if (aiAudio.length == 0) {
                         log.error("[Session: {}] TTS returned empty audio", sessionId);
                         incrementCounter("app.voice.interview.tts.empty_audio", "status", "empty");
                     } else {
@@ -1181,17 +1181,16 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         }
     }
 
-    /**
-     * Extract session ID from WebSocket URI path
-     * Path format: /ws/voice-interview/{sessionId}
-     */
     private String extractSessionId(WebSocketSession session) {
         URI uri = session.getUri();
         String path = null;
         if (uri != null) {
             path = uri.getPath();
         }
-        return path.substring(path.lastIndexOf('/') + 1);
+        if (path != null) {
+            return path.substring(path.lastIndexOf('/') + 1);
+        }
+        return null;
     }
 
     /**
@@ -1295,7 +1294,6 @@ public class VoiceInterviewWebSocketHandler extends TextWebSocketHandler impleme
         wavData[pos++] = 't';
         wavData[pos++] = 'a';
         writeIntLE(wavData, pos, dataSize);
-        pos += 4;
 
         // Copy PCM data
         System.arraycopy(pcmData, 0, wavData, 44, pcmData.length);

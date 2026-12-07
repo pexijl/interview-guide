@@ -222,7 +222,7 @@ public class DashScopeRealtimeAsrAdapter implements RealtimeAsrProvider {
                     .build();
         }
 
-        long timeoutMs = Math.min(Math.max(1000L, config.timeoutMs()), PROBE_TIMEOUT_MS);
+        long timeoutMs = Math.clamp(config.timeoutMs(), 1000L, PROBE_TIMEOUT_MS);
         CountDownLatch doneLatch = new CountDownLatch(1);
         AtomicReference<Throwable> errorRef = new AtomicReference<>();
         AtomicBoolean connected = new AtomicBoolean(false);

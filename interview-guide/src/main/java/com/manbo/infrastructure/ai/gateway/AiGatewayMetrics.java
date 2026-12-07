@@ -85,14 +85,14 @@ public class AiGatewayMetrics {
         }
         String p = normalizeTag(protocol);
         String s = normalizeTag(scene);
-        Integer promptTokens = usage.getPromptTokens();
-        if (promptTokens != null && promptTokens > 0) {
+        int promptTokens = usage.getPromptTokens();
+        if (promptTokens > 0) {
             meterRegistry.counter(METRIC_TOKENS, Tags.of(
                     "protocol", p, "scene", s, "type", "prompt"
             )).increment(promptTokens);
         }
-        Integer completionTokens = usage.getCompletionTokens();
-        if (completionTokens != null && completionTokens > 0) {
+        int completionTokens = usage.getCompletionTokens();
+        if (completionTokens > 0) {
             meterRegistry.counter(METRIC_TOKENS, Tags.of(
                     "protocol", p, "scene", s, "type", "completion"
             )).increment(completionTokens);

@@ -13,6 +13,7 @@ import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepositor
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository.CategoryCount;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.stream.QuestionGenStreamProducer;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -155,15 +156,11 @@ public class KnowledgeBaseQuestionService {
             GenerateKnowledgeBaseQuestionsRequest request) {
         getKnowledgeBase(knowledgeBaseId);
         String difficulty = normalizeDifficulty(request.difficulty());
-        int followUpCount = request.followUpCount() == null
-                ? DEFAULT_FOLLOW_UP_COUNT
-                : Math.max(0, Math.min(request.followUpCount(), 5));
-        int categoryLimit = request.categoryLimit() == null
-                ? DEFAULT_CATEGORY_LIMIT
-                : Math.max(1, Math.min(request.categoryLimit(), 5));
+        int followUpCount = request.followUpCount() == null ? DEFAULT_FOLLOW_UP_COUNT : Math.clamp(request.followUpCount(), 0, 5);
+        int categoryLimit = request.categoryLimit() == null ? DEFAULT_CATEGORY_LIMIT : Math.clamp(request.categoryLimit(), 1, 5);
         QuestionGenerationConfig config = new QuestionGenerationConfig(
                 difficulty,
-                Math.max(1, request.questionCount()),
+                request.questionCount(),
                 followUpCount,
                 categoryLimit,
                 trimToNull(request.aiProvider())
@@ -326,10 +323,7 @@ public class KnowledgeBaseQuestionService {
     }
 
     private String trimToNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.trim();
+        return VoiceInterviewMessage.trimToNull(value);
     }
 
 }

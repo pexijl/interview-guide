@@ -81,7 +81,7 @@ public interface RagChatMapper {
      */
     @Named("getIsPinnedWithDefault")
     default Boolean getIsPinnedWithDefault(RagChatSession session) {
-        return session.getIsPinned() != null ? session.getIsPinned() : false;
+        return session.getIsPinned() != null && session.getIsPinned();
     }
     
     /**

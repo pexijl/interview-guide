@@ -97,22 +97,6 @@ public class Resume {
         accessCount = 1;
     }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    public void setOriginalFilename(String originalFilename) {
-        this.originalFilename = originalFilename;
-    }
-
-    public void setStorageKey(String storageKey) {
-        this.storageKey = storageKey;
-    }
-
-    public void setResumeText(String resumeText) {
-        this.resumeText = resumeText;
-    }
-
     public void incrementAccessCount() {
         this.accessCount++;
         this.lastAccessedAt = LocalDateTime.now();

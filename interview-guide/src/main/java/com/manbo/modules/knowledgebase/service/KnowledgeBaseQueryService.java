@@ -329,7 +329,7 @@ public class KnowledgeBaseQueryService {
             return normalizeStreamOutput(responseFlux)
                     .doOnNext(collectedAnswer::append)
                     .concatWith(Flux.defer(() -> {
-                        if (NO_RESULT_RESPONSE.equals(collectedAnswer.toString())) {
+                        if (NO_RESULT_RESPONSE.contentEquals(collectedAnswer)) {
                             return Flux.empty();
                         }
                         String footer = RagSources.footer(relevantDocs);
@@ -342,7 +342,7 @@ public class KnowledgeBaseQueryService {
                             return;
                         }
                         long generationNanos = System.nanoTime() - generationStart;
-                        boolean rejected = NO_RESULT_RESPONSE.equals(collectedAnswer.toString());
+                        boolean rejected = NO_RESULT_RESPONSE.contentEquals(collectedAnswer);
                         String result = rejected ? "reject" : "success";
                         ragMetrics.recordRequest("stream", result);
                         if (rejected) {
@@ -432,7 +432,7 @@ public class KnowledgeBaseQueryService {
             return score;
         }
         Object distance = doc.getMetadata().get("distance");
-        return distance != null && distance instanceof Number number ? number.doubleValue() : null;
+        return distance instanceof Number number ? number.doubleValue() : null;
     }
 
     /**
@@ -454,8 +454,9 @@ public class KnowledgeBaseQueryService {
         boolean hit = hasEffectiveHit(relevantDocs);
         String stageResult = hit ? "success" : "reject";
         ragMetrics.recordStageDuration("rewrite", stageResult, queryContext.rewriteDurationMs() * 1_000_000L);
+        long durationNanos = Math.max(0, elapsedMs - queryContext.rewriteDurationMs());
         ragMetrics.recordStageDuration("retrieve", stageResult,
-                Math.max(0, elapsedMs - queryContext.rewriteDurationMs()) * 1_000_000L);
+                durationNanos * 1_000_000L);
         return new RagQueryExecution(
                 normalized,
                 queryContext.candidateQueries().getFirst(),
@@ -467,7 +468,7 @@ public class KnowledgeBaseQueryService {
                                 relevantDocs.indexOf(doc) + 1, doc.getText(), extractScore(doc), doc.getMetadata()))
                         .toList(),
                 queryContext.rewriteDurationMs(),
-                Math.max(0, elapsedMs - queryContext.rewriteDurationMs()),
+                durationNanos,
                 0,
                 null,
                 hit ? "RETRIEVED" : "NO_RESULT");

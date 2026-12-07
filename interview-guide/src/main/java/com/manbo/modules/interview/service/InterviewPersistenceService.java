@@ -400,14 +400,14 @@ public class InterviewPersistenceService {
                 .flatMap(json -> {
                     try {
                         List<InterviewQuestionDTO> questions = jsonMapper.readValue(json,
-                                new TypeReference<List<InterviewQuestionDTO>>() {
+                                new TypeReference<>() {
                                 });
                         return questions.stream()
                                 .filter(q -> !q.isFollowUp())
                                 .map(q -> new HistoricalQuestion(q.question(), q.type(), q.topicSummary()));
                     } catch (Exception e) {
                         log.error("解析历史问题JSON失败", e);
-                        return java.util.stream.Stream.<HistoricalQuestion>empty();
+                        return java.util.stream.Stream.empty();
                     }
                 })
                 .filter(hq -> seen.add(hq.question()))

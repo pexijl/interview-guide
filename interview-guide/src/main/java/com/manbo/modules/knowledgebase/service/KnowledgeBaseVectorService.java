@@ -251,9 +251,6 @@ public class KnowledgeBaseVectorService {
                 }
 
                 List<Document> results = vectorStore.similaritySearch(builder.build());
-                if (results == null) {
-                    return List.of();
-                }
 
                 List<Document> limitedResults = results.stream()
                         .limit(topK)
@@ -336,14 +333,14 @@ public class KnowledgeBaseVectorService {
             }
 
             List<Document> allResults = vectorStore.similaritySearch(builder.build());
-            if (allResults == null || allResults.isEmpty()) {
+            if (allResults.isEmpty()) {
                 return List.of();
             }
 
             if (knowledgeBaseIds != null && !knowledgeBaseIds.isEmpty()) {
                 allResults = allResults.stream()
                         .filter(doc -> isDocInKnowledgeBases(doc, knowledgeBaseIds))
-                        .collect(Collectors.toList());
+                        .toList();
             }
 
             List<Document> results = allResults.stream()

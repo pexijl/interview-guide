@@ -4,7 +4,6 @@ import com.manbo.infrastructure.async.AbstractStreamProducer;
 import com.manbo.common.constant.AsyncTaskStreamConstants;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -13,7 +12,6 @@ import java.util.Map;
  * 向量化任务生产者
  * 负责发送向量化任务到 Redis Stream
  */
-@Slf4j
 @Component
 public class VectorizeStreamProducer extends AbstractStreamProducer<VectorizeStreamProducer.VectorizeTaskPayload> {
 

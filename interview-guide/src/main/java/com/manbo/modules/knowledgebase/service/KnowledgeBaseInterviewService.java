@@ -18,6 +18,7 @@ import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestion;
 import com.manbo.modules.knowledgebase.model.KnowledgeBaseQuestionStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseQuestionRepository;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -203,19 +204,18 @@ public class KnowledgeBaseInterviewService {
                     "追问池在组装面试时发生变化，无法严格抽取 " + count + " 个追问"
             );
         }
-        int n = count;
-        if (n == pool.size()) {
+        if (count == pool.size()) {
             return new ArrayList<>(pool);
         }
         List<KnowledgeBaseQuestionFollowUpDTO> copy = new ArrayList<>(pool);
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        for (int i = 0; i < n; i += 1) {
+        for (int i = 0; i < count; i += 1) {
             int j = random.nextInt(i, copy.size());
             KnowledgeBaseQuestionFollowUpDTO tmp = copy.get(i);
             copy.set(i, copy.get(j));
             copy.set(j, tmp);
         }
-        return copy.subList(0, n);
+        return copy.subList(0, count);
     }
 
     private List<QuestionSource> toQuestionSources(List<KnowledgeBaseQuestion> questions) {
@@ -304,10 +304,7 @@ public class KnowledgeBaseInterviewService {
     }
 
     private String trimToNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.trim();
+        return VoiceInterviewMessage.trimToNull(value);
     }
 
     private String defaultString(String value, String fallback) {

@@ -116,7 +116,7 @@ public class StructuredOutputInvoker {
                 .user(userPrompt)
                 .call();
         if (schemaValidationEnabled) {
-            return call.entity(outputConverter, spec -> spec.validateSchema());
+            return call.entity(outputConverter, ChatClient.EntityParamSpec::validateSchema);
         }
         String content = call.content();
         return convertWithRepair(content, outputConverter, logContext, log);

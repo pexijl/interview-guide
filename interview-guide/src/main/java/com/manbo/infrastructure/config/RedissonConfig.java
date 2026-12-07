@@ -54,7 +54,7 @@ public class RedissonConfig {
      * 若将来改用单条 URL 部署，需同时把 host/port 改回可选并在此恢复 url 优先。
      */
     private String address(DataRedisProperties props) {
-        String scheme = props.getSsl() != null && props.getSsl().isEnabled() ? "rediss://" : "redis://";
+        String scheme = props.getSsl().isEnabled() ? "rediss://" : "redis://";
         return scheme + props.getHost() + ":" + props.getPort();
     }
 }

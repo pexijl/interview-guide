@@ -67,7 +67,7 @@ final class SharedOkHttpAnthropicClient implements HttpClient {
         if (body == null) {
             return null;
         }
-        MediaType mediaType = body.contentType() != null ? MediaType.parse(body.contentType()) : null;
+        MediaType mediaType = body.contentType() != null ? MediaType.parse(Objects.requireNonNull(body.contentType())) : null;
         return new RequestBody() {
             @Override
             public MediaType contentType() {

@@ -33,8 +33,6 @@ public interface RagChatMessageRepository extends JpaRepository<RagChatMessage, 
     @Query("SELECT m FROM RagChatMessage m WHERE m.session.id = :sessionId AND m.completed = true ORDER BY m.messageOrder DESC")
     List<RagChatMessage> findRecentCompletedBySessionId(@Param("sessionId") Long sessionId, Pageable pageable);
 
-    /**
-    @Query("SELECT COUNT(m) FROM RagChatMessage m WHERE m.session.id = :sessionId")
     Integer countBySessionId(@Param("sessionId") Long sessionId);
 
     /**

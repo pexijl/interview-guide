@@ -4,7 +4,6 @@ import com.manbo.infrastructure.async.AbstractStreamProducer;
 import com.manbo.common.constant.AsyncTaskStreamConstants;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.knowledgebase.service.QuestionGenStateService;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -12,7 +11,6 @@ import java.util.Map;
 /**
  * 知识库题目生成任务生产者。
  */
-@Slf4j
 @Component
 public class QuestionGenStreamProducer
     extends AbstractStreamProducer<QuestionGenStreamProducer.QuestionGenTaskPayload> {

@@ -2,11 +2,9 @@ package com.manbo.modules.voiceinterview.service;
 
 import com.manbo.infrastructure.ai.PromptSanitizer;
 import com.manbo.infrastructure.constant.PromptSecurityConstants;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 @Service
-@Slf4j
 public class VoiceInterviewPromptService {
 
     private final PromptSanitizer promptSanitizer;

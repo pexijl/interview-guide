@@ -199,7 +199,7 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
         QwenTtsRealtime client = createClient(param, callback, connectionFailureRef, connectionFinishedLatch);
 
         try {
-            int connectTimeoutMs = Math.min(Math.max(1000, totalTimeoutMs), MAX_CONNECT_TIMEOUT_MS);
+            int connectTimeoutMs = Math.clamp(totalTimeoutMs, 1000, MAX_CONNECT_TIMEOUT_MS);
             connectWithTimeout(client, connectionFailureRef, connectionFinishedLatch, connectTimeoutMs);
 
             QwenTtsRealtimeConfig sessionConfig = QwenTtsRealtimeConfig.builder()
@@ -224,7 +224,7 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
 
             Throwable error = errorRef.get();
             if (error != null) {
-                throw new IllegalStateException("TTS synthesis failed: " + error.getMessage(), error);
+                throw new IllegalStateException("TTS 合成失败: " + error.getMessage(), error);
             }
 
             byte[] audioData = audioContainer.toByteArray();
@@ -233,16 +233,16 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
             return audioData;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("TTS synthesis interrupted", e);
+            throw new IllegalStateException("TTS 合成被中断", e);
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("TTS synthesis failed: " + e.getMessage(), e);
+            throw new IllegalStateException("TTS 合成失败: " + e.getMessage(), e);
         } finally {
             try {
                 client.close();
             } catch (Exception e) {
-                log.debug("[DashScopeTTS] Error closing TTS connection: {}", e.getMessage());
+                log.debug("[DashScopeTTS] 关闭连接时出错: {}", e.getMessage());
             }
         }
     }
@@ -265,7 +265,7 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
                             ? "no HTTP response"
                             : "HTTP " + response.code() + " " + response.message();
                     connectionFailureRef.compareAndSet(null,
-                            new IllegalStateException("TTS WebSocket handshake failed: " + status, throwable));
+                            new IllegalStateException("TTS WebSocket 握手失败: " + status, throwable));
                 }
                 connectionFinishedLatch.countDown();
             }
@@ -294,7 +294,7 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
             boolean completed = connectionFinishedLatch.await(connectTimeoutMs, TimeUnit.MILLISECONDS);
             if (!completed) {
                 throw new TimeoutException(
-                        "TTS WebSocket connection timed out after " + connectTimeoutMs + "ms");
+                        "TTS WebSocket 连接超时 (" + connectTimeoutMs + "ms)");
             }
         } finally {
             if (connectThread.isAlive()) {
@@ -307,7 +307,7 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
             throw exception;
         }
         if (failure != null) {
-            throw new IllegalStateException("TTS WebSocket connection failed", failure);
+            throw new IllegalStateException("TTS WebSocket 连接失败", failure);
         }
     }
 
@@ -319,7 +319,7 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
     ) {
         try {
             String eventType = message.has("type") ? message.get("type").getAsString() : "";
-            log.trace("[DashScopeTTS] Received event: {}", eventType);
+            log.trace("[DashScopeTTS] 收到事件类型: {}", eventType);
 
             switch (eventType) {
                 case "session.created", "session.updated" -> log.debug("[DashScopeTTS] {}", eventType);
@@ -338,10 +338,10 @@ public class DashScopeRealtimeTtsAdapter implements RealtimeTtsProvider {
                     errorRef.set(new IllegalStateException(errMsg));
                     synthesisLatch.countDown();
                 }
-                default -> log.trace("[DashScopeTTS] Unhandled event type: {}", eventType);
+                default -> log.trace("[DashScopeTTS] 未处理事件类型: {}", eventType);
             }
         } catch (Exception e) {
-            log.error("[DashScopeTTS] Error processing server event", e);
+            log.error("[DashScopeTTS] 处理服务器事件时出错", e);
             errorRef.set(e);
             synthesisLatch.countDown();
         }

@@ -167,10 +167,11 @@ public class InterviewSessionService {
         }
 
         // 幂等请求必须先成功落库，再写入易失缓存，保证进程异常后可从数据库恢复。
+        String resumeText = request.resumeText() != null ? request.resumeText() : "";
         sessionCache.saveSession(
                 sessionId,
                 currentUserId,
-                request.resumeText() != null ? request.resumeText() : "",
+                resumeText,
                 request.resumeId(),
                 null,
                 null,
@@ -181,7 +182,7 @@ public class InterviewSessionService {
 
         return new InterviewSessionDTO(
                 sessionId,
-                request.resumeText() != null ? request.resumeText() : "",
+                resumeText,
                 questions.size(),
                 0,
                 questions,

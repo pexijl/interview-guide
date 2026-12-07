@@ -151,15 +151,7 @@ public abstract class AbstractStreamConsumer<T> {
             return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
         }
         String raw = data.get(AsyncTaskStreamConstants.FIELD_USER_ID);
-        if (raw == null || raw.isBlank()) {
-            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
-        }
-        try {
-            long parsed = Long.parseLong(raw.trim());
-            return parsed > 0 ? parsed : com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
-        } catch (NumberFormatException e) {
-            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
-        }
+        return AiUserScope.parseUserIdOrSystem(raw);
     }
 
     /**

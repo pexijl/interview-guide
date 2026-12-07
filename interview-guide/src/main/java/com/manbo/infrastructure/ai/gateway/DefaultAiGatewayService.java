@@ -52,7 +52,7 @@ public class DefaultAiGatewayService implements AiGatewayService {
                     .chatResponse();
 
             String content = extractText(response);
-            if (response != null && response.getMetadata() != null) {
+            if (response != null) {
                 metrics.recordUsage(protocol, request.scene(), response.getMetadata().getUsage());
             }
             metrics.recordSuccess("chat", protocol, request.scene(), startNanos);
@@ -227,7 +227,7 @@ public class DefaultAiGatewayService implements AiGatewayService {
             return "";
         }
         Generation result = response.getResult();
-        if (result == null || result.getOutput() == null) {
+        if (result == null) {
             return "";
         }
         String text = result.getOutput().getText();

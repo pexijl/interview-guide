@@ -5,6 +5,7 @@ import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.PromptSanitizer;
 import com.manbo.infrastructure.ai.gateway.AiChatRequest;
 import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.runtime.AiUserScope;
 import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.ai.stream.SentenceStreamSplitter;
 import com.manbo.modules.resume.model.Resume;
@@ -37,15 +38,7 @@ public class VoiceInterviewDialogueService {
     private final PromptSanitizer promptSanitizer;
 
     private static Long parseSessionUserId(String rawUserId) {
-        if (rawUserId == null || rawUserId.isBlank()) {
-            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
-        }
-        try {
-            long id = Long.parseLong(rawUserId.trim());
-            return id > 0 ? id : com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
-        } catch (NumberFormatException e) {
-            return com.manbo.infrastructure.ai.port.AiUserContext.SYSTEM_OWNER_KEY;
-        }
+        return AiUserScope.parseUserIdOrSystem(rawUserId);
     }
 
     public String chat(String userInput, VoiceInterviewSession session, List<String> conversationHistory) {

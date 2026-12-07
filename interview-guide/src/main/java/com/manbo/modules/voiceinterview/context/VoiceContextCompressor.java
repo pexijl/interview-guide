@@ -105,9 +105,7 @@ public class VoiceContextCompressor {
         String summary = cachedSummary;
         boolean changed = false;
         boolean summaryFailed = false;
-        int effectiveCoveredTurns = VoiceInterviewMessage.trimToNull(cachedSummary) == null
-                ? 0
-                : Math.min(Math.max(coveredTurns, 0), earlyCount);
+        int effectiveCoveredTurns = VoiceInterviewMessage.trimToNull(cachedSummary) == null ? 0 : Math.clamp(coveredTurns, 0, earlyCount);
 
         if (cfg.getMode() == VoiceInterviewProperties.Mode.SUMMARY
                 && earlyCount > effectiveCoveredTurns
@@ -179,7 +177,7 @@ public class VoiceContextCompressor {
         if (start == recent.size()) {
             // 连最近一条都放不下：保留最近消息的身份，按剩余预算截断其文本，硬上限不被绕过
             VoiceInterviewMessage truncated =
-                    truncateMessageTail(recent.get(recent.size() - 1), max - summaryChars);
+                    truncateMessageTail(recent.getLast(), max - summaryChars);
             log.info("最近消息超出字符预算已截断: summaryChars={}, budget={}, inputTurns={}, outputTurns=1",
                     summaryChars, max, recent.size());
             return List.of(truncated);

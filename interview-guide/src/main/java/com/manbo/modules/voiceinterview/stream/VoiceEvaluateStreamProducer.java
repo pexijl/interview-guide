@@ -6,7 +6,6 @@ import com.manbo.common.transaction.TransactionalExecutor;
 import com.manbo.infrastructure.async.AbstractStreamProducer;
 import com.manbo.modules.voiceinterview.service.VoiceInterviewService;
 import com.manbo.infrastructure.redis.RedisService;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -15,7 +14,6 @@ import java.util.Map;
 /**
  * 语音面试评估任务生产者
  */
-@Slf4j
 @Component
 public class VoiceEvaluateStreamProducer extends AbstractStreamProducer<String> {
 

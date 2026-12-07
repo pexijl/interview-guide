@@ -5,7 +5,6 @@ import com.manbo.common.constant.AsyncTaskStreamConstants;
 import com.manbo.common.transaction.TransactionalExecutor;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.resume.repository.ResumeRepository;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -14,7 +13,6 @@ import java.util.Map;
  * 简历分析任务生产者
  * 负责发送分析任务到 Redis Stream
  */
-@Slf4j
 @Component
 public class AnalyzeStreamProducer extends AbstractStreamProducer<AnalyzeStreamProducer.AnalyzeTaskPayload> {
 

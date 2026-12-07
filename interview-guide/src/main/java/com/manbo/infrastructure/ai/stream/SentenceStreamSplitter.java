@@ -40,7 +40,7 @@ public class SentenceStreamSplitter {
         int minCharsDelta = Math.max(MIN_CHARS_DELTA, configuredMinCharsDelta);
 
         tokenFlux.doOnNext(token -> {
-            if (token == null || token.isEmpty()) {
+            if (token.isEmpty()) {
                 return;
             }
             raw.append(token);
