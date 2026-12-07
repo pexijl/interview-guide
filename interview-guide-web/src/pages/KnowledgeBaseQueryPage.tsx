@@ -58,7 +58,7 @@ export default function KnowledgeBaseQueryPage({ onBack, onUpload }: KnowledgeBa
 
   // refs
   const virtuosoRef = useRef<VirtuosoHandle>(null);
-  const rafRef = useRef<number>();
+  const rafRef = useRef<number | undefined>(undefined);
 
   const [, startTransition] = useTransition();
 

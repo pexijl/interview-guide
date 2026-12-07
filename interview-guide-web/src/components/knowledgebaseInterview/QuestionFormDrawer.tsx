@@ -1,4 +1,4 @@
-import { FormEvent } from 'react';
+import { type FormEvent } from 'react';
 import { FileText, Loader2, X } from 'lucide-react';
 import type {
   KnowledgeBaseQuestion,
