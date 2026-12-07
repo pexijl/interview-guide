@@ -1,4 +1,4 @@
-import {createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useState,} from 'react';
+import {createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState,} from 'react';
 import {type ToastItem, type ToastVariant, ToastViewport} from './Toast';
 
 interface ToastContextValue {
@@ -16,6 +16,14 @@ export function ToastProvider({children}: { children: ReactNode }) {
     const [toasts, setToasts] = useState<ToastItem[]>([]);
     const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
+    useEffect(() => {
+        const timers = timersRef.current;
+        return () => {
+            for (const timer of timers.values()) clearTimeout(timer);
+            timers.clear();
+        };
+    }, []);
+
     const dismiss = useCallback((id: string) => {
         const timer = timersRef.current.get(id);
         if (timer) {
@@ -29,10 +37,8 @@ export function ToastProvider({children}: { children: ReactNode }) {
         (message: string, variant: ToastVariant = 'default', durationMs = 3200): string => {
             const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
             setToasts((prev) => [...prev.slice(-4), {id, message, variant}]);
-
             if (durationMs > 0) {
-                const timer = setTimeout(() => dismiss(id), durationMs);
-                timersRef.current.set(id, timer);
+                timersRef.current.set(id, setTimeout(() => dismiss(id), durationMs));
             }
             return id;
         },

@@ -1,29 +1,18 @@
+// src/components/ui/FormControls.tsx
 import {forwardRef, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes,} from 'react';
-
-const CONTROL_BASE =
-    'w-full bg-[var(--input-bg)] text-[var(--input-text)] placeholder:text-[var(--input-placeholder)] '
-    + 'border border-[var(--input-border)] rounded-[var(--input-radius)] text-sm '
-    + 'transition-colors focus:outline-none focus:border-[var(--input-border-focus)] focus:shadow-[var(--input-ring)] '
-    + 'disabled:opacity-50 disabled:cursor-not-allowed';
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
     hasError?: boolean;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-    {hasError = false, className = '', style, ...rest},
+    {hasError = false, className = '', ...rest},
     ref
 ) {
     return (
         <input
             ref={ref}
-            style={{
-                height: 'var(--input-height)',
-                paddingInline: 'var(--input-padding-x)',
-                ...(hasError ? {borderColor: 'var(--input-border-error)'} : null),
-                ...style,
-            }}
-            className={`${CONTROL_BASE} ${className}`}
+            className={`ui-field ${hasError ? 'ui-field--error' : ''} ${className}`.trim()}
             {...rest}
         />
     );
@@ -34,19 +23,13 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-    {hasError = false, className = '', style, children, ...rest},
+    {hasError = false, className = '', children, ...rest},
     ref
 ) {
     return (
         <select
             ref={ref}
-            style={{
-                height: 'var(--input-height)',
-                paddingInline: 'var(--input-padding-x)',
-                ...(hasError ? {borderColor: 'var(--input-border-error)'} : null),
-                ...style,
-            }}
-            className={`${CONTROL_BASE} ${className}`}
+            className={`ui-field ${hasError ? 'ui-field--error' : ''} ${className}`.trim()}
             {...rest}
         >
             {children}
@@ -59,18 +42,13 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
 }
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function Textarea(
-    {hasError = false, className = '', style, ...rest},
+    {hasError = false, className = '', ...rest},
     ref
 ) {
     return (
         <textarea
             ref={ref}
-            style={{
-                padding: 'var(--space-3) var(--input-padding-x)',
-                ...(hasError ? {borderColor: 'var(--input-border-error)'} : null),
-                ...style,
-            }}
-            className={`${CONTROL_BASE} min-h-24 ${className}`}
+            className={`ui-field ui-textarea ${hasError ? 'ui-field--error' : ''} ${className}`.trim()}
             {...rest}
         />
     );
@@ -95,7 +73,7 @@ export function Switch({checked, onChange, disabled = false, label, id}: SwitchP
             disabled={disabled}
             onClick={() => onChange(!checked)}
             className={[
-                'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-transparent transition-colors cursor-pointer',
+                'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer',
                 checked ? 'bg-(--primary)' : 'bg-(--border)',
                 disabled ? 'opacity-40 cursor-not-allowed' : '',
             ].join(' ')}

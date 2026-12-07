@@ -7,31 +7,31 @@ export interface CardProps extends HTMLAttributes<HTMLDivElement> {
     padded?: boolean;
 }
 
-const VARIANT_CLASSES: Record<CardVariant, string> = {
-    surface: 'bg-[var(--card-bg)] border border-[var(--border)] shadow-[var(--shadow-sm)]',
-    sunken: 'bg-[var(--surface-sunken)] border border-[var(--border)]',
-    elevated: 'bg-[var(--surface-elevated)] border border-[var(--border)] shadow-[var(--shadow-md)]',
-    'ai-highlight': 'border-ai shadow-[var(--shadow-md)]',
+const VARIANT_CLASS: Record<CardVariant, string> = {
+    surface: 'ui-card--surface',
+    sunken: 'ui-card--sunken',
+    elevated: 'ui-card--elevated',
+    'ai-highlight': 'ui-card--ai',
 };
 
 export function Card({
                          variant = 'surface',
                          padded = true,
                          className = '',
-                         style,
                          children,
                          ...rest
                      }: CardProps) {
+    const classes = [
+        'ui-card',
+        VARIANT_CLASS[variant],
+        padded ? '' : 'ui-card--unpadded',
+        className,
+    ]
+        .filter(Boolean)
+        .join(' ');
+
     return (
-        <div
-            style={{
-                borderRadius: 'var(--card-radius)',
-                padding: padded ? 'var(--card-padding)' : undefined,
-                ...style,
-            }}
-            className={[VARIANT_CLASSES[variant], className].join(' ')}
-            {...rest}
-        >
+        <div className={classes} {...rest}>
             {children}
         </div>
     );
