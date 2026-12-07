@@ -1,4 +1,4 @@
-import {type ComponentType, useEffect, useState} from 'react';
+import {type ComponentType, Suspense, useEffect, useState} from 'react';
 import {Link, Outlet, useLocation, useNavigate} from 'react-router-dom';
 import {
     BookOpen,
@@ -20,6 +20,7 @@ import {type Density, useTheme} from '../hooks/useTheme';
 import {useAuth} from '../context/AuthContext';
 import UnifiedInterviewModal, {type UnifiedInterviewConfig} from './UnifiedInterviewModal';
 import {ROUTES} from '../constants/routes';
+import PageLoading from "./PageLoading.tsx";
 
 interface NavItem {
     id: string;
@@ -334,7 +335,9 @@ export default function Layout() {
             <main
                 className="flex-1 lg:ml-[var(--size-sidebar)] min-h-screen px-4 py-6 sm:px-6 lg:px-10 lg:py-8 overflow-x-hidden">
                 <div className="mx-auto w-full max-w-[var(--container-page)]">
-                    <Outlet context={{openInterviewModalWithResume}}/>
+                    <Suspense fallback={<PageLoading/>}>
+                        <Outlet context={{openInterviewModalWithResume}}/>
+                    </Suspense>
                 </div>
             </main>
 
