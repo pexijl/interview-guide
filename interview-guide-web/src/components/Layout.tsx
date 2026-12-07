@@ -1,3 +1,4 @@
+import {type ComponentType, useEffect, useState} from 'react';
 import {Link, Outlet, useLocation, useNavigate} from 'react-router-dom';
 import {motion} from 'framer-motion';
 import {
@@ -6,17 +7,22 @@ import {
     ChevronRight,
     Database,
     FileStack,
+    LogOut,
+    Menu,
     MessageSquare,
     Moon,
     Settings,
+    ShieldCheck,
     Sparkles,
     Sun,
+    User as UserIcon,
     Users,
+    X,
 } from 'lucide-react';
-import {useTheme} from '../hooks/useTheme';
-import {type ComponentType, useState} from 'react';
-import UnifiedInterviewModal from "./UnifiedInterviewModal";
-import type {UnifiedInterviewConfig} from "./UnifiedInterviewModal";
+import {type Density, useTheme} from '../hooks/useTheme';
+import {useAuth} from '../context/AuthContext';
+import {Badge, SegmentedControl} from './ui';
+import UnifiedInterviewModal, {type UnifiedInterviewConfig} from './UnifiedInterviewModal';
 import {ROUTES} from '../constants/routes';
 
 interface NavItem {
@@ -33,11 +39,20 @@ interface NavGroup {
     items: NavItem[];
 }
 
+const DENSITY_OPTIONS: { value: Density; label: string }[] = [
+    {value: 'compact', label: '紧凑'},
+    {value: 'comfortable', label: '舒适'},
+    {value: 'spacious', label: '宽松'},
+];
+
 export default function Layout() {
     const location = useLocation();
     const currentPath = location.pathname;
-    const {theme, toggleTheme} = useTheme();
     const navigate = useNavigate();
+    const {theme, toggleTheme, density, setDensity} = useTheme();
+    const {user, isAdmin, logout} = useAuth();
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
     const [interviewModalPreset, setInterviewModalPreset] = useState<{
         defaultMode: 'text' | 'voice';
         defaultResumeId?: number;
@@ -45,6 +60,11 @@ export default function Layout() {
         subtitle: string;
         startButtonText: string;
     } | null>(null);
+
+    // 路由切换时自动关闭移动端抽屉
+    useEffect(() => {
+        setMobileMenuOpen(false);
+    }, [currentPath]);
 
     const openInterviewModalWithResume = (resumeId: number) => {
         setInterviewModalPreset({
@@ -93,7 +113,6 @@ export default function Layout() {
         });
     };
 
-    // 按业务模块组织的导航项
     const navGroups: NavGroup[] = [
         {
             id: 'interview',
@@ -148,12 +167,17 @@ export default function Layout() {
             id: 'system',
             title: '系统',
             items: [
-                {id: 'settings', path: '/settings', label: '设置', icon: Settings, description: '管理模型和语音服务'},
+                {
+                    id: 'settings',
+                    path: '/settings',
+                    label: 'AI 配置中心',
+                    icon: Settings,
+                    description: '供应商、模型与偏好'
+                },
             ],
         },
     ];
 
-    // 判断当前页面是否匹配导航项
     const isActive = (path: string) => {
         if (path.startsWith('#')) return false;
         if (path === '/history') {
@@ -174,120 +198,229 @@ export default function Layout() {
         return currentPath.startsWith(path);
     };
 
-    return (
-        <div
-            className="flex min-h-screen bg-linear-to-br from-slate-50 to-indigo-50 dark:from-slate-900 dark:to-slate-800">
-            {/* 左侧边栏 */}
-            <aside
-                className="w-64 bg-white dark:bg-slate-900 border-r border-slate-100 dark:border-slate-700 fixed h-screen left-0 top-0 z-50 flex flex-col">
-                {/* Logo */}
-                <div className="p-6 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
-                    <Link to="/history" className="flex items-center gap-3">
-                        <div
-                            className="w-10 h-10 bg-linear-to-br from-primary-500 to-primary-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-primary-500/30">
-                            <Sparkles className="w-5 h-5"/>
+    const sidebarContent = (
+        <>
+            {/* Brand Header */}
+            <div className="px-5 py-5 border-b border-(--border) flex items-center justify-between">
+                <Link to="/history" className="flex items-center gap-3 min-w-0">
+                    <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-(--shadow-sm)"
+                        style={{background: 'var(--gradient-ai)'}}
+                    >
+                        <Sparkles className="w-4 h-4"/>
+                    </div>
+                    <div className="min-w-0">
+            <span className="text-base font-bold text-(--text) tracking-tight block truncate">
+              IntGuide
+            </span>
+                        <span className="text-xs text-(--text-muted) block truncate">
+              AI 智能面试助手
+            </span>
+                    </div>
+                </Link>
+
+                <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-label="关闭导航菜单"
+                    className="lg:hidden p-1.5 rounded-lg text-(--text-muted) hover:bg-(--surface-sunken)"
+                >
+                    <X className="w-5 h-5"/>
+                </button>
+            </div>
+
+            {/* 导航菜单 */}
+            <nav className="flex-1 p-3.5 overflow-y-auto scrollbar-thin">
+                <div className="space-y-5">
+                    {navGroups.map((group) => (
+                        <div key={group.id}>
+                            <div className="px-3 mb-1.5">
+                <span className="text-[11px] font-semibold text-(--text-muted) uppercase tracking-wider">
+                  {group.title}
+                </span>
+                            </div>
+                            <div className="space-y-1">
+                                {group.items.map((item) => {
+                                    const active = isActive(item.path);
+                                    return (
+                                        <Link
+                                            key={item.id}
+                                            to={item.path}
+                                            className={[
+                                                'group relative flex items-center gap-3 px-3 py-2 rounded-md transition-colors',
+                                                active
+                                                    ? 'bg-(--primary) text-(--on-primary)'
+                                                    : 'text-(--text-subtle) hover:bg-(--surface-sunken) hover:text-(--text)',
+                                            ].join(' ')}
+                                        >
+                                            <div
+                                                className={[
+                                                    'w-8 h-8 rounded-sm flex items-center justify-center shrink-0 transition-colors',
+                                                    active
+                                                        ? 'bg-white/15 text-(--on-primary)'
+                                                        : 'bg-(--surface-sunken) text-(--text-muted) group-hover:text-(--text)',
+                                                ].join(' ')}
+                                            >
+                                                <item.icon className="w-4 h-4"/>
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                        <span className={`text-sm block truncate ${active ? 'font-semibold' : 'font-medium'}`}>
+                          {item.label}
+                        </span>
+                                                {item.description && (
+                                                    <span
+                                                        className={[
+                                                            'text-xs truncate block',
+                                                            active ? 'opacity-75' : 'text-(--text-muted)',
+                                                        ].join(' ')}
+                                                    >
+                            {item.description}
+                          </span>
+                                                )}
+                                            </div>
+                                            {active && <ChevronRight className="w-4 h-4 opacity-70 shrink-0"/>}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
                         </div>
-                        <div>
-                            <span className="text-lg font-bold text-slate-800 dark:text-white tracking-tight block">AI Interview</span>
-                            <span className="text-xs text-slate-400 dark:text-slate-500">智能面试助手</span>
-                        </div>
-                    </Link>
+                    ))}
+                </div>
+            </nav>
+
+            {/* 底部：用户账户与快捷偏好区 */}
+            <div className="p-3.5 border-t border-(--border) space-y-3 bg-(--surface)">
+                {/* 快捷外观与密度 */}
+                <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-(--text-muted)">界面外观</span>
+                        <button
+                            type="button"
+                            onClick={toggleTheme}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-(--surface-sunken) text-(--text) border border-(--border) hover:opacity-85 transition-opacity cursor-pointer"
+                        >
+                            {theme === 'dark' ? (
+                                <>
+                                    <Sun className="w-3.5 h-3.5"/>
+                                    <span>浅色</span>
+                                </>
+                            ) : (
+                                <>
+                                    <Moon className="w-3.5 h-3.5"/>
+                                    <span>深色</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+                    <SegmentedControl
+                        size="sm"
+                        fullWidth
+                        value={density}
+                        options={DENSITY_OPTIONS}
+                        onChange={setDensity}
+                    />
                 </div>
 
-                {/* 主题切换按钮 */}
-                <div className="px-4 pb-2">
+                {/* 用户卡片与退出登录 */}
+                <div
+                    className="p-2.5 rounded-md bg-(--surface-sunken) border border-(--border) flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                            className="w-8 h-8 rounded-full bg-(--primary) text-(--on-primary) flex items-center justify-center shrink-0">
+                            {isAdmin ? <ShieldCheck className="w-4 h-4"/> : <UserIcon className="w-4 h-4"/>}
+                        </div>
+                        <div className="min-w-0">
+                            <p className="text-sm font-semibold text-(--text) truncate">
+                                {user?.username ?? '未登录'}
+                            </p>
+                            <Badge variant={isAdmin ? 'ai' : 'neutral'}
+                                   className="mt-0.5 min-h-5! px-2! text-[10px]!">
+                                {isAdmin ? 'ADMIN 管理员' : 'USER 个人'}
+                            </Badge>
+                        </div>
+                    </div>
+
                     <button
-                        onClick={toggleTheme}
-                        className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                        type="button"
+                        onClick={() => logout()}
+                        title="退出登录"
+                        aria-label="退出登录"
+                        className="p-2 rounded-full text-(--text-muted) hover:text-(--danger) hover:bg-(--danger-soft) transition-colors shrink-0 cursor-pointer"
                     >
-                        {theme === 'dark' ? (
-                            <>
-                                <Sun className="w-4 h-4"/>
-                                <span className="text-sm font-medium">浅色模式</span>
-                            </>
-                        ) : (
-                            <>
-                                <Moon className="w-4 h-4"/>
-                                <span className="text-sm font-medium">深色模式</span>
-                            </>
-                        )}
+                        <LogOut className="w-4 h-4"/>
                     </button>
                 </div>
+            </div>
+        </>
+    );
 
-                {/* 导航菜单 */}
-                <nav className="flex-1 p-4 overflow-y-auto">
-                    <div className="space-y-6">
-                        {navGroups.map((group) => (
-                            <div key={group.id}>
-                                <div className="px-3 mb-2">
-                  <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                    {group.title}
-                  </span>
-                                </div>
-                                <div className="space-y-1">
-                                    {group.items.map((item) => {
-                                        const active = isActive(item.path);
+    return (
+        <div className="min-h-screen bg-(--bg) text-(--text) flex flex-col lg:flex-row">
+            {/* 移动端顶栏（< 1024px） */}
+            <header
+                style={{height: 'var(--size-header)', zIndex: 'var(--z-sticky)'}}
+                className="lg:hidden sticky top-0 flex items-center justify-between px-4 bg-(--surface) border-b border-(--border)"
+            >
+                <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(true)}
+                    aria-label="打开导航菜单"
+                    className="p-2 -ml-2 rounded-lg text-(--text) hover:bg-(--surface-sunken)"
+                >
+                    <Menu className="w-5 h-5"/>
+                </button>
+                <Link to="/history" className="flex items-center gap-2 font-semibold text-sm">
+                    <Sparkles className="w-4 h-4"/>
+                    <span>IntGuide</span>
+                </Link>
+                <button
+                    type="button"
+                    onClick={toggleTheme}
+                    aria-label="切换主题"
+                    className="p-2 -mr-2 rounded-lg text-(--text-muted) hover:text-(--text)"
+                >
+                    {theme === 'dark' ? <Sun className="w-4 h-4"/> : <Moon className="w-4 h-4"/>}
+                </button>
+            </header>
 
-                                        return (
-                                            <Link
-                                                key={item.id}
-                                                to={item.path}
-                                                className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200
-                          ${active
-                                                    ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400'
-                                                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
-                                                }`}
-                                            >
-                                                <div className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors
-                          ${active
-                                                    ? 'bg-primary-100 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400'
-                                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:bg-slate-200 dark:group-hover:bg-slate-700 group-hover:text-slate-700 dark:group-hover:text-white'
-                                                }`}
-                                                >
-                                                    <item.icon className="w-5 h-5"/>
-                                                </div>
-                                                <div className="flex-1 min-w-0">
-                          <span className={`text-sm block ${active ? 'font-semibold' : 'font-medium'}`}>
-                            {item.label}
-                          </span>
-                                                    {item.description && (
-                                                        <span
-                                                            className="text-xs text-slate-400 dark:text-slate-500 truncate block">
-                              {item.description}
-                            </span>
-                                                    )}
-                                                </div>
-                                                {active && <ChevronRight className="w-4 h-4 text-primary-400"/>}
-                                            </Link>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </nav>
-
-                {/* 底部信息 */}
-                <div className="p-4 border-t border-slate-100 dark:border-slate-700">
-                    <div
-                        className="px-3 py-2 bg-linear-to-r from-primary-50 to-indigo-50 dark:from-primary-900/30 dark:to-slate-800 rounded-xl">
-                        <p className="text-xs text-primary-600 dark:text-primary-400 font-medium">AI 面试助手 v1.0</p>
-                        <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">Powered by AI</p>
-                    </div>
-                </div>
+            {/* 桌面端固定侧边栏（>= 1024px） */}
+            <aside
+                style={{width: 'var(--size-sidebar)', zIndex: 'var(--z-sticky)'}}
+                className="hidden lg:flex fixed left-0 top-0 h-screen bg-(--surface) border-r border-(--border) flex-col"
+            >
+                {sidebarContent}
             </aside>
 
+            {/* 移动端抽屉侧边栏 */}
+            {mobileMenuOpen && (
+                <div className="lg:hidden fixed inset-0" style={{zIndex: 'var(--z-drawer)'}}>
+                    <div
+                        className="fixed inset-0"
+                        style={{zIndex: 'var(--z-overlay)', backgroundColor: 'var(--scrim-default)'}}
+                        onClick={() => setMobileMenuOpen(false)}
+                    />
+                    <aside
+                        style={{width: 'var(--size-sidebar)', zIndex: 'var(--z-drawer)'}}
+                        className="fixed left-0 top-0 h-screen bg-(--surface) border-r border-(--border) flex flex-col shadow-(--shadow-lg)"
+                    >
+                        {sidebarContent}
+                    </aside>
+                </div>
+            )}
+
             {/* 主内容区 */}
-            <main className="flex-1 ml-64 p-10 min-h-screen overflow-y-auto">
-                <motion.div
-                    key={currentPath}
-                    initial={{opacity: 0, y: 20}}
-                    animate={{opacity: 1, y: 0}}
-                    exit={{opacity: 0, y: -20}}
-                    transition={{duration: 0.3}}
-                >
-                    <Outlet context={{openInterviewModalWithResume}}/>
-                </motion.div>
+            <main
+                className="flex-1 lg:ml-(--size-sidebar) min-h-screen px-4 py-6 sm:px-6 lg:px-8 lg:py-8 overflow-x-hidden">
+                <div className="mx-auto w-full" style={{maxWidth: 'var(--container-page)'}}>
+                    <motion.div
+                        key={currentPath}
+                        initial={{opacity: 0, y: 12}}
+                        animate={{opacity: 1, y: 0}}
+                        transition={{duration: 0.2}}
+                    >
+                        <Outlet context={{openInterviewModalWithResume}}/>
+                    </motion.div>
+                </div>
             </main>
 
             {/* 统一面试弹窗 */}

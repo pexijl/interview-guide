@@ -1,270 +1,249 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap');
 @import "tailwindcss";
+@import "./styles/tokens.css";
 
 @plugin "@tailwindcss/typography";
 
-/* 启用深色模式 - 使用 class 策略 */
-@custom-variant dark (&:where(.dark, .dark *));
+/* 启用深色模式 - 同时兼容 .dark 与 data-theme="dark" */
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
-
-/* 自定义主题 */
+/* Tailwind v4 主题映射到新单色设计令牌 */
 @theme {
-    --color-primary-50: #eef2ff;
-    --color-primary-100: #e0e7ff;
-    --color-primary-200: #c7d2fe;
-    --color-primary-300: #a5b4fc;
-    --color-primary-400: #818cf8;
-    --color-primary-500: #6366f1;
-    --color-primary-600: #4f46e5;
-    --color-primary-700: #4338ca;
-    --color-primary-800: #3730a3;
-    --color-primary-900: #312e81;
-    --color-primary-950: #1e1b4b;
+    --color-primary-50: #F2F2F2;
+    --color-primary-100: #E4E4E4;
+    --color-primary-200: #CFCFCF;
+    --color-primary-300: #ABABAB;
+    --color-primary-400: #838383;
+    --color-primary-500: #4A4A4A;
+    --color-primary-600: #111111;
+    --color-primary-700: #0D0D0D;
+    --color-primary-800: #080808;
+    --color-primary-900: #000000;
+    --color-primary-950: #000000;
 
-    --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
-    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+    --font-display: var(--font-display);
+    --font-sans: var(--font-body);
+    --font-mono: var(--font-mono);
 }
 
-/* 自定义基础样式 */
 @layer base {
     html, body, #root {
-        @apply h-full m-0 p-0;
+        height: 100%;
+        margin: 0;
+        padding: 0;
     }
 
     body {
-        @apply antialiased;
-        font-family: var(--font-sans);
-        @apply bg-gradient-to-br from-slate-50 via-white to-indigo-50 text-slate-900;
-        @apply dark:bg-gradient-to-br dark:from-slate-950 dark:via-slate-900 dark:to-slate-800 dark:text-slate-50;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        font-family: var(--font-body);
+        background-color: var(--bg);
+        color: var(--text);
     }
 
     #root {
-        @apply min-h-screen;
+        min-height: 100vh;
     }
 
     h1, h2, h3, h4, h5, h6 {
         font-family: var(--font-display);
-        @apply font-semibold tracking-tight;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+    }
+
+    :focus-visible {
+        outline: none;
+        box-shadow: var(--focus-ring);
     }
 }
 
-/* 深色模式通用样式 - 自动应用于所有卡片和容器 */
+/* 兼容旧页面渐进迁移的语义组件类（底层已切至新令牌） */
 @layer components {
-    /* 通用卡片背景 */
     .dark-card {
-        @apply bg-white dark:bg-slate-800/95 backdrop-blur-xl rounded-2xl border border-slate-200/50 dark:border-slate-700/50;
-        @apply shadow-lg shadow-slate-200/50 dark:shadow-slate-900/50;
+        background-color: var(--card-bg);
+        border: var(--stroke-card);
+        border-radius: var(--card-radius);
+        box-shadow: var(--card-shadow);
     }
 
-    /* 通用输入框 */
     .dark-input {
-        @apply bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100;
-        @apply focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 dark:focus:ring-primary-400/20 dark:focus:border-primary-400;
-        @apply transition-all duration-200;
+        background-color: var(--input-bg);
+        border: var(--stroke-input);
+        border-radius: var(--input-radius);
+        color: var(--input-text);
+        transition: border-color var(--duration-base) var(--ease-standard),
+        box-shadow var(--duration-base) var(--ease-standard);
     }
 
-    /* 通用文字颜色 */
+    .dark-input:focus {
+        outline: none;
+        border-color: var(--input-border-focus);
+        box-shadow: var(--input-ring);
+    }
+
     .dark-text {
-        @apply text-slate-900 dark:text-slate-50;
+        color: var(--text);
     }
 
     .dark-text-muted {
-        @apply text-slate-600 dark:text-slate-400;
+        color: var(--text-muted);
     }
 
-    /* 按钮基础样式 */
     .btn-primary {
-        @apply bg-gradient-to-r from-primary-600 to-primary-500 dark:from-primary-500 dark:to-primary-400;
-        @apply text-white font-medium;
-        @apply hover:from-primary-700 hover:to-primary-600 dark:hover:from-primary-600 dark:hover:to-primary-500;
-        @apply active:scale-[0.98];
-        @apply shadow-lg shadow-primary-500/25 dark:shadow-primary-500/20;
-        @apply transition-all duration-200;
+        background-color: var(--button-primary-bg);
+        color: var(--button-primary-text);
+        font-weight: var(--button-font-weight);
+        border-radius: var(--button-radius);
+        transition: background-color var(--button-transition), transform var(--button-transition);
+    }
+
+    .btn-primary:hover {
+        background-color: var(--button-primary-bg-hover);
+    }
+
+    .btn-primary:active {
+        transform: scale(var(--button-press-scale));
     }
 
     .btn-secondary {
-        @apply bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200;
-        @apply hover:bg-slate-200 dark:hover:bg-slate-700;
-        @apply active:scale-[0.98];
-        @apply border border-slate-200 dark:border-slate-700;
-        @apply transition-all duration-200;
+        background-color: var(--button-secondary-bg);
+        color: var(--button-secondary-text);
+        border: var(--stroke-card);
+        border-radius: var(--button-radius);
+        transition: background-color var(--button-transition), transform var(--button-transition);
     }
 
-    /* 状态徽章 */
+    .btn-secondary:active {
+        transform: scale(var(--button-press-scale));
+    }
+
     .status-badge {
-        @apply px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide uppercase;
-        @apply border backdrop-blur-sm;
+        padding: 4px var(--badge-padding-x);
+        border-radius: var(--badge-radius);
+        font-size: var(--badge-font-size);
+        font-weight: 600;
+        border: var(--stroke-card);
     }
 }
 
-/* 自定义滚动条 */
 @layer utilities {
     .scrollbar-thin::-webkit-scrollbar {
-        @apply w-2 h-2;
+        width: 8px;
+        height: 8px;
     }
 
     .scrollbar-thin::-webkit-scrollbar-track {
-        @apply bg-slate-100 rounded;
-        @apply dark:bg-slate-800;
+        background: transparent;
     }
 
     .scrollbar-thin::-webkit-scrollbar-thumb {
-        @apply bg-slate-300 rounded hover:bg-slate-400;
-        @apply dark:bg-slate-600 dark:hover:bg-slate-500;
+        background: color-mix(in srgb, var(--text-muted) 35%, transparent);
+        border-radius: var(--radius-full);
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+        background: color-mix(in srgb, var(--text-muted) 60%, transparent);
     }
 }
 
-/* React Big Calendar 自定义样式 */
+/* React Big Calendar 迁移至语义令牌（自动适配亮/暗双模） */
 @layer components {
     .rbc-calendar {
-        @apply font-sans;
+        font-family: var(--font-body);
+        color: var(--text);
     }
 
     .rbc-toolbar {
-        @apply mb-6;
+        margin-bottom: var(--space-5);
     }
 
     .rbc-toolbar button {
-        @apply px-4 py-2 rounded-lg font-medium text-sm;
-        @apply bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200;
-        @apply border border-slate-200/50 dark:border-slate-700/50;
-        @apply hover:bg-slate-200/90 dark:hover:bg-slate-700/90;
-        @apply backdrop-blur-sm;
-        @apply transition-all duration-200;
+        padding: 6px 14px;
+        border-radius: var(--radius-full);
+        font-size: var(--text-small);
+        font-weight: 500;
+        background-color: var(--surface-sunken);
+        color: var(--text);
+        border: var(--stroke-card);
+        transition: background-color var(--duration-base) var(--ease-standard);
+    }
+
+    .rbc-toolbar button:hover {
+        background-color: color-mix(in srgb, var(--text) 10%, var(--surface-sunken));
     }
 
     .rbc-toolbar button.rbc-active {
-        @apply bg-primary-600/90 dark:bg-primary-500/90 text-white;
-        @apply border-primary-600/90 dark:border-primary-500/90;
-        @apply shadow-lg shadow-primary-500/20;
-        @apply backdrop-blur-sm;
+        background-color: var(--primary);
+        color: var(--on-primary);
+        border-color: var(--primary);
     }
 
     .rbc-toolbar-label {
-        @apply font-display font-bold text-lg text-slate-900 dark:text-white;
+        font-family: var(--font-display);
+        font-weight: 700;
+        font-size: 1.125rem;
+        color: var(--text);
     }
 
     .rbc-header {
-        @apply py-3 font-display font-semibold text-sm uppercase tracking-wide;
-        @apply bg-slate-50/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300;
-        @apply border-b-2 border-slate-200/50 dark:border-slate-700/50;
-        @apply backdrop-blur-sm;
+        padding: 10px 8px;
+        font-family: var(--font-display);
+        font-weight: 600;
+        font-size: var(--text-caption);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        background-color: var(--surface-sunken);
+        color: var(--text-subtle);
+        border-bottom: 1px solid var(--border);
     }
 
-    .rbc-month-view, .rbc-time-view, .rbc-agenda-view {
-        @apply rounded-xl overflow-hidden;
-        @apply border border-slate-200 dark:border-slate-700/50;
+    .rbc-month-view,
+    .rbc-time-view,
+    .rbc-agenda-view {
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        border: var(--stroke-card);
+        background-color: var(--surface);
     }
 
-    .rbc-day-bg, .rbc-time-header-content, .rbc-time-gutter {
-        @apply bg-white dark:bg-slate-900/50;
+    .rbc-day-bg,
+    .rbc-time-header-content,
+    .rbc-time-gutter {
+        background-color: var(--surface);
     }
 
     .rbc-off-range-bg {
-        @apply bg-slate-50 dark:bg-slate-950/50;
+        background-color: var(--surface-sunken);
+        color: var(--text-disabled);
     }
 
     .rbc-today {
-        @apply bg-primary-50/80;
-        @apply dark:bg-primary-950/40;
-        @apply backdrop-blur-sm;
+        background-color: var(--primary-soft);
     }
 
-    .rbc-time-slot {
-        @apply border-slate-100 dark:border-slate-800/50;
+    .rbc-month-row,
+    .rbc-time-slot,
+    .rbc-day-slot .rbc-time-slot,
+    .rbc-time-header-content,
+    .rbc-agenda-view table.rbc-agenda-table,
+    .rbc-agenda-view table.rbc-agenda-table tbody > tr > td {
+        border-color: var(--border);
     }
 
     .rbc-event {
-        @apply rounded-lg shadow-md;
-        @apply transition-all duration-200;
-        @apply hover:shadow-xl hover:shadow-primary-500/20 hover:scale-[1.02];
-        @apply backdrop-blur-sm;
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow-xs);
+        transition: transform var(--duration-fast) var(--ease-standard),
+        box-shadow var(--duration-fast) var(--ease-standard);
     }
 
-    .rbc-event-content {
-        @apply font-medium;
-    }
-
-    .rbc-month-row {
-        @apply border-slate-200 dark:border-slate-700/30;
-    }
-
-    .rbc-day-slot .rbc-time-slot {
-        @apply border-slate-100 dark:border-slate-800/30;
-    }
-
-    .rbc-time-view-resources .rbc-time-gutter {
-        @apply bg-slate-50/80 dark:bg-slate-800/30;
-    }
-
-    .rbc-time-header-content {
-        @apply border-slate-200 dark:border-slate-700/30;
-    }
-
-    .rbc-agenda-view table.rbc-agenda-table {
-        @apply border-slate-200 dark:border-slate-700/50;
-        @apply bg-white dark:bg-slate-900/50;
-    }
-
-    .rbc-agenda-view table.rbc-agenda-table tbody > tr > td {
-        @apply border-slate-100 dark:border-slate-800/30;
-        @apply py-3 px-4;
-    }
-
-    .rbc-agenda-view table.rbc-agenda-table .rbc-agenda-time-cell {
-        @apply font-display font-semibold text-slate-700 dark:text-slate-300;
+    .rbc-event:hover {
+        transform: translateY(-1px);
+        box-shadow: var(--shadow-sm);
     }
 
     .rbc-show-more {
-        @apply font-semibold text-primary-600 dark:text-primary-400;
-        @apply hover:text-primary-700 dark:hover:text-primary-300;
-        @apply transition-colors duration-200;
-    }
-
-    /* 深色模式下日历单元格边框优化 */
-    .dark .rbc-month-view,
-    .dark .rbc-time-view,
-    .dark .rbc-agenda-view {
-        @apply border-slate-700/50;
-    }
-
-    .dark .rbc-header {
-        @apply bg-slate-800/60 text-slate-200 border-slate-700/50;
-    }
-
-    .dark .rbc-day-bg {
-        @apply bg-slate-900/30;
-    }
-
-    .dark .rbc-off-range-bg {
-        @apply bg-slate-950/50 text-slate-500;
-    }
-
-    .dark .rbc-today {
-        @apply bg-primary-950/30;
-    }
-
-    .dark .rbc-month-row {
-        @apply border-slate-700/30;
-    }
-
-    .dark .rbc-time-slot {
-        @apply border-slate-800/30;
-    }
-
-    .dark .rbc-time-header-content {
-        @apply bg-slate-800/40 border-slate-700/30;
-    }
-
-    .dark .rbc-time-gutter {
-        @apply bg-slate-800/40;
-    }
-
-    .dark .rbc-agenda-view table.rbc-agenda-table {
-        @apply bg-slate-900/30 border-slate-700/50;
-    }
-
-    .dark .rbc-agenda-view table.rbc-agenda-table tbody > tr > td {
-        @apply border-slate-800/30;
+        font-weight: 600;
+        color: var(--primary-text);
     }
 }

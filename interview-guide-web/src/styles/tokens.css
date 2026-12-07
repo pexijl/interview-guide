@@ -1,0 +1,458 @@
+/* ==========================================================================
+ * IntGuide 全站设计令牌基座（收敛自 interview-guide-web/design/ 12 份规范）
+ * ========================================================================== */
+
+:root {
+    /* ---------- L1 基础色板：中性纯灰 & 单色石墨黑 ---------- */
+    --color-white: #FFFFFF;
+    --color-neutral-50: #F5F5F5;
+    --color-neutral-100: #EBEBEB;
+    --color-neutral-200: #D6D6D6;
+    --color-neutral-300: #B3B3B3;
+    --color-neutral-400: #9B9B9B;
+    --color-neutral-500: #6F6F6F;
+    --color-neutral-600: #525252;
+    --color-neutral-700: #3B3B3B;
+    --color-neutral-800: #1E1E1E;
+    --color-neutral-900: #1C1C1C;
+    --color-graphite: #2D2D2D;
+    --color-black: #000000;
+
+    --color-primary-50: #F2F2F2;
+    --color-primary-100: #E4E4E4;
+    --color-primary-200: #CFCFCF;
+    --color-primary-300: #ABABAB;
+    --color-primary-400: #838383;
+    --color-primary-500: #4A4A4A;
+    --color-primary-600: #111111;
+    --color-primary-700: #0D0D0D;
+    --color-primary-800: #080808;
+    --color-primary-900: #000000;
+
+    /* ---------- L1 功能色阶 ---------- */
+    --color-green-50: #ECFAF2;
+    --color-green-100: #D1F4E0;
+    --color-green-300: #2EE06A;
+    --color-green-500: #00A84F;
+    --color-green-600: #00803C;
+    --color-green-700: #00622E;
+    --color-green-900: #052E16;
+
+    --color-orange-50: #FFF4EB;
+    --color-orange-100: #FFE4CC;
+    --color-orange-300: #FF9F4A;
+    --color-orange-500: #DF6800;
+    --color-orange-700: #B24700;
+    --color-orange-900: #3D1800;
+
+    --color-red-50: #FEF2F2;
+    --color-red-100: #FDE2E1;
+    --color-red-300: #FF6961;
+    --color-red-500: #E53935;
+    --color-red-600: #C9252D;
+    --color-red-700: #A11B22;
+    --color-red-900: #3B0A0D;
+
+    --color-blue-50: #EFF6FF;
+    --color-blue-100: #DBEAFE;
+    --color-blue-300: #60A5FA;
+    --color-blue-600: #1D5FD6;
+    --color-blue-700: #1649A8;
+    --color-blue-900: #0B224D;
+
+    /* ---------- L1 AI 专属三色虹彩 ---------- */
+    --color-rainbow-orange: #FF8A2A;
+    --color-rainbow-pink: #F957A0;
+    --color-rainbow-mint: #2FD9B9;
+
+    --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+    --gradient-ai-soft: linear-gradient(
+            120deg,
+            color-mix(in srgb, #FF8A2A 13%, var(--surface)),
+            color-mix(in srgb, #F957A0 11%, var(--surface)),
+            color-mix(in srgb, #2FD9B9 13%, var(--surface))
+    );
+    --gradient-ai-subtle: linear-gradient(
+            120deg,
+            color-mix(in srgb, #FF8A2A 6%, var(--surface)),
+            color-mix(in srgb, #F957A0 5%, var(--surface)),
+            color-mix(in srgb, #2FD9B9 6%, var(--surface))
+    );
+    --gradient-ai-ring: conic-gradient(from 0deg, #FF8A2A, #F957A0, #2FD9B9, #FF8A2A);
+
+    /* ---------- L2 语义色：浅色默认 ---------- */
+    --bg: var(--color-neutral-50);
+    --surface: var(--color-white);
+    --surface-sunken: var(--color-neutral-100);
+    --surface-elevated: var(--color-white);
+    --surface-inverse: var(--color-neutral-900);
+    --border: var(--color-neutral-200);
+
+    --text: var(--color-neutral-900);
+    --text-subtle: var(--color-neutral-600);
+    --text-muted: var(--color-neutral-500);
+    --text-disabled: var(--color-neutral-400);
+    --text-inverse: var(--color-white);
+
+    --primary: var(--color-primary-600);
+    --primary-hover: var(--color-primary-500);
+    --primary-text: var(--color-primary-600);
+    --on-primary: var(--color-white);
+    --primary-soft: var(--color-primary-50);
+
+    --ai: var(--color-neutral-900);
+    --ai-soft: var(--color-neutral-100);
+
+    --success: var(--color-green-600);
+    --success-soft: var(--color-green-50);
+    --on-success: var(--color-white);
+    --warning: var(--color-orange-700);
+    --warning-soft: var(--color-orange-50);
+    --on-warning: var(--color-white);
+    --danger: var(--color-red-600);
+    --danger-soft: var(--color-red-50);
+    --on-danger: var(--color-white);
+    --info: var(--color-blue-600);
+    --info-soft: var(--color-blue-50);
+    --on-info: var(--color-white);
+
+    /* ---------- L3 面试状态、评分与图表 ---------- */
+    --state-speaking: var(--color-neutral-900);
+    --state-listening: var(--color-primary-600);
+    --state-thinking: var(--color-neutral-500);
+    --state-recording: var(--color-red-600);
+
+    --score-excellent: var(--color-green-600);
+    --score-excellent-soft: var(--color-green-50);
+    --score-good: var(--color-primary-600);
+    --score-good-soft: var(--color-primary-50);
+    --score-fair: var(--color-orange-700);
+    --score-fair-soft: var(--color-orange-50);
+    --score-weak: var(--color-red-600);
+    --score-weak-soft: var(--color-red-50);
+
+    --chart-1: #111111;
+    --chart-2: #1D5FD6;
+    --chart-3: #00803C;
+    --chart-4: #C2206A;
+    --chart-5: #B24700;
+    --chart-6: #007D6A;
+    --chart-grid: var(--border);
+    --chart-axis: var(--text-muted);
+
+    /* ---------- 排版 ---------- */
+    --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Inter", "Noto Sans SC", system-ui, sans-serif;
+    --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Inter", "Noto Sans SC", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;
+
+    --text-display: 3rem;
+    --leading-display: 1.15;
+    --weight-display: 700;
+    --text-h1: 2.25rem;
+    --leading-h1: 1.2;
+    --weight-h1: 700;
+    --text-h2: 1.75rem;
+    --leading-h2: 1.3;
+    --weight-h2: 600;
+    --text-h3: 1.375rem;
+    --leading-h3: 1.4;
+    --weight-h3: 600;
+    --text-body-lg: 1.125rem;
+    --leading-body-lg: 1.75;
+    --text-body: 1rem;
+    --leading-body: 1.75;
+    --text-small: 0.875rem;
+    --leading-small: 1.6;
+    --text-caption: 0.75rem;
+    --leading-caption: 1.5;
+    --type-score-size: 2.5rem;
+    --type-score-weight: 700;
+
+    /* ---------- 空间与布局容器 ---------- */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --space-7: 48px;
+    --space-8: 64px;
+    --space-9: 96px;
+
+    --container-form: 440px;
+    --container-reading: 720px;
+    --container-stage: 960px;
+    --container-page: 1200px;
+    --size-header: 56px;
+    --size-sidebar: 264px;
+
+    /* ---------- 边框、圆角、阴影 ---------- */
+    --border-width-thin: 1px;
+    --border-width-medium: 2px;
+    --border-width-thick: 4px;
+    --border-color-subtle: color-mix(in srgb, var(--border) 60%, transparent);
+    --border-color-default: var(--border);
+    --border-color-strong: color-mix(in srgb, var(--text-muted) 80%, var(--surface));
+    --border-color-selected: var(--text);
+    --border-color-error: var(--danger);
+
+    --stroke-card: var(--border-width-thin) solid var(--border-color-default);
+    --stroke-input: var(--border-width-thin) solid var(--border-color-strong);
+    --stroke-selected: var(--border-width-medium) solid var(--border-color-selected);
+    --stroke-error: var(--border-width-thin) solid var(--border-color-error);
+    --stroke-dropzone: var(--border-width-medium) dashed var(--border-color-strong);
+
+    --radius-none: 0;
+    --radius-xs: 4px;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 20px;
+    --radius-xl: 28px;
+    --radius-full: 999px;
+
+    --shadow-xs: 0 1px 1px rgb(0 0 0 / .05);
+    --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+    --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+    --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+    --shadow-xl: 0 32px 80px rgb(0 0 0 / .2);
+    --shadow-inset: inset 0 1px 3px rgb(0 0 0 / .1);
+
+    /* ---------- 材质、效果与动效 ---------- */
+    --opacity-disabled: 0.4;
+    --opacity-hover: 0.06;
+    --opacity-pressed: 0.12;
+    --opacity-selected: 0.1;
+    --opacity-skeleton: 0.08;
+
+    --blur-sm: 8px;
+    --blur-md: 20px;
+    --blur-lg: 40px;
+    --material-blur: saturate(180%) blur(20px);
+    --material-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+
+    --focus-ring: 0 0 0 3px color-mix(in srgb, var(--text) 24%, transparent);
+    --focus-ring-error: 0 0 0 3px color-mix(in srgb, var(--danger) 30%, transparent);
+    --glow-ai: 0 0 32px color-mix(in srgb, var(--color-rainbow-pink) 45%, transparent);
+
+    --duration-instant: 80ms;
+    --duration-fast: 120ms;
+    --duration-base: 200ms;
+    --duration-slow: 360ms;
+    --ease-standard: cubic-bezier(.32, .72, 0, 1);
+    --ease-emphasized: cubic-bezier(.34, 1.3, .64, 1);
+
+    /* ---------- 层级 Z-Index ---------- */
+    --z-base: 0;
+    --z-raised: 10;
+    --z-sticky: 100;
+    --z-dropdown: 150;
+    --z-overlay: 200;
+    --z-drawer: 250;
+    --z-dialog: 300;
+    --z-popover: 350;
+    --z-toast: 400;
+    --z-tooltip: 500;
+    --scrim-default: rgb(0 0 0 / .45);
+
+    /* ---------- 信息密度（默认 comfortable） ---------- */
+    --density-scale: 1;
+    --density-control-height: 40px;
+    --density-input-height: 44px;
+    --density-row-height: 48px;
+    --density-cell-pad-y: 10px;
+    --density-cell-pad-x: 16px;
+    --density-card-pad: var(--space-5);
+    --density-gap: var(--space-4);
+    --density-font-body: var(--text-body);
+
+    /* ---------- 组件令牌 ---------- */
+    --button-height-sm: 32px;
+    --button-height-md: var(--density-control-height);
+    --button-height-lg: 48px;
+    --button-padding-x: var(--space-5);
+    --button-radius: var(--radius-full);
+    --button-font-size: var(--text-small);
+    --button-font-weight: 600;
+    --button-primary-bg: var(--primary);
+    --button-primary-bg-hover: var(--primary-hover);
+    --button-primary-text: var(--on-primary);
+    --button-secondary-bg: var(--surface-sunken);
+    --button-secondary-text: var(--text);
+    --button-danger-bg: var(--danger-soft);
+    --button-danger-text: var(--danger);
+    --button-press-scale: 0.96;
+    --button-disabled-opacity: 0.4;
+    --button-transition: var(--duration-base) var(--ease-standard);
+
+    --input-height: var(--density-input-height);
+    --input-padding-x: var(--space-4);
+    --input-radius: var(--radius-md);
+    --input-bg: var(--surface);
+    --input-text: var(--text);
+    --input-placeholder: var(--text-muted);
+    --input-border: var(--border-color-strong);
+    --input-border-focus: var(--text);
+    --input-border-error: var(--danger);
+    --input-ring: var(--focus-ring);
+
+    --card-bg: var(--surface);
+    --card-radius: var(--radius-lg);
+    --card-padding: var(--density-card-pad);
+    --card-shadow: var(--shadow-sm);
+    --card-gap: var(--space-3);
+
+    --badge-height: 26px;
+    --badge-padding-x: var(--space-3);
+    --badge-radius: var(--radius-full);
+    --badge-font-size: var(--text-caption);
+    --badge-bg: var(--surface-sunken);
+    --badge-text: var(--text);
+    --badge-speaking: var(--state-speaking);
+    --badge-listening: var(--state-listening);
+    --badge-thinking: var(--state-thinking);
+    --badge-recording: var(--state-recording);
+
+    --bubble-padding: var(--space-3) var(--space-4);
+    --bubble-radius: var(--radius-lg);
+    --bubble-tail-radius: var(--radius-sm);
+    --bubble-max-width: 85%;
+    --bubble-ai-bg: var(--gradient-ai-soft);
+    --bubble-ai-marker: var(--gradient-ai);
+    --bubble-user-bg: var(--surface-sunken);
+    --bubble-text: var(--text);
+
+    --voice-wave-fill: var(--gradient-ai);
+    --voice-wave-bar-width: 4px;
+    --voice-wave-gap: 5px;
+    --voice-wave-height: 40px;
+    --voice-timer-font: var(--font-mono);
+    --voice-timer-size: var(--text-h3);
+    --voice-timer-text: var(--text);
+    --voice-timer-warning: var(--warning);
+
+    --dialog-bg: var(--surface);
+    --dialog-radius: var(--radius-lg);
+    --dialog-shadow: var(--shadow-lg);
+    --dialog-border: var(--border);
+
+    --toast-bg: var(--surface-inverse);
+    --toast-text: var(--text-inverse);
+    --toast-radius: var(--radius-md);
+    --toast-padding: var(--space-3) var(--space-4);
+    --toast-shadow: var(--shadow-lg);
+
+    color-scheme: light;
+}
+
+/* ---------- 暗色模式覆盖（兼容 data-theme="dark" 与 .dark） ---------- */
+:root[data-theme="dark"],
+:root.dark {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --surface-elevated: #262626;
+    --surface-inverse: var(--color-neutral-50);
+    --border: var(--color-neutral-700);
+
+    --text: var(--color-neutral-50);
+    --text-subtle: var(--color-neutral-300);
+    --text-muted: var(--color-neutral-400);
+    --text-disabled: var(--color-neutral-500);
+    --text-inverse: var(--color-neutral-900);
+
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --primary-text: var(--color-primary-50);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+
+    --ai: var(--color-neutral-50);
+    --ai-soft: var(--color-graphite);
+
+    --success: var(--color-green-300);
+    --success-soft: color-mix(in srgb, var(--color-green-300) 14%, var(--surface));
+    --on-success: var(--color-black);
+    --warning: var(--color-orange-300);
+    --warning-soft: color-mix(in srgb, var(--color-orange-300) 14%, var(--surface));
+    --on-warning: var(--color-black);
+    --danger: var(--color-red-300);
+    --danger-soft: color-mix(in srgb, var(--color-red-300) 14%, var(--surface));
+    --on-danger: var(--color-black);
+    --info: var(--color-blue-300);
+    --info-soft: color-mix(in srgb, var(--color-blue-300) 14%, var(--surface));
+    --on-info: var(--color-black);
+
+    --state-speaking: var(--color-neutral-50);
+    --state-listening: var(--color-primary-50);
+    --state-thinking: var(--color-neutral-400);
+    --state-recording: var(--color-red-300);
+
+    --score-excellent: var(--color-green-300);
+    --score-excellent-soft: color-mix(in srgb, var(--color-green-300) 14%, var(--surface));
+    --score-good: var(--color-primary-50);
+    --score-good-soft: var(--color-graphite);
+    --score-fair: var(--color-orange-300);
+    --score-fair-soft: color-mix(in srgb, var(--color-orange-300) 14%, var(--surface));
+    --score-weak: var(--color-red-300);
+    --score-weak-soft: color-mix(in srgb, var(--color-red-300) 14%, var(--surface));
+
+    --chart-1: #F2F2F2;
+    --chart-2: #60A5FA;
+    --chart-3: #2EE06A;
+    --chart-4: #FF75B5;
+    --chart-5: #FF9F4A;
+    --chart-6: #2FD9B9;
+
+    --shadow-xs: 0 1px 1px rgb(0 0 0 / .4);
+    --shadow-sm: 0 1px 3px rgb(0 0 0 / .5);
+    --shadow-md: 0 8px 24px rgb(0 0 0 / .55);
+    --shadow-lg: 0 24px 60px rgb(0 0 0 / .65);
+    --shadow-xl: 0 32px 80px rgb(0 0 0 / .75);
+    --shadow-inset: inset 0 1px 3px rgb(0 0 0 / .5);
+
+    color-scheme: dark;
+}
+
+/* ---------- 密度档位切换 ---------- */
+[data-density="compact"] {
+    --density-scale: 0.85;
+    --density-control-height: 32px;
+    --density-input-height: 36px;
+    --density-row-height: 38px;
+    --density-cell-pad-y: 6px;
+    --density-cell-pad-x: 12px;
+    --density-card-pad: var(--space-4);
+    --density-gap: var(--space-2);
+    --density-font-body: var(--text-small);
+}
+
+[data-density="comfortable"] {
+    --density-scale: 1;
+    --density-control-height: 40px;
+    --density-input-height: 44px;
+    --density-row-height: 48px;
+    --density-cell-pad-y: 10px;
+    --density-cell-pad-x: 16px;
+    --density-card-pad: var(--space-5);
+    --density-gap: var(--space-4);
+    --density-font-body: var(--text-body);
+}
+
+[data-density="spacious"] {
+    --density-scale: 1.15;
+    --density-control-height: 48px;
+    --density-input-height: 52px;
+    --density-row-height: 56px;
+    --density-cell-pad-y: 14px;
+    --density-cell-pad-x: 20px;
+    --density-card-pad: var(--space-6);
+    --density-gap: var(--space-5);
+    --density-font-body: var(--text-body-lg);
+}
+
+/* ---------- AI 虹彩描边工具类 ---------- */
+.border-ai {
+    border: var(--border-width-medium) solid transparent;
+    background: linear-gradient(var(--surface), var(--surface)) padding-box,
+    var(--gradient-ai) border-box;
+}
