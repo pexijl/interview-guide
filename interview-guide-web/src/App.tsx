@@ -9,7 +9,7 @@ import {
     useParams
 } from 'react-router-dom';
 import Layout from './components/Layout';
-import {lazy, Suspense, useEffect, useState} from 'react';
+import {lazy, Suspense, useEffect, useState, type ReactNode} from 'react';
 import {historyApi, type InterviewDetail} from './api/history';
 import type {Difficulty} from './hooks/useInterviewConfig.ts';
 import type {CategoryDTO} from './api/skill';
@@ -17,6 +17,8 @@ import {Loader2} from 'lucide-react';
 import {ROUTE_PATTERNS, ROUTES} from './constants/routes';
 import {AuthProvider} from './context/AuthContext'; // <-- 新增
 import {ProtectedRoute} from './components/auth/ProtectedRoute'; // <-- 新增
+import ErrorBoundary from './components/ErrorBoundary';
+import PageLoading from './components/PageLoading';
 import HistoryList from "./pages/HistoryPage.tsx";
 import {ToastProvider} from "./components/ui";
 
@@ -39,12 +41,17 @@ const InterviewHubPage = lazy(() => import('./pages/InterviewHubPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const InterviewDetailPanel = lazy(() => import('./components/InterviewDetailPanel'));
 
-// Loading component
-const Loading = () => (
-    <div className="flex items-center justify-center min-h-[50vh]">
-        <div className="w-10 h-10 border-3 border-slate-200 border-t-primary-500 rounded-full animate-spin"/>
-    </div>
-);
+// Loading component（统一复用 PageLoading，保留别名以兼容既有引用）
+const Loading = () => <PageLoading/>;
+
+// 路由外壳：全局错误边界 + 兜底 Suspense
+function RouteShell({children}: { children: ReactNode }) {
+    return (
+        <ErrorBoundary>
+            <Suspense fallback={<Loading/>}>{children}</Suspense>
+        </ErrorBoundary>
+    );
+}
 
 // 上传页面包装器
 function UploadPageWrapper() {
@@ -201,7 +208,9 @@ function App() {
         <BrowserRouter>
             <ToastProvider>
                 <AuthProvider>
-                    <Suspense fallback={<Loading/>}>
+                    {/* 外层 Suspense 仅服务 Layout 之外的路由（如 /login）；
+                        Layout 内的子路由由 Layout 自身的 Suspense 接管，切换页面不会卸载侧边栏 */}
+                    <RouteShell>
                         <Routes>
                             {/* 公开路由：登录 / 注册 */}
                             <Route path={ROUTES.login} element={<LoginPage/>}/>
@@ -285,7 +294,7 @@ function App() {
                             {/* 兜底重定向 */}
                             <Route path="*" element={<Navigate to={ROUTES.resumeHistory} replace/>}/>
                         </Routes>
-                    </Suspense>
+                    </RouteShell>
                 </AuthProvider>
             </ToastProvider>
         </BrowserRouter>

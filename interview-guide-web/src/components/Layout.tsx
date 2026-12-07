@@ -1,4 +1,4 @@
-import {type ComponentType, useEffect, useState} from 'react';
+import {type ComponentType, Suspense, useEffect, useState} from 'react';
 import {Link, Outlet, useLocation, useNavigate} from 'react-router-dom';
 import {motion} from 'framer-motion';
 import {
@@ -23,6 +23,7 @@ import {type Density, useTheme} from '../hooks/useTheme';
 import {useAuth} from '../context/AuthContext';
 import {Badge, SegmentedControl} from './ui';
 import UnifiedInterviewModal, {type UnifiedInterviewConfig} from './UnifiedInterviewModal';
+import PageLoading from './PageLoading';
 import {ROUTES} from '../constants/routes';
 
 interface NavItem {
@@ -418,7 +419,9 @@ export default function Layout() {
                         animate={{opacity: 1, y: 0}}
                         transition={{duration: 0.2}}
                     >
-                        <Outlet context={{openInterviewModalWithResume}}/>
+                        <Suspense fallback={<PageLoading/>}>
+                            <Outlet context={{openInterviewModalWithResume}}/>
+                        </Suspense>
                     </motion.div>
                 </div>
             </main>
