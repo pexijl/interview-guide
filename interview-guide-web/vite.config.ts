@@ -18,30 +18,30 @@ export default defineConfig(({mode}) => {
         build: {
             rolldownOptions: {
                 output: {
-                    // 函数形式，类型安全且逻辑更灵活
-                    manualChunks(id: string) {
-                        if (id.includes('node_modules')) {
-                            // 优先匹配更具体的包，避免被 'react' 前缀截胡
-                            if (id.includes('react-syntax-highlighter')) {
-                                return 'syntax-highlighter'
-                            }
-                            if (id.includes('framer-motion') || id.includes('lucide-react')) {
-                                return 'ui-vendor'
-                            }
-                            if (
-                                id.includes('react-router-dom') ||
-                                id.includes('react-dom') ||
-                                id.includes('/react/')
-                            ) {
-                                return 'react-vendor'
-                            }
-                        }
+                    codeSplitting: {
+                        groups: [
+                            {
+                                name: 'syntax-highlighter',
+                                test: /node_modules[\\/]react-syntax-highlighter/,
+                                priority: 20,
+                            },
+                            {
+                                name: 'ui-vendor',
+                                test: /node_modules[\\/](framer-motion|lucide-react)/,
+                                priority: 15,
+                            },
+                            {
+                                name: 'react-vendor',
+                                test: /node_modules[\\/](react|react-dom|react-router-dom)/,
+                                priority: 10,
+                            },
+                        ],
                     },
                 },
             },
         },
         server: {
-            host: '0.0.0.0',
+            host: 'localhost',
             port: 5173,
             proxy: {
                 '/ws': {
@@ -64,9 +64,6 @@ export default defineConfig(({mode}) => {
                         });
                     },
                 },
-            },
-            sourcemapIgnoreList: (relativeSourcePath) => {
-                return relativeSourcePath.includes('node_modules/.pnpm/@ricky0123+vad-web');
             },
         },
     }
