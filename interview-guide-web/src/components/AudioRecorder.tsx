@@ -60,7 +60,7 @@ export default function AudioRecorder({
             try {
                 vadRef.current.pause();
                 vadRef.current.destroy?.();
-            } catch (e) {
+            } catch {
                 // Ignore cleanup errors
             }
             vadRef.current = null;
@@ -75,7 +75,7 @@ export default function AudioRecorder({
             try {
                 workletNodeRef.current.port.onmessage = null;
                 workletNodeRef.current.disconnect();
-            } catch (e) {
+            } catch {
                 // Ignore disconnect errors
             }
             workletNodeRef.current = null;
@@ -84,7 +84,7 @@ export default function AudioRecorder({
         if (gainNodeRef.current) {
             try {
                 gainNodeRef.current.disconnect();
-            } catch (e) {
+            } catch {
                 // Ignore disconnect errors
             }
             gainNodeRef.current = null;
@@ -93,7 +93,7 @@ export default function AudioRecorder({
         if (analyserRef.current) {
             try {
                 analyserRef.current.disconnect();
-            } catch (e) {
+            } catch {
                 // Ignore disconnect errors
             }
             analyserRef.current = null;
@@ -107,7 +107,7 @@ export default function AudioRecorder({
         if (audioContextRef.current) {
             try {
                 audioContextRef.current.close();
-            } catch (e) {
+            } catch {
                 // Ignore close errors
             }
             audioContextRef.current = null;

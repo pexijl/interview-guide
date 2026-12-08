@@ -705,7 +705,7 @@ export default function VoiceInterviewPage() {
         try {
             await voiceInterviewApi.pauseSession(sessionId);
             navigate('/interviews');
-        } catch (error) {
+        } catch {
             toast.error('暂停失败，请重试');
         }
     };
