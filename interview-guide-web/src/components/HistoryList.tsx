@@ -1,8 +1,11 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
 import DeleteConfirmDialog from './DeleteConfirmDialog';
 import {getScoreColor} from '../utils/score';
 import {formatDate} from '../utils/date';
+import {getErrorMessage} from '../api/request';
+import {computeResumeStats} from '../utils/resumeStats';
+import {useToast} from './ui';
 import {
     AlertCircle,
     CheckCircle,
@@ -19,7 +22,7 @@ import {
     Search,
     Trash2,
 } from 'lucide-react';
-import {type AnalyzeStatus, historyApi, type ResumeListItem, type ResumeStats} from "../api/history.ts";
+import {type AnalyzeStatus, historyApi, type ResumeListItem} from "../api/history.ts";
 
 interface HistoryListProps {
     onSelectResume: (id: number) => void;
@@ -114,23 +117,22 @@ function StatCard({
 }
 
 export default function HistoryList({onSelectResume}: HistoryListProps) {
+    const toast = useToast();
     const [resumes, setResumes] = useState<ResumeListItem[]>([]);
-    const [stats, setStats] = useState<ResumeStats | null>(null);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [deletingId, setDeletingId] = useState<number | null>(null);
+    const [downloadingId, setDownloadingId] = useState<number | null>(null);
     const [deleteItem, setDeleteItem] = useState<ResumeListItem | null>(null);
     const [reanalyzingId, setReanalyzingId] = useState<number | null>(null);
+
+    const stats = useMemo(() => computeResumeStats(resumes), [resumes]);
 
     // 静默加载数据（用于轮询）
     const loadDataSilent = useCallback(async () => {
         try {
-            const [resumeData, statsData] = await Promise.all([
-                historyApi.getResumes(),
-                historyApi.getStatistics(),
-            ]);
+            const resumeData = await historyApi.getResumes();
             setResumes(resumeData);
-            setStats(statsData);
         } catch (err) {
             console.error('加载数据失败', err);
         }
@@ -140,18 +142,15 @@ export default function HistoryList({onSelectResume}: HistoryListProps) {
     const loadResumes = useCallback(async () => {
         setLoading(true);
         try {
-            const [resumeData, statsData] = await Promise.all([
-                historyApi.getResumes(),
-                historyApi.getStatistics(),
-            ]);
+            const resumeData = await historyApi.getResumes();
             setResumes(resumeData);
-            setStats(statsData);
         } catch (err) {
             console.error('加载数据失败', err);
+            toast.error(getErrorMessage(err));
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [toast]);
 
     useEffect(() => {
         loadResumes();
@@ -175,16 +174,25 @@ export default function HistoryList({onSelectResume}: HistoryListProps) {
         }
     }, [resumes, loading, loadDataSilent]);
 
-    // 下载简历
-    const handleDownload = (resume: ResumeListItem, e: React.MouseEvent) => {
+    // 鉴权下载简历原文件
+    const handleDownload = async (resume: ResumeListItem, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (resume.storageUrl) {
+        if (downloadingId === resume.id) return;
+        setDownloadingId(resume.id);
+        try {
+            const blob = await historyApi.downloadResume(resume.id);
+            const url = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
-            link.href = resume.storageUrl;
+            link.href = url;
             link.download = resume.filename;
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            toast.error(getErrorMessage(err));
+        } finally {
+            setDownloadingId(null);
         }
     };
 
@@ -196,7 +204,7 @@ export default function HistoryList({onSelectResume}: HistoryListProps) {
             await historyApi.reanalyze(id);
             await loadDataSilent();
         } catch (err) {
-            console.error('重新分析失败', err);
+            toast.error(getErrorMessage(err));
         } finally {
             setReanalyzingId(null);
         }
@@ -215,8 +223,9 @@ export default function HistoryList({onSelectResume}: HistoryListProps) {
             await historyApi.deleteResume(deleteItem.id);
             await loadResumes();
             setDeleteItem(null);
+            toast.success('简历已删除');
         } catch (err) {
-            alert(err instanceof Error ? err.message : '删除失败，请稍后重试');
+            toast.error(getErrorMessage(err));
         } finally {
             setDeletingId(null);
         }
@@ -254,7 +263,7 @@ export default function HistoryList({onSelectResume}: HistoryListProps) {
                 </div>
 
                 <motion.div
-                    className="flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5 min-w-[280px] focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 transition-all"
+                    className="flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5 min-w-70 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 transition-all"
                     initial={{opacity: 0, x: 20}}
                     animate={{opacity: 1, x: 0}}
                 >
@@ -399,15 +408,14 @@ export default function HistoryList({onSelectResume}: HistoryListProps) {
                                     <td className="px-6 py-4 text-right">
                                         <div className="flex items-center justify-end gap-1">
                                             {/* 下载按钮 */}
-                                            {resume.storageUrl && (
-                                                <button
-                                                    onClick={(e) => handleDownload(resume, e)}
-                                                    className="p-2 text-slate-400 hover:text-primary-500 hover:bg-primary-50 rounded-lg transition-colors"
-                                                    title="下载"
-                                                >
-                                                    <Download className="w-4 h-4"/>
-                                                </button>
-                                            )}
+                                            <button
+                                                onClick={(e) => handleDownload(resume, e)}
+                                                disabled={downloadingId === resume.id}
+                                                className="p-2 text-slate-400 hover:text-primary-500 hover:bg-primary-50 rounded-lg transition-colors disabled:opacity-50"
+                                                title="下载原文件"
+                                            >
+                                                <Download className="w-4 h-4"/>
+                                            </button>
                                             {/* 重新分析按钮（仅 FAILED 状态显示） */}
                                             {resume.analyzeStatus === 'FAILED' && (
                                                 <button

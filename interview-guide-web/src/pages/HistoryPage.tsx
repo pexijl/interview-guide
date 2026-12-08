@@ -7,6 +7,7 @@ import {formatDateOnly} from '../utils/date';
 import {getScoreProgressColor} from '../utils/score';
 import {ROUTES} from '../constants/routes';
 import {historyApi, type ResumeListItem} from "../api/history.ts";
+import {useToast} from "../components/ui";
 
 interface HistoryListProps {
     onSelectResume: (id: number) => void;
@@ -42,6 +43,7 @@ function resumesEqual(a: ResumeListItem[], b: ResumeListItem[]): boolean {
 }
 
 export default function HistoryList({onSelectResume}: HistoryListProps) {
+    const toast = useToast();
     const navigate = useNavigate();
     const [resumes, setResumes] = useState<ResumeListItem[]>([]);
     const [loading, setLoading] = useState(true);
@@ -92,7 +94,7 @@ export default function HistoryList({onSelectResume}: HistoryListProps) {
             await loadResumes();
             setDeleteConfirm(null);
         } catch (err) {
-            alert(err instanceof Error ? err.message : '删除失败，请稍后重试');
+            toast.error(err instanceof Error ? err.message : '删除失败，请稍后重试');
         } finally {
             setDeletingId(null);
         }

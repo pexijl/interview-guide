@@ -1,6 +1,4 @@
-// 面试相关类型定义
-
-import type { CategoryDTO } from '../api/skill';
+import type {CategoryDTO} from '../api/skill';
 
 export interface InterviewSession {
   sessionId: string;
@@ -35,7 +33,7 @@ export interface CreateInterviewRequest {
   questionCount: number;
   resumeId?: number;
   forceCreate?: boolean;
-  llmProvider?: string;
+  aiProvider?: string;
   skillId: string;
   difficulty?: string;
   customCategories?: CategoryDTO[];

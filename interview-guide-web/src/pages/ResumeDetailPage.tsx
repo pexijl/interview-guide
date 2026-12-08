@@ -7,6 +7,7 @@ import InterviewPanel from '../components/InterviewPanel';
 import InterviewDetailPanel from '../components/InterviewDetailPanel';
 import {formatDateOnly} from '../utils/date';
 import {CheckSquare, ChevronLeft, Clock, Download, MessageSquare, Mic} from 'lucide-react';
+import {useToast} from "../components/ui";
 
 interface ResumeDetailPageProps {
     resumeId: number;
@@ -18,6 +19,7 @@ type TabType = 'analysis' | 'interview';
 type DetailViewType = 'list' | 'interviewDetail';
 
 export default function ResumeDetailPage({resumeId, onBack, onStartInterview}: ResumeDetailPageProps) {
+    const toast = useToast();
     const location = useLocation();
     const [resume, setResume] = useState<ResumeDetail | null>(null);
     const [loading, setLoading] = useState(true);
@@ -122,7 +124,7 @@ export default function ResumeDetailPage({resumeId, onBack, onStartInterview}: R
             document.body.removeChild(a);
             window.URL.revokeObjectURL(url);
         } catch (err) {
-            alert('导出失败，请重试');
+            toast.error('导出失败，请重试');
         } finally {
             setExporting(null);
         }
@@ -141,7 +143,7 @@ export default function ResumeDetailPage({resumeId, onBack, onStartInterview}: R
             document.body.removeChild(a);
             window.URL.revokeObjectURL(url);
         } catch (err) {
-            alert('导出失败，请重试');
+            toast.error('导出失败，请重试');
         } finally {
             setExporting(null);
         }
@@ -154,7 +156,7 @@ export default function ResumeDetailPage({resumeId, onBack, onStartInterview}: R
             setSelectedInterview(detail);
             setDetailView('interviewDetail');
         } catch (err) {
-            alert('加载面试详情失败');
+            toast.error('加载面试详情失败');
         } finally {
             setLoadingInterview(false);
         }
@@ -272,7 +274,7 @@ export default function ResumeDetailPage({resumeId, onBack, onStartInterview}: R
                     {detailView !== 'interviewDetail' && (
                         <motion.button
                             onClick={() => onStartInterview(resumeId)}
-                            className="px-5 py-2.5 bg-gradient-to-r from-primary-500 to-primary-600 text-white rounded-xl font-medium shadow-lg shadow-primary-500/30 hover:shadow-xl transition-all flex items-center gap-2"
+                            className="px-5 py-2.5 bg-linear-to-r from-primary-500 to-primary-600 text-white rounded-xl font-medium shadow-lg shadow-primary-500/30 hover:shadow-xl transition-all flex items-center gap-2"
                             whileHover={{scale: 1.02, y: -1}}
                             whileTap={{scale: 0.98}}
                         >

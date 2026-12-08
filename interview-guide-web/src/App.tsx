@@ -108,7 +108,7 @@ interface InterviewEntryState {
         skillId?: string;
         difficulty?: Difficulty;
         questionCount?: number;
-        llmProvider?: string;
+        aiProvider?: string;
         customCategories?: CategoryDTO[];
         jdText?: string;
     };

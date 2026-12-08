@@ -14,7 +14,7 @@ export interface CreateSessionRequest {
     projectEnabled?: boolean;
     hrEnabled?: boolean;
     plannedDuration?: number;
-    llmProvider?: string;
+    aiProvider?: string;
 }
 
 export interface SessionResponse {
@@ -223,16 +223,11 @@ export const voiceInterviewApi = {
     },
 
     /**
-     * Get all sessions
+     * 获取当前登录用户的语音面试会话列表
      */
-    async getAllSessions(userId?: string, status?: string): Promise<SessionMeta[]> {
-        const params = new URLSearchParams();
-        if (userId) params.append('userId', userId);
-        if (status) params.append('status', status);
-
-        return request.get<SessionMeta[]>(
-            `/api/voice-interview/sessions?${params.toString()}`
-        );
+    async getAllSessions(status?: string): Promise<SessionMeta[]> {
+        const query = status ? `?${new URLSearchParams({status}).toString()}` : '';
+        return request.get<SessionMeta[]>(`/api/voice-interview/sessions${query}`);
     },
 
     /**

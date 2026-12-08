@@ -14,7 +14,6 @@ export interface ResumeListItem {
     interviewCount: number;
     analyzeStatus?: AnalyzeStatus;
     analyzeError?: string;
-    storageUrl?: string;
 }
 
 export interface ResumeStats {
@@ -82,6 +81,8 @@ export interface ResumeDetail {
 }
 
 export interface InterviewDetail extends InterviewItem {
+    sourceType?: string | null;
+    knowledgeBaseId?: number | null;
     evaluateStatus?: EvaluateStatus;
     evaluateError?: string;
     answers: AnswerItem[];
@@ -138,10 +139,10 @@ export const historyApi = {
     },
 
     /**
-     * 获取简历统计信息
+     * 鉴权下载简历原文件（对接 Milestone 0 后端接口）
      */
-    async getStatistics(): Promise<ResumeStats> {
-        return request.get<ResumeStats>('/api/resumes/statistics');
+    async downloadResume(id: number): Promise<Blob> {
+        return request.download(`/api/resumes/${id}/download`);
     },
 
     /**

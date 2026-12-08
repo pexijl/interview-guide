@@ -5,10 +5,9 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import InterviewChatPanel from '../components/InterviewChatPanel';
 import InterviewPageHeader from '../components/InterviewPageHeader';
 import type {InterviewQuestion, InterviewSession} from '../types/interview';
-import type {Difficulty} from '../components/UnifiedInterviewModal';
 import type {CategoryDTO} from '../api/skill';
-import { CUSTOM_SKILL_ID } from '../hooks/useInterviewConfig';
 import {resolveInterviewEntry} from './interviewEntry';
+import {CUSTOM_SKILL_ID, type Difficulty} from "../hooks/useInterviewConfig.ts";
 
 interface Message {
   type: 'interviewer' | 'user';
@@ -24,7 +23,7 @@ interface InterviewProps {
   requestId?: string;
   initialConfig?: {
     questionCount?: number;
-    llmProvider?: string;
+    aiProvider?: string;
     skillId?: string;
     difficulty?: Difficulty;
     customCategories?: CategoryDTO[];
@@ -62,7 +61,7 @@ export default function Interview({
   const startedRef = useRef(false);
 
   const questionCount = initialConfig?.questionCount ?? 8;
-  const llmProvider = initialConfig?.llmProvider ?? '';
+  const aiProvider = initialConfig?.aiProvider?.trim() || undefined;
   const skillId = initialConfig?.skillId ?? 'java-backend';
   const difficulty = initialConfig?.difficulty ?? 'mid';
   const customCategories = initialConfig?.customCategories;
@@ -92,7 +91,7 @@ export default function Interview({
         questionCount,
         resumeId,
         forceCreate: true,
-        llmProvider,
+        aiProvider,
         skillId,
         difficulty,
         customCategories: skillId === CUSTOM_SKILL_ID ? customCategories : undefined,

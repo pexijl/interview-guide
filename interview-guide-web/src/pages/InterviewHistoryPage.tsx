@@ -39,6 +39,7 @@ import {
     TrendingUp,
     Users,
 } from 'lucide-react';
+import {useToast} from "../components/ui";
 
 type InterviewType = 'all' | 'text' | 'voice';
 type TimeRange = 'all' | '7d' | '30d' | '90d';
@@ -225,6 +226,7 @@ export default function InterviewHistoryPage({
                                                  onContinueInterview,
                                                  knowledgeBaseId,
                                              }: InterviewHistoryPageProps) {
+    const toast = useToast();
     const navigate = useNavigate();
     const knowledgeBaseFilterId = knowledgeBaseId ?? null;
     const isKnowledgeBaseView = knowledgeBaseFilterId !== null && !Number.isNaN(knowledgeBaseFilterId);
@@ -391,7 +393,7 @@ export default function InterviewHistoryPage({
             await loadAll();
             setDeleteItem(null);
         } catch (err) {
-            alert(err instanceof Error ? err.message : '删除失败，请稍后重试');
+            toast.error(err instanceof Error ? err.message : '删除失败，请稍后重试');
         } finally {
             setDeletingSessionId(null);
         }
@@ -411,7 +413,7 @@ export default function InterviewHistoryPage({
             document.body.removeChild(a);
             window.URL.revokeObjectURL(url);
         } catch {
-            alert('导出失败，请重试');
+            toast.error('导出失败，请重试');
         } finally {
             setExporting(null);
         }
@@ -429,7 +431,7 @@ export default function InterviewHistoryPage({
             await voiceInterviewApi.generateEvaluation(item.voiceSessionId);
             await loadAll(true);
         } catch {
-            alert('重新生成评估失败，请稍后再试');
+            toast.error('重新生成评估失败，请稍后再试');
         } finally {
             setRetryingVoiceSessionId(null);
         }
@@ -518,7 +520,7 @@ export default function InterviewHistoryPage({
                 </div>
 
                 <motion.div
-                    className="flex items-center gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-2.5 min-w-[280px] focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 dark:focus-within:ring-primary-900/30 transition-all"
+                    className="flex items-center gap-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-xl px-4 py-2.5 min-w-70 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-100 dark:focus-within:ring-primary-900/30 transition-all"
                     initial={{opacity: 0, x: 20}}
                     animate={{opacity: 1, x: 0}}
                 >

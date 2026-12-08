@@ -9,6 +9,7 @@ import {CalendarErrorBoundary} from '../components/interviewschedule/CalendarErr
 import ConfirmDialog from '../components/ConfirmDialog';
 import type {InterviewFormData, InterviewSchedule, InterviewStatus} from '../types/interviewSchedule';
 import type {View} from "react-big-calendar";
+import {useToast} from "../components/ui";
 
 export const InterviewSchedulePage: React.FC = () => {
     const {
@@ -20,7 +21,7 @@ export const InterviewSchedulePage: React.FC = () => {
         deleteInterview,
         updateStatus,
     } = useInterviewSchedule();
-
+    const toast = useToast();
     const [view, setView] = useState<'day' | 'week' | 'month' | 'list'>('week');
     const [date, setDate] = useState(new Date());
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -78,7 +79,7 @@ export const InterviewSchedulePage: React.FC = () => {
                 });
             } catch (error) {
                 console.error('Failed to update interview time:', error);
-                alert('更新面试时间失败，请重试');
+                toast.error('更新面试时间/时长失败，请重试');
             }
         }
     }, [interviews, updateInterview]);
@@ -101,7 +102,7 @@ export const InterviewSchedulePage: React.FC = () => {
                 });
             } catch (error) {
                 console.error('Failed to update interview duration:', error);
-                alert('更新面试时长失败，请重试');
+                toast.error('更新面试时间/时长失败，请重试');
             }
         }
     }, [interviews, updateInterview]);
