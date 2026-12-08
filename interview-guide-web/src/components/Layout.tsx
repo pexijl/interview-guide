@@ -41,7 +41,7 @@ const NAV_GROUPS: NavGroup[] = [
         id: 'overview',
         title: '概览',
         items: [
-            {id: 'home', path: ROUTES.home, label: '用户首页', icon: Home},
+            {id: 'home', path: ROUTES.home, label: '首页', icon: Home},
         ],
     },
     {
