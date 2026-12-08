@@ -86,7 +86,7 @@ const fadeUpProps = {
 export default function LandingPage() {
     const {status} = useAuth();
     const isAuthenticated = status === 'authenticated';
-    const primaryCtaTo = isAuthenticated ? ROUTES.resumeHistory : `${ROUTES.login}?mode=register`;
+    const primaryCtaTo = isAuthenticated ? ROUTES.home : `${ROUTES.login}?mode=register`;
     const primaryCtaLabel = isAuthenticated ? '进入我的工作台' : '免费开启模拟面试';
 
     return (
@@ -117,7 +117,8 @@ export default function LandingPage() {
                             className="mx-auto max-w-3xl text-center space-y-6"
                         >
                             {/* 顶部标签 */}
-                            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-(--border) bg-(--surface) shadow-xs text-xs font-medium text-(--text-subtle)">
+                            <div
+                                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-(--border) bg-(--surface) shadow-xs text-xs font-medium text-(--text-subtle)">
                                 <span
                                     aria-hidden="true"
                                     className="w-2 h-2 rounded-full shrink-0"
@@ -142,7 +143,8 @@ export default function LandingPage() {
 
                             {/* 副标题 */}
                             <p className="mx-auto max-w-2xl text-base sm:text-lg text-(--text-subtle) leading-relaxed text-balance">
-                                打通「简历深度诊断 → 文字与实时语音模拟面试 → 个人知识库 RAG 刷题 → 面试日程解析 → 统一评估报告」完整链路，助你用工程化节奏赢下每一场面试。
+                                打通「简历深度诊断 → 文字与实时语音模拟面试 → 个人知识库 RAG 刷题 → 面试日程解析 →
+                                统一评估报告」完整链路，助你用工程化节奏赢下每一场面试。
                             </p>
 
                             {/* 双 CTA */}
@@ -162,7 +164,8 @@ export default function LandingPage() {
                             </div>
 
                             {/* 真实能力信任行 */}
-                            <div className="pt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-(--text-muted)">
+                            <div
+                                className="pt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-(--text-muted)">
                                 {HERO_HIGHLIGHTS.map((item) => (
                                     <span key={item} className="inline-flex items-center gap-1.5">
                                         <Check className="w-3.5 h-3.5 text-(--text)"/>
@@ -206,7 +209,8 @@ export default function LandingPage() {
                             >
                                 <div className="space-y-3 max-w-xl">
                                     <div className="flex items-center gap-2.5">
-                                        <span className="w-9 h-9 rounded-xl bg-(--primary) text-(--on-primary) inline-flex items-center justify-center">
+                                        <span
+                                            className="w-9 h-9 rounded-xl bg-(--primary) text-(--on-primary) inline-flex items-center justify-center">
                                             <Mic className="w-4 h-4"/>
                                         </span>
                                         <Badge variant="ai">核心体验 · 双模模拟面试</Badge>
@@ -215,7 +219,9 @@ export default function LandingPage() {
                                         文字深度追问 + 实时双向语音面试
                                     </h3>
                                     <p className="text-sm text-(--text-subtle) leading-relaxed">
-                                        文字模式支持关联简历、JD 解析自定义维度、断点续答与历史题目去重；实时语音模式按「自我介绍 → 技术考察 → 项目深挖 → HR 反问」分阶段推进，集成了 WebSocket 实时 ASR、流式 LLM、句子级并发 TTS 与服务端 VAD 回声防护。
+                                        文字模式支持关联简历、JD 解析自定义维度、断点续答与历史题目去重；实时语音模式按「自我介绍
+                                        → 技术考察 → 项目深挖 → HR 反问」分阶段推进，集成了 WebSocket 实时 ASR、流式
+                                        LLM、句子级并发 TTS 与服务端 VAD 回声防护。
                                     </p>
                                 </div>
 
@@ -243,12 +249,14 @@ export default function LandingPage() {
                                 className="md:col-span-2 ui-card ui-card--surface flex flex-col justify-between gap-5"
                             >
                                 <div className="space-y-3">
-                                    <span className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
+                                    <span
+                                        className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
                                         <FileStack className="w-4 h-4"/>
                                     </span>
                                     <h3 className="text-lg font-bold text-(--text)">简历 AI 诊断与优化</h3>
                                     <p className="text-sm text-(--text-subtle) leading-relaxed">
-                                        支持 PDF / DOCX / TXT / MD 多格式上传与内容哈希去重，异步生成多维评分与修改建议，一键导出 PDF 报告并直通针对性模拟面试。
+                                        支持 PDF / DOCX / TXT / MD 多格式上传与内容哈希去重，异步生成多维评分与修改建议，一键导出
+                                        PDF 报告并直通针对性模拟面试。
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap gap-1.5">
@@ -264,12 +272,14 @@ export default function LandingPage() {
                                 className="md:col-span-2 ui-card ui-card--surface flex flex-col justify-between gap-5"
                             >
                                 <div className="space-y-3">
-                                    <span className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
+                                    <span
+                                        className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
                                         <MessageSquare className="w-4 h-4"/>
                                     </span>
                                     <h3 className="text-lg font-bold text-(--text)">个人知识库 RAG 问答</h3>
                                     <p className="text-sm text-(--text-subtle) leading-relaxed">
-                                        上传个人面经与学习文档自动分块向量化，支持多知识库联合检索、SSE 打字机流式输出、Markdown 代码高亮与多会话置顶管理。
+                                        上传个人面经与学习文档自动分块向量化，支持多知识库联合检索、SSE 打字机流式输出、Markdown
+                                        代码高亮与多会话置顶管理。
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap gap-1.5">
@@ -286,7 +296,8 @@ export default function LandingPage() {
                             >
                                 <div className="space-y-3 max-w-xl">
                                     <div className="flex items-center gap-2.5">
-                                        <span className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
+                                        <span
+                                            className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
                                             <BookOpen className="w-4 h-4"/>
                                         </span>
                                         <Badge variant="neutral">学—问—考—评 闭环</Badge>
@@ -295,22 +306,26 @@ export default function LandingPage() {
                                         知识库自动生成题库 & 专项模拟面试
                                     </h3>
                                     <p className="text-sm text-(--text-subtle) leading-relaxed">
-                                        告别“笔记记完就吃灰”。系统从已向量化的个人知识库异步生成主问题、参考答案、关键点、评分标准与多轮追问；提供草稿 / 启用 / 归档 / 失效状态流转及发起前严格容量校验矩阵，确保每场专项考核扎实有效。
+                                        告别“笔记记完就吃灰”。系统从已向量化的个人知识库异步生成主问题、参考答案、关键点、评分标准与多轮追问；提供草稿
+                                        / 启用 / 归档 / 失效状态流转及发起前严格容量校验矩阵，确保每场专项考核扎实有效。
                                     </p>
                                 </div>
 
                                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-(--surface-sunken) text-(--text-subtle)">
+                                    <span
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-(--surface-sunken) text-(--text-subtle)">
                                         <Database className="w-3.5 h-3.5"/>
                                         <span>私有文档向量化</span>
                                     </span>
                                     <span className="text-(--text-disabled)">→</span>
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-(--surface-sunken) text-(--text-subtle)">
+                                    <span
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-(--surface-sunken) text-(--text-subtle)">
                                         <Sparkles className="w-3.5 h-3.5"/>
                                         <span>异步出题与追问编排</span>
                                     </span>
                                     <span className="text-(--text-disabled)">→</span>
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-(--surface-sunken) text-(--text-subtle)">
+                                    <span
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-(--surface-sunken) text-(--text-subtle)">
                                         <ShieldCheck className="w-3.5 h-3.5"/>
                                         <span>容量矩阵校验 & 专项评估</span>
                                     </span>
@@ -323,12 +338,14 @@ export default function LandingPage() {
                                 className="md:col-span-3 ui-card ui-card--surface flex flex-col justify-between gap-5"
                             >
                                 <div className="space-y-3">
-                                    <span className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
+                                    <span
+                                        className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
                                         <Calendar className="w-4 h-4"/>
                                     </span>
                                     <h3 className="text-lg font-bold text-(--text)">面试邀请解析与日历排期</h3>
                                     <p className="text-sm text-(--text-subtle) leading-relaxed">
-                                        直接粘贴飞书、腾讯会议、Zoom 面试通知，规则 + AI 双引擎自动提取公司、岗位、时间与会议链接；支持日/周/月日历拖拽排期与待面试/已完成/改期状态流转。
+                                        直接粘贴飞书、腾讯会议、Zoom 面试通知，规则 + AI
+                                        双引擎自动提取公司、岗位、时间与会议链接；支持日/周/月日历拖拽排期与待面试/已完成/改期状态流转。
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap gap-1.5">
@@ -344,7 +361,8 @@ export default function LandingPage() {
                                 className="md:col-span-3 ui-card ui-card--surface flex flex-col justify-between gap-5"
                             >
                                 <div className="space-y-3">
-                                    <span className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
+                                    <span
+                                        className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
                                         <Sliders className="w-4 h-4"/>
                                     </span>
                                     <h3 className="text-lg font-bold text-(--text)">AI 配置中心与 BYOK 自由调度</h3>
@@ -363,7 +381,8 @@ export default function LandingPage() {
                 </section>
 
                 {/* ==================== 三步备考闭环 ==================== */}
-                <section id="workflow" className="scroll-mt-20 py-20 sm:py-24 border-t border-(--border-color-subtle) bg-(--surface)">
+                <section id="workflow"
+                         className="scroll-mt-20 py-20 sm:py-24 border-t border-(--border-color-subtle) bg-(--surface)">
                     <div className="mx-auto max-w-(--container-page) px-4 sm:px-6 lg:px-8">
                         <motion.div {...fadeUpProps} className="max-w-2xl space-y-3 mb-12">
                             <Badge variant="neutral">全链路备考节奏</Badge>
@@ -386,7 +405,8 @@ export default function LandingPage() {
                                     className="rounded-[20px] p-6 border border-(--border) bg-(--bg) flex flex-col justify-between gap-6"
                                 >
                                     <div className="space-y-4">
-                                        <div className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-(--surface) border border-(--border) font-mono text-sm font-bold text-(--text)">
+                                        <div
+                                            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-(--surface) border border-(--border) font-mono text-sm font-bold text-(--text)">
                                             {item.step}
                                         </div>
                                         <h3 className="text-lg font-bold text-(--text)">{item.title}</h3>
@@ -415,7 +435,8 @@ export default function LandingPage() {
                 <SkillMatrixSection/>
 
                 {/* ==================== 隐私、安全与工程底座 ==================== */}
-                <section id="architecture" className="scroll-mt-20 py-20 sm:py-24 border-t border-(--border-color-subtle) bg-(--surface)">
+                <section id="architecture"
+                         className="scroll-mt-20 py-20 sm:py-24 border-t border-(--border-color-subtle) bg-(--surface)">
                     <div className="mx-auto max-w-(--container-page) px-4 sm:px-6 lg:px-8">
                         <motion.div {...fadeUpProps} className="max-w-2xl space-y-3 mb-12">
                             <Badge variant="neutral">隐私与工程基线</Badge>
@@ -436,7 +457,8 @@ export default function LandingPage() {
                                         {...fadeUpProps}
                                         className="rounded-[20px] p-6 border border-(--border) bg-(--bg) space-y-3.5"
                                     >
-                                        <span className="w-10 h-10 rounded-xl bg-(--surface) border border-(--border) text-(--text) inline-flex items-center justify-center">
+                                        <span
+                                            className="w-10 h-10 rounded-xl bg-(--surface) border border-(--border) text-(--text) inline-flex items-center justify-center">
                                             <Icon className="w-4 h-4"/>
                                         </span>
                                         <h3 className="text-base font-bold text-(--text)">{pillar.title}</h3>
@@ -459,12 +481,13 @@ export default function LandingPage() {
                         >
                             <div
                                 aria-hidden="true"
-                                className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[480px] h-48 rounded-full opacity-20 blur-3xl"
+                                className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-120 h-48 rounded-full opacity-20 blur-3xl"
                                 style={{background: 'var(--gradient-ai)'}}
                             />
 
                             <div className="relative mx-auto max-w-2xl space-y-5">
-                                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-(--surface-sunken) border border-(--border) text-xs font-medium text-(--text-subtle)">
+                                <div
+                                    className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-(--surface-sunken) border border-(--border) text-xs font-medium text-(--text-subtle)">
                                     <Cpu className="w-3.5 h-3.5"/>
                                     <span>注册即享独立个人工作台</span>
                                 </div>
@@ -501,7 +524,8 @@ export default function LandingPage() {
 
             {/* ==================== 极简 Footer ==================== */}
             <footer className="border-t border-(--border) bg-(--surface)">
-                <div className="mx-auto max-w-(--container-page) px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-(--text-muted)">
+                <div
+                    className="mx-auto max-w-(--container-page) px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-(--text-muted)">
                     <div className="inline-flex items-center gap-2.5">
                         <span
                             aria-hidden="true"
@@ -517,7 +541,7 @@ export default function LandingPage() {
                         <a href="#workflow" className="hover:text-(--text) transition-colors">备考闭环</a>
                         <a href="#skills" className="hover:text-(--text) transition-colors">岗位方向</a>
                         <Link
-                            to={isAuthenticated ? ROUTES.resumeHistory : ROUTES.login}
+                            to={isAuthenticated ? ROUTES.home : ROUTES.login}
                             className="hover:text-(--text) transition-colors"
                         >
                             {isAuthenticated ? '工作台' : '登录 / 注册'}

@@ -30,7 +30,7 @@ export function ProtectedRoute({children, requireAdmin = false}: ProtectedRouteP
     }
 
     if (requireAdmin && !isAdmin) {
-        return <Navigate to={ROUTES.resumeHistory} replace/>;
+        return <Navigate to={ROUTES.home} replace/>;
     }
 
     return children ? <>{children}</> : <Outlet/>;

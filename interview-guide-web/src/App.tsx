@@ -24,6 +24,7 @@ import {ToastProvider} from "./components/ui";
 
 // Lazy load components
 const LandingPage = lazy(() => import('./pages/LandingPage'));
+const HomePage = lazy(() => import('./pages/HomePage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const UploadPage = lazy(() => import('./pages/UploadPage'));
 const ResumeDetailPage = lazy(() => import('./pages/ResumeDetailPage'));
@@ -225,6 +226,9 @@ function App() {
                                     </ProtectedRoute>
                                 }
                             >
+                                {/* 用户工作台首页 */}
+                                <Route path="home" element={<HomePage/>}/>
+
                                 {/* 上传页面 */}
                                 <Route path="upload" element={<UploadPageWrapper/>}/>
 

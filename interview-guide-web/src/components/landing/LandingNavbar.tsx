@@ -22,7 +22,8 @@ export default function LandingNavbar() {
 
     return (
         <header className="sticky top-0 z-(--z-sticky) border-b border-(--border-color-subtle) ui-material">
-            <div className="mx-auto max-w-(--container-page) h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+            <div
+                className="mx-auto max-w-(--container-page) h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
                 {/* 品牌标识 */}
                 <Link
                     to={ROUTES.landing}
@@ -36,7 +37,8 @@ export default function LandingNavbar() {
                     <span className="font-semibold text-[16px] tracking-tight text-(--text)">
                         IntGuide
                     </span>
-                    <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-(--surface-sunken) text-(--text-muted) border border-(--border)">
+                    <span
+                        className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-(--surface-sunken) text-(--text-muted) border border-(--border)">
                         AI 面试官
                     </span>
                 </Link>
@@ -68,7 +70,7 @@ export default function LandingNavbar() {
 
                     <div className="hidden sm:flex items-center gap-2">
                         {isAuthenticated ? (
-                            <Link to={ROUTES.resumeHistory}>
+                            <Link to={ROUTES.home}>
                                 <Button variant="primary" size="sm">
                                     <span>进入工作台</span>
                                     {user?.username && (
@@ -122,7 +124,7 @@ export default function LandingNavbar() {
 
                     <div className="pt-3 border-t border-(--border) flex flex-col gap-2">
                         {isAuthenticated ? (
-                            <Link to={ROUTES.resumeHistory} onClick={() => setMobileMenuOpen(false)}>
+                            <Link to={ROUTES.home} onClick={() => setMobileMenuOpen(false)}>
                                 <Button variant="primary" fullWidth>
                                     <span>进入工作台</span>
                                     <ArrowRight className="w-4 h-4"/>

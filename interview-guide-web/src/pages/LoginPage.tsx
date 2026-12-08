@@ -28,12 +28,13 @@ type AuthMode = 'login' | 'register';
 
 function sanitizeRedirect(raw: string | null): string {
     if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith(ROUTES.login)) {
-        return ROUTES.resumeHistory;
+        return ROUTES.home;
     }
     return raw;
 }
 
 const ROUTE_LABELS: Record<string, string> = {
+    '/home': '用户首页',
     '/history': '简历管理',
     '/upload': '简历上传',
     '/interview-hub': '模拟面试中心',
@@ -59,7 +60,7 @@ export default function LoginPage() {
 
     const rawRedirect = searchParams.get('redirect');
     const redirectTarget = useMemo(() => sanitizeRedirect(rawRedirect), [rawRedirect]);
-    const showRedirectNotice = Boolean(rawRedirect && redirectTarget !== ROUTES.resumeHistory);
+    const showRedirectNotice = Boolean(rawRedirect && redirectTarget !== ROUTES.home);
 
     const [mode, setMode] = useState<AuthMode>(() =>
         searchParams.get('mode') === 'register' ? 'register' : 'login'

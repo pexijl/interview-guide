@@ -5,6 +5,7 @@ import {
     Calendar,
     Database,
     FileStack,
+    Home,
     LogOut,
     Menu,
     MessageSquare,
@@ -36,6 +37,13 @@ interface NavGroup {
 }
 
 const NAV_GROUPS: NavGroup[] = [
+    {
+        id: 'overview',
+        title: '概览',
+        items: [
+            {id: 'home', path: ROUTES.home, label: '用户首页', icon: Home},
+        ],
+    },
     {
         id: 'interview',
         title: '面试准备',
@@ -71,6 +79,9 @@ const DENSITY_LABEL: Record<Density, string> = {
 };
 
 function isNavActive(currentPath: string, itemPath: string): boolean {
+    if (itemPath === ROUTES.home) {
+        return currentPath === ROUTES.home;
+    }
     if (itemPath === '/history') {
         return (
             currentPath === '/history'
@@ -165,7 +176,7 @@ export default function Layout() {
             {/* 品牌头 */}
             <div
                 className="h-(--size-header) px-5 flex items-center justify-between border-b border-(--border)">
-                <Link to="/history" className="inline-flex items-center gap-2.5 min-w-0">
+                <Link to={ROUTES.home} className="inline-flex items-center gap-2.5 min-w-0">
           <span
               aria-hidden="true"
               className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -291,7 +302,7 @@ export default function Layout() {
                 >
                     <Menu className="w-5 h-5"/>
                 </button>
-                <Link to="/history" className="inline-flex items-center gap-2 text-sm font-semibold">
+                <Link to={ROUTES.home} className="inline-flex items-center gap-2 text-sm font-semibold">
           <span
               aria-hidden="true"
               className="w-2 h-2 rounded-full"
