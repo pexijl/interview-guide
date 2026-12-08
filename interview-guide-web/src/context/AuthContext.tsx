@@ -1,13 +1,4 @@
-import {
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    type ReactNode,
-} from 'react';
+import {createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState,} from 'react';
 import {useLocation, useNavigate} from 'react-router-dom';
 import {authApi} from '../api/auth';
 import {ApiError} from '../api/request';
@@ -55,7 +46,7 @@ export function AuthProvider({children}: { children: ReactNode }) {
     const redirectToLogin = useCallback(
         (preserveCurrentPath: boolean) => {
             const current = locationRef.current;
-            if (current.pathname === ROUTES.login) {
+            if (current.pathname === ROUTES.login || current.pathname === ROUTES.landing) {
                 return;
             }
             if (preserveCurrentPath) {

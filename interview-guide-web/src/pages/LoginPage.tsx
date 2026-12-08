@@ -1,6 +1,6 @@
-import {useMemo, useState, type FormEvent} from 'react';
-import {Navigate, useNavigate, useSearchParams} from 'react-router-dom';
-import {Eye, EyeOff, Loader2, Lock, Sparkles, User} from 'lucide-react';
+import {type SubmitEvent, useEffect, useMemo, useState} from 'react';
+import {Link, Navigate, useNavigate, useSearchParams} from 'react-router-dom';
+import {ArrowLeft, Eye, EyeOff, Loader2, Lock, Sparkles, User} from 'lucide-react';
 import {getErrorMessage} from '../api/request';
 import {ROUTES} from '../constants/routes';
 import {useAuth} from '../context/AuthContext';
@@ -24,7 +24,17 @@ export default function LoginPage() {
         [searchParams]
     );
 
-    const [mode, setMode] = useState<AuthMode>('login');
+    const [mode, setMode] = useState<AuthMode>(() =>
+        searchParams.get('mode') === 'register' ? 'register' : 'login'
+    );
+
+    useEffect(() => {
+        const requestedMode = searchParams.get('mode');
+        if (requestedMode === 'register' || requestedMode === 'login') {
+            setMode(requestedMode);
+            setErrorMessage('');
+        }
+    }, [searchParams]);
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -62,7 +72,7 @@ export default function LoginPage() {
         setErrorMessage('');
     };
 
-    const handleSubmit = async (event: FormEvent) => {
+    const handleSubmit = async (event: SubmitEvent) => {
         event.preventDefault();
         const validationError = validate();
         if (validationError) {
@@ -88,9 +98,19 @@ export default function LoginPage() {
 
     return (
         <div
-            className="min-h-screen flex items-center justify-center px-4 py-10 bg-neutral-50 dark:bg-neutral-950"
+            className="min-h-screen flex flex-col items-center justify-center px-4 py-10 bg-neutral-50 dark:bg-neutral-950"
             style={{backgroundColor: 'var(--bg, undefined)'}}
         >
+            <div className="w-full mb-4" style={{maxWidth: 'var(--container-form, 440px)'}}>
+                <Link
+                    to={ROUTES.landing}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 transition-colors"
+                >
+                    <ArrowLeft className="w-3.5 h-3.5"/>
+                    <span>返回产品首页</span>
+                </Link>
+            </div>
+
             <div
                 className="w-full overflow-hidden rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-lg"
                 style={{maxWidth: 'var(--container-form, 440px)'}}

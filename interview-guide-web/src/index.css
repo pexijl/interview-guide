@@ -27,6 +27,16 @@
 }
 
 @layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html {
+            scroll-behavior: auto;
+        }
+    }
+
     html, body, #root {
         height: 100%;
         margin: 0;

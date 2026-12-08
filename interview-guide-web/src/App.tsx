@@ -9,7 +9,7 @@ import {
     useParams
 } from 'react-router-dom';
 import Layout from './components/Layout';
-import {lazy, Suspense, useEffect, useState, type ReactNode} from 'react';
+import {lazy, type ReactNode, Suspense, useEffect, useState} from 'react';
 import {historyApi, type InterviewDetail} from './api/history';
 import type {Difficulty} from './hooks/useInterviewConfig.ts';
 import type {CategoryDTO} from './api/skill';
@@ -23,6 +23,7 @@ import HistoryList from "./pages/HistoryPage.tsx";
 import {ToastProvider} from "./components/ui";
 
 // Lazy load components
+const LandingPage = lazy(() => import('./pages/LandingPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const UploadPage = lazy(() => import('./pages/UploadPage'));
 const ResumeDetailPage = lazy(() => import('./pages/ResumeDetailPage'));
@@ -208,25 +209,22 @@ function App() {
         <BrowserRouter>
             <ToastProvider>
                 <AuthProvider>
-                    {/* 外层 Suspense 仅服务 Layout 之外的路由（如 /login）；
+                    {/* 外层 Suspense 仅服务 Layout 之外的路由（如 / 与 /login）；
                         Layout 内的子路由由 Layout 自身的 Suspense 接管，切换页面不会卸载侧边栏 */}
                     <RouteShell>
                         <Routes>
-                            {/* 公开路由：登录 / 注册 */}
+                            {/* 公开路由：产品落地页与登录 / 注册 */}
+                            <Route path={ROUTES.landing} element={<LandingPage/>}/>
                             <Route path={ROUTES.login} element={<LoginPage/>}/>
 
                             {/* 受保护的业务路由 */}
                             <Route
-                                path="/"
                                 element={
                                     <ProtectedRoute>
                                         <Layout/>
                                     </ProtectedRoute>
                                 }
                             >
-                                {/* 默认重定向到简历管理页面 */}
-                                <Route index element={<Navigate to="/history" replace/>}/>
-
                                 {/* 上传页面 */}
                                 <Route path="upload" element={<UploadPageWrapper/>}/>
 
@@ -292,7 +290,7 @@ function App() {
                             </Route>
 
                             {/* 兜底重定向 */}
-                            <Route path="*" element={<Navigate to={ROUTES.resumeHistory} replace/>}/>
+                            <Route path="*" element={<Navigate to={ROUTES.landing} replace/>}/>
                         </Routes>
                     </RouteShell>
                 </AuthProvider>

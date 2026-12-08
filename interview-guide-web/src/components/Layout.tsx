@@ -73,8 +73,7 @@ const DENSITY_LABEL: Record<Density, string> = {
 function isNavActive(currentPath: string, itemPath: string): boolean {
     if (itemPath === '/history') {
         return (
-            currentPath === '/'
-            || currentPath === '/history'
+            currentPath === '/history'
             || currentPath.startsWith('/history/')
             || currentPath === '/upload'
         );
