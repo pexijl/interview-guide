@@ -499,7 +499,7 @@ export default function HomePage() {
                             className="group ui-card ui-card--surface hover:border-(--border-color-strong) transition-all flex flex-col justify-between gap-3"
                         >
                             <div className="flex items-center justify-between text-xs text-(--text-muted)">
-                                <span>简历库</span>
+                                <span>简历诊断</span>
                                 <FileStack
                                     className="w-4 h-4 text-(--text-muted) group-hover:text-(--text) transition-colors"/>
                             </div>

@@ -35,7 +35,7 @@ function sanitizeRedirect(raw: string | null): string {
 
 const ROUTE_LABELS: Record<string, string> = {
     '/home': '首页',
-    '/history': '简历管理',
+    '/history': '简历诊断',
     '/upload': '简历上传',
     '/interview-hub': '模拟面试中心',
     '/interviews': '面试记录',

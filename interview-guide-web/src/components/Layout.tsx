@@ -4,7 +4,7 @@ import {
     BookOpen,
     Calendar,
     Database,
-    FileStack,
+    FileCheck2,
     Home,
     LogOut,
     Menu,
@@ -48,7 +48,7 @@ const NAV_GROUPS: NavGroup[] = [
         id: 'interview',
         title: '面试准备',
         items: [
-            {id: 'resumes', path: '/history', label: '简历管理', icon: FileStack},
+            {id: 'resumes', path: '/history', label: '简历诊断', icon: FileCheck2},
             {id: 'interview-hub', path: '/interview-hub', label: '模拟面试', icon: Sparkles},
             {id: 'interviews', path: '/interviews', label: '面试记录', icon: Users},
             {id: 'interview-schedule', path: '/interview-schedule', label: '面试日程', icon: Calendar},

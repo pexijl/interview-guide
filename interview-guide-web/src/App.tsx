@@ -62,15 +62,23 @@ function UploadPageWrapper() {
     return <UploadPage onBack={() => navigate(ROUTES.resumeHistory)}/>;
 }
 
-// 历史记录列表包装器
+// 简历诊断列表包装器
 function HistoryListWrapper() {
     const navigate = useNavigate();
+    const {openInterviewModalWithResume} = useOutletContext<{
+        openInterviewModalWithResume: (resumeId: number) => void
+    }>();
 
     const handleSelectResume = (id: number) => {
         navigate(`/history/${id}`);
     };
 
-    return <HistoryList onSelectResume={handleSelectResume}/>;
+    return (
+        <HistoryList
+            onSelectResume={handleSelectResume}
+            onStartInterview={openInterviewModalWithResume}
+        />
+    );
 }
 
 // 简历详情包装器
@@ -232,10 +240,10 @@ function App() {
                                 {/* 上传页面 */}
                                 <Route path="upload" element={<UploadPageWrapper/>}/>
 
-                                {/* 历史记录列表（简历库） */}
+                                {/* 简历诊断列表 */}
                                 <Route path="history" element={<HistoryListWrapper/>}/>
 
-                                {/* 简历详情 */}
+                                {/* 简历诊断详情 */}
                                 <Route path="history/:resumeId" element={<ResumeDetailWrapper/>}/>
 
                                 {/* 面试中心 */}
