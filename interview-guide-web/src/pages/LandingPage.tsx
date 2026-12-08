@@ -17,6 +17,8 @@ import {
     Sliders,
     Sparkles,
 } from 'lucide-react';
+import heroBg from '../assets/landing/hero-bg02_1K.webp';
+import ctaBg from '../assets/landing/hero-bg01_1K.webp';
 import LandingNavbar from '../components/landing/LandingNavbar';
 import HeroInteractivePreview from '../components/landing/HeroInteractivePreview';
 import SkillMatrixSection from '../components/landing/SkillMatrixSection';
@@ -96,16 +98,16 @@ export default function LandingPage() {
             <main className="flex-1">
                 {/* ==================== Hero 首屏 ==================== */}
                 <section className="relative overflow-hidden pt-14 pb-20 sm:pt-20 sm:pb-28">
-                    {/* 微妙的几何网格背景 */}
-                    <div
+                    {/* 首屏背景图：深色主题压暗以保证文字对比 */}
+                    <img
+                        src={heroBg}
+                        alt=""
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 opacity-[0.35] dark:opacity-[0.18]"
+                        fetchPriority="high"
+                        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center dark:opacity-20"
                         style={{
-                            backgroundImage:
-                                'radial-gradient(color-mix(in srgb, var(--text) 16%, transparent) 1px, transparent 1px)',
-                            backgroundSize: '28px 28px',
-                            maskImage: 'linear-gradient(to bottom, black 35%, transparent 92%)',
-                            WebkitMaskImage: 'linear-gradient(to bottom, black 35%, transparent 92%)',
+                            maskImage: 'linear-gradient(to bottom, black 55%, transparent 100%)',
+                            WebkitMaskImage: 'linear-gradient(to bottom, black 55%, transparent 100%)',
                         }}
                     />
 
@@ -479,6 +481,13 @@ export default function LandingPage() {
                             {...fadeUpProps}
                             className="ui-card ui-card--ai p-8 sm:p-12 text-center relative overflow-hidden"
                         >
+                            <img
+                                src={ctaBg}
+                                alt=""
+                                aria-hidden="true"
+                                loading="lazy"
+                                className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-55 dark:opacity-15"
+                            />
                             <div
                                 aria-hidden="true"
                                 className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-120 h-48 rounded-full opacity-20 blur-3xl"
