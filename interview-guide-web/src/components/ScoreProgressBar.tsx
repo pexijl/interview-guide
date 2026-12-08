@@ -1,44 +1,41 @@
-import {motion} from 'framer-motion';
-import {calculatePercentage} from '../utils/score';
+import {calculatePercentage, getScoreProgressColor} from '../utils/score';
 
 interface ScoreProgressBarProps {
-  label: string;
-  score: number;
-  maxScore: number;
-  color?: string;
-  delay?: number;
-  className?: string;
+    label: string;
+    score: number;
+    maxScore: number;
+    color?: string;
+    delay?: number;
+    className?: string;
 }
 
-/**
- * 分数进度条组件
- */
 export default function ScoreProgressBar({
-  label,
-  score,
-  maxScore,
-  color = 'bg-primary-500',
-  delay = 0,
-  className = ''
-}: ScoreProgressBarProps) {
-  const percentage = calculatePercentage(score, maxScore);
+                                             label,
+                                             score,
+                                             maxScore,
+                                             color,
+                                             className = '',
+                                         }: ScoreProgressBarProps) {
+    const percentage = calculatePercentage(score, maxScore);
+    const barColor = color ?? getScoreProgressColor(percentage);
 
-  return (
-      <div className={`bg-slate-50 dark:bg-slate-700/50 rounded-lg p-3 ${className}`}>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mb-1">{label}</div>
-      <div className="flex items-center gap-2">
-          <div className="flex-1 h-2 bg-slate-200 dark:bg-slate-600 rounded-full overflow-hidden">
-          <motion.div
-            className={`h-full ${color} rounded-full`}
-            initial={{ width: 0 }}
-            animate={{ width: `${percentage}%` }}
-            transition={{ duration: 0.8, delay }}
-          />
+    return (
+        <div
+            className={`rounded-md bg-(--surface-sunken) border border-(--border) px-3.5 py-2.5 ${className}`.trim()}
+        >
+            <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+                <span className="text-(--text-subtle) font-medium">{label}</span>
+                <span className="font-mono font-semibold tabular-nums text-(--text)">
+                    {score}
+                    <span className="text-(--text-muted) font-normal">/{maxScore}</span>
+                </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-(--border) overflow-hidden">
+                <div
+                    className={`h-full rounded-full transition-[width] duration-500 ease-out ${barColor}`}
+                    style={{width: `${percentage}%`}}
+                />
+            </div>
         </div>
-          <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 w-8 text-right">
-          {score}/{maxScore}
-        </span>
-      </div>
-    </div>
-  );
+    );
 }

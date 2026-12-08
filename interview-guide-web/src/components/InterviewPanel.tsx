@@ -234,7 +234,7 @@ function InterviewItemCard({
             {/* 得分 */}
             <div className={`w-14 h-14 rounded-full flex items-center justify-center font-bold text-lg ${
                 interview.overallScore !== null
-                    ? getScoreColor(interview.overallScore, [85, 70])
+                    ? getScoreColor(interview.overallScore)
                     : 'bg-slate-100 dark:bg-slate-600 text-slate-400'
             }`}>
                 {interview.overallScore ?? '-'}
