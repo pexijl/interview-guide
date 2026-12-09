@@ -274,7 +274,7 @@ function App() {
                                 <Route path="voice-interview/:sessionId/evaluation"
                                        element={<VoiceInterviewEvaluationPage/>}/>
 
-                                {/* 知识库管理 */}
+                                {/* 知识库 */}
                                 <Route path="knowledgebase" element={<KnowledgeBaseManagePageWrapper/>}/>
 
                                 {/* 知识库面试 */}

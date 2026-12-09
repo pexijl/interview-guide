@@ -22,6 +22,7 @@
     "test:interview-hub": "node --test src/pages/interviewHub.test.ts",
     "test:interview-review": "node --test src/pages/interviewReview.test.ts",
     "test:interview-schedule": "node --test src/pages/interviewSchedule.test.ts",
+    "test:knowledge-base": "node --test src/pages/knowledgeBaseLibrary.test.ts",
     "test:batch-upload": "node --test src/utils/batchUpload.test.ts",
     "test:e2e:batch-upload": "playwright test e2e/knowledgebase-upload.spec.ts e2e/resume-upload.spec.ts e2e/upload-proxy.spec.ts"
   },
