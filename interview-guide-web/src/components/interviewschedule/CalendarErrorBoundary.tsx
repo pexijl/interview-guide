@@ -1,56 +1,59 @@
-// frontend/src/components/interviewschedule/CalendarErrorBoundary.tsx
-
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import {Component, type ErrorInfo, type ReactNode} from 'react';
+import {AlertTriangle, RotateCcw} from 'lucide-react';
+import {Button, Card} from '../ui';
 
 interface Props {
-  children: ReactNode;
+    children: ReactNode;
 }
 
 interface State {
-  hasError: boolean;
-  error: Error | null;
+    hasError: boolean;
+    error: Error | null;
 }
 
 export class CalendarErrorBoundary extends Component<Props, State> {
-  public state: State = {
-    hasError: false,
-    error: null,
-  };
+    public state: State = {
+        hasError: false,
+        error: null,
+    };
 
-  public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
-  }
-
-  public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('Calendar Error:', error, errorInfo);
-  }
-
-  public render() {
-    if (this.state.hasError) {
-      return (
-        <div className="bg-white dark:bg-slate-900/50 backdrop-blur-xl rounded-2xl border border-slate-200/50 dark:border-slate-700/50 p-6 shadow-xl">
-          <div className="text-center py-12">
-            <div className="text-red-500 text-6xl mb-4">📅</div>
-            <h3 className="text-xl font-semibold text-slate-900 dark:text-white mb-2">
-              日历渲染出错
-            </h3>
-            <p className="text-slate-600 dark:text-slate-400 mb-4">
-              {this.state.error?.message || '未知错误'}
-            </p>
-            <button
-              onClick={() => {
-                this.setState({ hasError: false, error: null });
-                window.location.reload();
-              }}
-              className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors"
-            >
-              刷新页面
-            </button>
-          </div>
-        </div>
-      );
+    public static getDerivedStateFromError(error: Error): State {
+        return {hasError: true, error};
     }
 
-    return this.props.children;
-  }
+    public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+        console.error('Calendar Error:', error, errorInfo);
+    }
+
+    public render() {
+        if (this.state.hasError) {
+            return (
+                <Card className="text-center py-14">
+                    <div
+                        className="w-12 h-12 mx-auto mb-4 rounded-2xl bg-(--danger-soft) text-(--danger) flex items-center justify-center">
+                        <AlertTriangle className="w-6 h-6"/>
+                    </div>
+                    <h3 className="text-base font-semibold text-(--text) mb-1.5">
+                        日历视图渲染异常
+                    </h3>
+                    <p className="text-sm text-(--text-muted) max-w-md mx-auto mb-5">
+                        {this.state.error?.message || '加载日历画布时遇到未知问题，可重试刷新。'}
+                    </p>
+                    <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => {
+                            this.setState({hasError: false, error: null});
+                            window.location.reload();
+                        }}
+                    >
+                        <RotateCcw className="w-4 h-4"/>
+                        重新加载页面
+                    </Button>
+                </Card>
+            );
+        }
+
+        return this.props.children;
+    }
 }
