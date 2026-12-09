@@ -38,7 +38,7 @@ const ROUTE_LABELS: Record<string, string> = {
     '/history': '简历诊断',
     '/upload': '简历上传',
     '/interview-hub': '模拟面试中心',
-    '/interviews': '面试记录',
+    '/interviews': '面试复盘',
     '/voice-interview': '实时语音面试',
     '/knowledgebase': '知识库管理',
     '/knowledgebase-interview': '知识库面试',

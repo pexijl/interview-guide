@@ -1,5 +1,5 @@
-import {useEffect, useState, useRef, useCallback, useMemo} from 'react';
-import {useParams, useNavigate} from 'react-router-dom';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useNavigate, useParams} from 'react-router-dom';
 import {AlertCircle, ArrowLeft, RefreshCw} from 'lucide-react';
 import InterviewDetailPanel from '../components/InterviewDetailPanel';
 import type {InterviewDetail} from '../api/history';
@@ -187,7 +187,7 @@ export default function VoiceInterviewEvaluationPage() {
                             onClick={() => navigate('/interviews')}
                             className="px-5 py-2 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-600"
                         >
-                            返回面试记录
+                            返回面试复盘
                         </button>
                     </div>
                 </div>

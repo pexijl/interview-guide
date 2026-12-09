@@ -3,6 +3,7 @@ import {Link, Outlet, useLocation, useNavigate} from 'react-router-dom';
 import {
     BookOpen,
     Calendar,
+    ClipboardCheck,
     Database,
     FileCheck2,
     Home,
@@ -14,7 +15,6 @@ import {
     SlidersHorizontal,
     Sparkles,
     Sun,
-    Users,
     X,
 } from 'lucide-react';
 import {type Density, useTheme} from '../hooks/useTheme';
@@ -50,7 +50,7 @@ const NAV_GROUPS: NavGroup[] = [
         items: [
             {id: 'resumes', path: '/history', label: '简历诊断', icon: FileCheck2},
             {id: 'interview-hub', path: '/interview-hub', label: '模拟面试', icon: Sparkles},
-            {id: 'interviews', path: '/interviews', label: '面试记录', icon: Users},
+            {id: 'interviews', path: '/interviews', label: '面试复盘', icon: ClipboardCheck},
             {id: 'interview-schedule', path: '/interview-schedule', label: '面试日程', icon: Calendar},
         ],
     },

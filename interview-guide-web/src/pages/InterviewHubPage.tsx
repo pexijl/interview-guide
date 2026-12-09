@@ -220,7 +220,7 @@ export default function InterviewHubPage() {
                     <Link to="/interviews">
                         <Button variant="ghost" size="sm">
                             <History className="w-3.5 h-3.5"/>
-                            <span>面试记录</span>
+                            <span>面试复盘</span>
                         </Button>
                     </Link>
                 </div>
@@ -1042,7 +1042,7 @@ export default function InterviewHubPage() {
                                 to="/interviews"
                                 className="inline-flex items-center gap-1 text-xs text-(--text-muted) hover:text-(--text) transition-colors"
                             >
-                                <span>全部记录</span>
+                                <span>进入复盘</span>
                                 <ArrowRight className="w-3 h-3"/>
                             </Link>
                         </div>
@@ -1135,7 +1135,7 @@ export default function InterviewHubPage() {
                         to="/interviews"
                         className="inline-flex items-center gap-1 text-xs font-medium text-(--text-subtle) hover:text-(--text) transition-colors"
                     >
-                        <span>查看全部记录</span>
+                        <span>前往面试复盘</span>
                         <ArrowRight className="w-3.5 h-3.5"/>
                     </Link>
                 </div>

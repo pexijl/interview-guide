@@ -13,14 +13,14 @@ import {lazy, type ReactNode, Suspense, useEffect, useState} from 'react';
 import {historyApi, type InterviewDetail} from './api/history';
 import type {Difficulty} from './hooks/useInterviewConfig.ts';
 import type {CategoryDTO} from './api/skill';
-import {Loader2} from 'lucide-react';
+import {ChevronLeft, Download} from 'lucide-react';
 import {ROUTE_PATTERNS, ROUTES} from './constants/routes';
 import {AuthProvider} from './context/AuthContext'; // <-- 新增
 import {ProtectedRoute} from './components/auth/ProtectedRoute'; // <-- 新增
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoading from './components/PageLoading';
 import HistoryList from "./pages/HistoryPage.tsx";
-import {ToastProvider} from "./components/ui";
+import {Button, Card, ToastProvider, useToast} from "./components/ui";
 
 // Lazy load components
 const LandingPage = lazy(() => import('./pages/LandingPage'));
@@ -371,13 +371,15 @@ function KnowledgeBaseInterviewHistoryWrapper() {
     );
 }
 
-// 面试详情报告页面包装器
+// 面试复盘详情报告页面包装器
 function InterviewDetailPageWrapper() {
     const {sessionId} = useParams<{ sessionId: string }>();
     const {knowledgeBaseId} = useParams<{ knowledgeBaseId?: string }>();
     const navigate = useNavigate();
+    const toast = useToast();
     const [interview, setInterview] = useState<InterviewDetail | null>(null);
     const [loading, setLoading] = useState(true);
+    const [exportingPdf, setExportingPdf] = useState(false);
     const [error, setError] = useState('');
     const backTarget = knowledgeBaseId
         ? `/knowledgebase-interview/${knowledgeBaseId}/interviews`
@@ -394,50 +396,90 @@ function InterviewDetailPageWrapper() {
                 setLoading(false);
             })
             .catch(() => {
-                setError('加载面试详情失败');
+                setError('加载面试复盘报告失败');
                 setLoading(false);
             });
     }, [sessionId, navigate, backTarget]);
 
+    const handleExportPdf = async () => {
+        if (!sessionId) return;
+        setExportingPdf(true);
+        try {
+            const blob = await historyApi.exportInterviewPdf(sessionId);
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `面试复盘报告_${sessionId.slice(-8)}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        } catch {
+            toast.error('导出复盘报告失败，请重试');
+        } finally {
+            setExportingPdf(false);
+        }
+    };
+
     if (loading) {
         return (
-            <div className="flex items-center justify-center min-h-[50vh]">
-                <Loader2 className="w-8 h-8 text-primary-500 animate-spin"/>
+            <div className="mx-auto max-w-(--container-stage) space-y-6">
+                <div className="h-10 w-60 rounded-xl bg-(--skeleton-bg) animate-pulse"/>
+                <div className="h-44 rounded-[20px] bg-(--skeleton-bg) animate-pulse"/>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="h-36 rounded-[20px] bg-(--skeleton-bg) animate-pulse"/>
+                    <div className="h-36 rounded-[20px] bg-(--skeleton-bg) animate-pulse"/>
+                </div>
             </div>
         );
     }
 
     if (error || !interview) {
         return (
-            <div className="flex items-center justify-center min-h-[50vh]">
-                <div className="text-center">
-                    <p className="text-red-500 mb-4">{error || '面试记录不存在'}</p>
-                    <button
-                        onClick={() => navigate(backTarget)}
-                        className="px-5 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600"
-                    >
-                        返回面试记录
-                    </button>
-                </div>
-            </div>
+            <Card className="mx-auto max-w-(--container-reading) py-16 text-center space-y-4">
+                <p className="text-sm text-(--danger)">{error || '面试复盘记录不存在'}</p>
+                <Button variant="secondary" onClick={() => navigate(backTarget)}>
+                    返回面试复盘
+                </Button>
+            </Card>
         );
     }
 
     return (
-        <div className="max-w-4xl mx-auto">
-            <div className="flex items-center gap-3 mb-6">
-                <button
-                    onClick={() => navigate(backTarget)}
-                    className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+        <div className="mx-auto max-w-(--container-stage) space-y-6 pb-6">
+            <header className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3 min-w-0">
+                    <button
+                        type="button"
+                        onClick={() => navigate(backTarget)}
+                        aria-label="返回面试复盘"
+                        title="返回面试复盘"
+                        className="w-9 h-9 rounded-full border border-(--border) bg-(--surface) flex items-center justify-center text-(--text-subtle) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors shrink-0 cursor-pointer"
+                    >
+                        <ChevronLeft className="w-4 h-4"/>
+                    </button>
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-xs text-(--text-muted)">
+                            <span>{knowledgeBaseId ? '知识库面试复盘' : '面试复盘'}</span>
+                            <span>/</span>
+                            <span className="font-mono">#{sessionId!.slice(-8)}</span>
+                        </div>
+                        <h1 className="text-xl font-bold text-(--text) truncate mt-0.5">
+                            面试复盘报告
+                        </h1>
+                    </div>
+                </div>
+
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={exportingPdf}
+                    onClick={() => void handleExportPdf()}
                 >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/>
-                    </svg>
-                </button>
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-                    面试详情 #{sessionId!.slice(-8)}
-                </h1>
-            </div>
+                    <Download className="w-4 h-4"/>
+                    <span>导出复盘 PDF</span>
+                </Button>
+            </header>
             <InterviewDetailPanel interview={interview}/>
         </div>
     );

@@ -765,7 +765,7 @@ export default function VoiceInterviewPage() {
                     className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm p-8 text-center max-w-md w-full">
                     <AlertCircle className="w-12 h-12 text-yellow-500 mx-auto mb-4"/>
                     <p className="text-slate-700 dark:text-slate-200 text-lg font-semibold mb-2">未检测到语音面试配置</p>
-                    <p className="text-slate-500 dark:text-slate-400 text-sm mb-6">请从面试记录或"语音面试"入口开始</p>
+                    <p className="text-slate-500 dark:text-slate-400 text-sm mb-6">请从面试复盘或"模拟面试"入口开始</p>
                     <button
                         onClick={handleCloseModal}
                         className="px-6 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition-colors"
@@ -803,7 +803,7 @@ export default function VoiceInterviewPage() {
                                     <button
                                         onClick={() => navigate('/interviews')}
                                         className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors flex items-center justify-center"
-                                        title="返回面试记录"
+                                        title="返回面试复盘"
                                     >
                                         <ArrowLeft className="w-4 h-4"/>
                                     </button>

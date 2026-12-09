@@ -2,34 +2,34 @@ import {type SubmitEvent, useCallback, useEffect, useMemo, useState} from 'react
 import {useLocation, useNavigate, useParams} from 'react-router-dom';
 import {Archive, ArrowLeft, BarChart3, Check, Loader2, Plus, Search, Sparkles, Trash2, X,} from 'lucide-react';
 import {
-  knowledgeBaseApi,
-  type KnowledgeBaseItem,
-  type KnowledgeBaseQuestion,
-  type KnowledgeBaseQuestionStatus,
-  type QuestionGenStatus,
-  type QuestionGenStatusResponse,
+    knowledgeBaseApi,
+    type KnowledgeBaseItem,
+    type KnowledgeBaseQuestion,
+    type KnowledgeBaseQuestionStatus,
+    type QuestionGenStatus,
+    type QuestionGenStatusResponse,
 } from '../api/knowledgebase';
 import {
-  DEFAULT_CATEGORY_LIMIT,
-  DEFAULT_DIFFICULTY,
-  DIFFICULTY_OPTIONS,
-  INPUT_CLASS,
+    DEFAULT_CATEGORY_LIMIT,
+    DEFAULT_DIFFICULTY,
+    DIFFICULTY_OPTIONS,
+    INPUT_CLASS,
 } from '../constants/knowledgebaseInterview';
 import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
 import QuestionFormDrawer, {
-  buildQuestionPayload,
-  emptyQuestionForm,
-  formFromQuestion,
-  type QuestionFormState,
+    buildQuestionPayload,
+    emptyQuestionForm,
+    formFromQuestion,
+    type QuestionFormState,
 } from '../components/knowledgebaseInterview/QuestionFormDrawer';
 import GenerateKnowledgeBaseQuestionsModal, {
-  type GenerateQuestionsConfig,
+    type GenerateQuestionsConfig,
 } from '../components/knowledgebaseInterview/GenerateKnowledgeBaseQuestionsModal';
 import QuestionCard from '../components/knowledgebaseInterview/QuestionCard';
 import {
-  getQuestionGenerationNotice,
-  isQuestionGenerationActive,
-  shouldRefreshGeneratedQuestions,
+    getQuestionGenerationNotice,
+    isQuestionGenerationActive,
+    shouldRefreshGeneratedQuestions,
 } from './questionGenerationStatus';
 
 interface QuestionFilters {
@@ -448,7 +448,7 @@ export default function KnowledgeBaseInterviewQuestionsPage() {
                         className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-600 shadow-sm shadow-indigo-500/20 whitespace-nowrap"
                     >
                         <BarChart3 className="w-4 h-4"/>
-                        查看面试记录
+                        查看面试复盘
                     </button>
                     <button
                         onClick={() => setGenerateOpen(true)}

@@ -1,364 +1,468 @@
 import {useMemo, useState} from 'react';
 import {AnimatePresence, motion} from 'framer-motion';
-import {getScoreColor} from '../utils/score';
-import type {InterviewDetail} from '../api/history';
+import {
+    AlertTriangle,
+    BookOpen,
+    Check,
+    CheckCircle2,
+    ChevronDown,
+    Copy,
+    MessageSquare,
+    Sparkles,
+    Target,
+} from 'lucide-react';
+import type {AnswerItem, InterviewDetail} from '../api/history';
+import {filterAnswersForReview, type QuestionReviewFilter, summarizeAnswerReview,} from '../pages/interviewReview';
+import {getScoreColor, getScoreProgressColor, getScoreTextColor, getScoreTierLabel, getScoreVar,} from '../utils/score';
+import {Badge, Card} from './ui';
 
 interface InterviewDetailPanelProps {
     interview: InterviewDetail;
 }
 
-/**
- * 面试详情面板组件
- */
 export default function InterviewDetailPanel({interview}: InterviewDetailPanelProps) {
-    // 默认展开所有题目
+    const answers = useMemo(() => interview.answers ?? [], [interview.answers]);
+    const [questionFilter, setQuestionFilter] = useState<QuestionReviewFilter>('all');
     const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(() => {
-        const allIndices = new Set<number>();
-        if (interview.answers) {
-            interview.answers.forEach((_, idx) => allIndices.add(idx));
-        }
-        return allIndices;
+        const set = new Set<number>();
+        answers.forEach((_, idx) => set.add(idx));
+        return set;
     });
 
-    const toggleQuestion = (index: number) => {
-        setExpandedQuestions(prev => {
-            const newSet = new Set(prev);
-            if (newSet.has(index)) {
-                newSet.delete(index);
-            } else {
-                newSet.add(index);
-            }
-            return newSet;
+    const answerSummary = useMemo(() => summarizeAnswerReview(answers), [answers]);
+    const visibleAnswers = useMemo(
+        () => filterAnswersForReview(answers, questionFilter),
+        [answers, questionFilter]
+    );
+
+    const toggleQuestion = (questionIndex: number) => {
+        setExpandedQuestions((prev) => {
+            const next = new Set(prev);
+            if (next.has(questionIndex)) next.delete(questionIndex);
+            else next.add(questionIndex);
+            return next;
         });
     };
 
-    // 计算圆环进度
-    const {scorePercent, circumference, strokeDashoffset} = useMemo(() => {
-        const percent = interview.overallScore !== null ? (interview.overallScore / 100) * 100 : 0;
-        const circ = 2 * Math.PI * 54; // r=54
-        const offset = circ - (percent / 100) * circ;
-        return {scorePercent: percent, circumference: circ, strokeDashoffset: offset};
-    }, [interview.overallScore]);
+    const allVisibleExpanded =
+        visibleAnswers.length > 0
+        && visibleAnswers.every((a) => expandedQuestions.has(a.questionIndex));
+
+    const toggleAllVisible = () => {
+        if (allVisibleExpanded) {
+            setExpandedQuestions(new Set());
+        } else {
+            setExpandedQuestions(new Set(visibleAnswers.map((a) => a.questionIndex)));
+        }
+    };
+
+    const score = typeof interview.overallScore === 'number'
+        ? Math.max(0, Math.min(100, interview.overallScore))
+        : null;
+    const radius = 44;
+    const circumference = 2 * Math.PI * radius;
+    const strokeDashoffset =
+        score !== null ? circumference - (score / 100) * circumference : circumference;
 
     return (
-        <motion.div
-            className="space-y-6"
-            initial={{opacity: 0, y: 20}}
-            animate={{opacity: 1, y: 0}}
-        >
-            {/* 评分卡片 */}
-            <ScoreCard
-                score={interview.overallScore}
-                feedback={interview.overallFeedback}
-                scorePercent={scorePercent}
-                circumference={circumference}
-                strokeDashoffset={strokeDashoffset}
-            />
+        <div className="space-y-6">
+            {/* ==================== 1. 综合复盘得分仪表盘 ==================== */}
+            <Card className="space-y-5">
+                <div className="flex flex-col md:flex-row md:items-center gap-6">
+                    {/* 左侧圆环得分 */}
+                    <div className="flex items-center gap-5 shrink-0">
+                        <div className="relative w-28 h-28 shrink-0">
+                            <svg className="w-28 h-28 -rotate-90" viewBox="0 0 104 104" aria-hidden="true">
+                                <circle
+                                    cx="52"
+                                    cy="52"
+                                    r={radius}
+                                    fill="none"
+                                    stroke="var(--border)"
+                                    strokeWidth="7"
+                                />
+                                {score !== null && (
+                                    <circle
+                                        cx="52"
+                                        cy="52"
+                                        r={radius}
+                                        fill="none"
+                                        stroke={getScoreVar(score)}
+                                        strokeWidth="7"
+                                        strokeLinecap="round"
+                                        strokeDasharray={circumference}
+                                        strokeDashoffset={strokeDashoffset}
+                                        className="transition-all duration-700 ease-out"
+                                    />
+                                )}
+                            </svg>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                <span
+                                    className={`text-3xl font-bold font-mono tabular-nums leading-none ${
+                                        score !== null ? getScoreTextColor(score) : 'text-(--text)'
+                                    }`}
+                                >
+                                    {score ?? '—'}
+                                </span>
+                                <span className="text-[11px] font-mono text-(--text-muted) mt-1">
+                                    / 100
+                                </span>
+                            </div>
+                        </div>
 
-            {/* 表现优势 */}
-            {interview.strengths && interview.strengths.length > 0 && (
-                <StrengthsSection strengths={interview.strengths}/>
-            )}
+                        <div className="space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="ai">
+                                    <Sparkles className="w-3 h-3"/>
+                                    <span>AI 复盘总评</span>
+                                </Badge>
+                                {score !== null && (
+                                    <span
+                                        className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${getScoreColor(
+                                            score
+                                        )}`}
+                                    >
+                                        {getScoreTierLabel(score)}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3 text-xs text-(--text-muted) font-mono">
+                                <span>共 {answerSummary.total || interview.totalQuestions || 0} 题</span>
+                                {answerSummary.averageQuestionScore !== null && (
+                                    <>
+                                        <span>·</span>
+                                        <span>题均 {answerSummary.averageQuestionScore} 分</span>
+                                    </>
+                                )}
+                                {answerSummary.weakCount > 0 && (
+                                    <>
+                                        <span>·</span>
+                                        <span className="text-(--warning)">
+                                            薄弱题 {answerSummary.weakCount} 道
+                                        </span>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    </div>
 
-            {/* 改进建议 */}
-            {interview.improvements && interview.improvements.length > 0 && (
-                <ImprovementsSection improvements={interview.improvements}/>
-            )}
-
-            {/* 问答记录详情 */}
-            <QuestionsSection
-                answers={interview.answers || []}
-                expandedQuestions={expandedQuestions}
-                toggleQuestion={toggleQuestion}
-            />
-        </motion.div>
-    );
-}
-
-// 评分卡片组件
-function ScoreCard({
-                       score,
-                       feedback,
-                       // scorePercent, // 暂时未使用
-                       circumference,
-                       strokeDashoffset
-                   }: {
-    score: number | null;
-    feedback: string | null;
-    scorePercent: number;
-    circumference: number;
-    strokeDashoffset: number;
-}) {
-    return (
-        <div className="bg-linear-to-br from-violet-600 via-purple-600 to-indigo-700 rounded-2xl p-8 text-white">
-            <div className="flex flex-col items-center text-center">
-                {/* 圆环进度条 */}
-                <div className="relative w-32 h-32 mb-6">
-                    <svg className="w-32 h-32 transform -rotate-90" viewBox="0 0 120 120">
-                        <circle
-                            cx="60"
-                            cy="60"
-                            r="54"
-                            stroke="rgba(255,255,255,0.2)"
-                            strokeWidth="8"
-                            fill="none"
-                        />
-                        <motion.circle
-                            cx="60"
-                            cy="60"
-                            r="54"
-                            stroke="white"
-                            strokeWidth="8"
-                            fill="none"
-                            strokeLinecap="round"
-                            strokeDasharray={circumference}
-                            initial={{strokeDashoffset: circumference}}
-                            animate={{strokeDashoffset}}
-                            transition={{duration: 1.5, ease: "easeOut"}}
-                        />
-                    </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center">
-                        <motion.span
-                            className="text-4xl font-bold"
-                            initial={{opacity: 0, scale: 0.5}}
-                            animate={{opacity: 1, scale: 1}}
-                            transition={{delay: 0.5}}
-                        >
-                            {score ?? '-'}
-                        </motion.span>
-                        <span className="text-sm text-white/70">总分</span>
+                    {/* 右侧综合评语 */}
+                    <div
+                        className="flex-1 rounded-2xl p-4 sm:p-5 border border-(--border) text-sm text-(--text) leading-relaxed"
+                        style={{background: 'var(--gradient-ai-subtle)'}}
+                    >
+                        {interview.overallFeedback || '本次模拟面试已完成评估，请结合下方逐题点评与参考答案针对性查漏补缺。'}
                     </div>
                 </div>
+            </Card>
 
-                <h3 className="text-2xl font-bold mb-3">面试评估</h3>
-                <p className="text-white/90 max-w-2xl leading-relaxed">
-                    {feedback || '表现良好，展示了扎实的技术基础。'}
-                </p>
-            </div>
+            {/* ==================== 2. 优势亮点 & 重点改进双栏 ==================== */}
+            {((interview.strengths && interview.strengths.length > 0)
+                || (interview.improvements && interview.improvements.length > 0)) && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {interview.strengths && interview.strengths.length > 0 && (
+                        <Card className="space-y-3.5">
+                            <div className="flex items-center gap-2">
+                                <span
+                                    className="w-7 h-7 rounded-lg bg-(--success-soft) text-(--success) inline-flex items-center justify-center">
+                                    <CheckCircle2 className="w-4 h-4"/>
+                                </span>
+                                <h3 className="text-sm font-semibold text-(--text)">表现优势</h3>
+                            </div>
+                            <ul className="space-y-2.5">
+                                {interview.strengths.map((item, idx) => (
+                                    <li
+                                        key={idx}
+                                        className="flex items-start gap-2.5 text-sm text-(--text-subtle) leading-relaxed"
+                                    >
+                                        <span className="w-1.5 h-1.5 rounded-full bg-(--success) mt-2 shrink-0"/>
+                                        <span>{item}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
+
+                    {interview.improvements && interview.improvements.length > 0 && (
+                        <Card className="space-y-3.5">
+                            <div className="flex items-center gap-2">
+                                <span
+                                    className="w-7 h-7 rounded-lg bg-(--warning-soft) text-(--warning) inline-flex items-center justify-center">
+                                    <Target className="w-4 h-4"/>
+                                </span>
+                                <h3 className="text-sm font-semibold text-(--text)">重点改进建议</h3>
+                            </div>
+                            <ul className="space-y-2.5">
+                                {interview.improvements.map((item, idx) => (
+                                    <li
+                                        key={idx}
+                                        className="flex items-start gap-2.5 text-sm text-(--text-subtle) leading-relaxed"
+                                    >
+                                        <span className="w-1.5 h-1.5 rounded-full bg-(--warning) mt-2 shrink-0"/>
+                                        <span>{item}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
+                </div>
+            )}
+
+            {/* ==================== 3. 逐题深度复盘区 ==================== */}
+            <section className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h3 className="text-base font-bold text-(--text)">逐题深度复盘</h3>
+
+                        {answers.length > 0 && (
+                            <div
+                                role="tablist"
+                                aria-label="按单题得分筛选"
+                                className="inline-flex items-center gap-1 p-1 rounded-full bg-(--surface) border border-(--border)"
+                            >
+                                {(
+                                    [
+                                        {id: 'all', label: '全部', count: answerSummary.total},
+                                        {id: 'weak', label: '薄弱题 <70', count: answerSummary.weakCount},
+                                        {id: 'strong', label: '亮点题 ≥85', count: answerSummary.strongCount},
+                                    ] as const
+                                ).map((tab) => {
+                                    if (tab.id !== 'all' && tab.count === 0) return null;
+                                    const active = questionFilter === tab.id;
+                                    return (
+                                        <button
+                                            key={tab.id}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={active}
+                                            onClick={() => setQuestionFilter(tab.id)}
+                                            className={[
+                                                'px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer',
+                                                active
+                                                    ? 'bg-(--primary) text-(--on-primary)'
+                                                    : 'text-(--text-muted) hover:text-(--text)',
+                                            ].join(' ')}
+                                        >
+                                            {tab.label} ({tab.count})
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    {visibleAnswers.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={toggleAllVisible}
+                            className="text-xs font-medium text-(--text-subtle) hover:text-(--text) transition-colors cursor-pointer"
+                        >
+                            {allVisibleExpanded ? '全部收起' : '全部展开'}
+                        </button>
+                    )}
+                </div>
+
+                {visibleAnswers.length === 0 ? (
+                    <Card className="py-12 text-center text-sm text-(--text-muted)">
+                        {answers.length === 0
+                            ? '暂无逐题作答详情'
+                            : '当前筛选条件下没有对应题目'}
+                    </Card>
+                ) : (
+                    <div className="space-y-3.5">
+                        {visibleAnswers.map((answer) => (
+                            <QuestionReviewCard
+                                key={answer.questionIndex}
+                                answer={answer}
+                                isExpanded={expandedQuestions.has(answer.questionIndex)}
+                                onToggle={() => toggleQuestion(answer.questionIndex)}
+                            />
+                        ))}
+                    </div>
+                )}
+            </section>
         </div>
     );
 }
 
-// 优势部分组件
-function StrengthsSection({strengths}: { strengths: string[] }) {
-    return (
-        <motion.div
-            className="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-sm"
-            initial={{opacity: 0, y: 10}}
-            animate={{opacity: 1, y: 0}}
-            transition={{delay: 0.1}}
-        >
-            <h4 className="font-semibold text-emerald-600 dark:text-emerald-400 mb-4 flex items-center gap-2">
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none">
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" stroke="currentColor" strokeWidth="2"
-                          strokeLinecap="round" strokeLinejoin="round"/>
-                    <polyline points="22,4 12,14.01 9,11.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-                              strokeLinejoin="round"/>
-                </svg>
-                表现优势
-            </h4>
-            <ul className="space-y-3">
-                {strengths.map((s: string, i: number) => (
-                    <li key={i} className="text-slate-700 dark:text-slate-300 flex items-start gap-3">
-                        <span className="w-2 h-2 bg-primary-500 rounded-full mt-2 shrink-0"></span>
-                        <span>{s}</span>
-                    </li>
-                ))}
-            </ul>
-        </motion.div>
-    );
-}
-
-// 改进建议部分组件
-function ImprovementsSection({improvements}: { improvements: string[] }) {
-    return (
-        <motion.div
-            className="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-sm"
-            initial={{opacity: 0, y: 10}}
-            animate={{opacity: 1, y: 0}}
-            transition={{delay: 0.2}}
-        >
-            <h4 className="font-semibold text-amber-600 dark:text-amber-400 mb-4 flex items-center gap-2">
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none">
-                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/>
-                    <line x1="12" y1="8" x2="12" y2="12" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                    <line x1="12" y1="16" x2="12.01" y2="16" stroke="currentColor" strokeWidth="2"
-                          strokeLinecap="round"/>
-                </svg>
-                改进建议
-            </h4>
-            <ul className="space-y-3">
-                {improvements.map((s: string, i: number) => (
-                    <li key={i} className="text-slate-700 dark:text-slate-300 flex items-start gap-3">
-                        <span className="w-2 h-2 bg-amber-500 rounded-full mt-2 shrink-0"></span>
-                        <span>{s}</span>
-                    </li>
-                ))}
-            </ul>
-        </motion.div>
-    );
-}
-
-// 问答部分组件
-function QuestionsSection({
-                              answers,
-                              expandedQuestions,
-                              toggleQuestion
-                          }: {
-    answers: any[];
-    expandedQuestions: Set<number>;
-    toggleQuestion: (index: number) => void;
-}) {
-    return (
-        <div>
-            <h4 className="font-semibold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
-                <svg className="w-5 h-5 text-primary-500" viewBox="0 0 24 24" fill="none">
-                    <path
-                        d="M21 15C21 15.5304 20.7893 16.0391 20.4142 16.4142C20.0391 16.7893 19.5304 17 19 17H7L3 21V5C3 4.46957 3.21071 3.96086 3.58579 3.58579C3.96086 3.21071 4.46957 3 5 3H19C19.5304 3 20.0391 3.21071 20.4142 3.58579C20.7893 3.96086 21 4.46957 21 5V15Z"
-                        stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                </svg>
-                问答记录详情
-            </h4>
-
-            <div className="space-y-4">
-                {answers.map((answer, idx) => (
-                    <QuestionCard
-                        key={idx}
-                        answer={answer}
-                        index={idx}
-                        isExpanded={expandedQuestions.has(idx)}
-                        onToggle={() => toggleQuestion(idx)}
-                    />
-                ))}
-            </div>
-        </div>
-    );
-}
-
-// 问题卡片组件
-function QuestionCard({
-                          answer,
-                          index,
-                          isExpanded,
-                          onToggle
-                      }: {
-    answer: any;
-    index: number;
+function QuestionReviewCard({
+                                answer,
+                                isExpanded,
+                                onToggle,
+                            }: {
+    answer: AnswerItem;
     isExpanded: boolean;
     onToggle: () => void;
 }) {
+    const [copiedRef, setCopiedRef] = useState(false);
+    const score = typeof answer.score === 'number' ? answer.score : 0;
+    const isMissingAnswer =
+        !answer.userAnswer || answer.userAnswer.trim() === '' || answer.userAnswer.trim() === '不知道';
+
+    const handleCopyRef = async (e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (!answer.referenceAnswer) return;
+        try {
+            await navigator.clipboard.writeText(answer.referenceAnswer);
+            setCopiedRef(true);
+            window.setTimeout(() => setCopiedRef(false), 1800);
+        } catch {
+            // 忽略剪贴板受限环境
+        }
+    };
+
     return (
-        <motion.div
-            className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm overflow-hidden"
-            initial={{opacity: 0, y: 10}}
-            animate={{opacity: 1, y: 0}}
-            transition={{delay: 0.1 + index * 0.05}}
-        >
-            {/* 问题头部 */}
-            <div
-                className="px-5 py-4 flex items-center justify-between cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+        <div className="rounded-[20px] border border-(--border) bg-(--surface) shadow-(--shadow-xs) overflow-hidden">
+            {/* 头部点击折叠区 */}
+            <button
+                type="button"
                 onClick={onToggle}
+                aria-expanded={isExpanded}
+                className="w-full px-5 py-4 text-left hover:bg-(--surface-sunken)/45 transition-colors cursor-pointer space-y-2.5"
             >
-                <div className="flex items-center gap-3">
-          <span
-              className="w-8 h-8 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg flex items-center justify-center text-sm font-semibold">
-            {answer.questionIndex + 1}
-          </span>
-                    <span
-                        className="px-3 py-1 bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400 text-xs font-medium rounded-full">
-            {answer.category || '综合'}
-          </span>
-                    <span className={`font-semibold ${getScoreColor(answer.score)}`}>
-            得分: {answer.score}
-          </span>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span
+                            className="w-7 h-7 rounded-lg bg-(--surface-sunken) border border-(--border) font-mono text-xs font-bold text-(--text) inline-flex items-center justify-center">
+                            Q{answer.questionIndex + 1}
+                        </span>
+                        <Badge variant="neutral">{answer.category || '综合考察'}</Badge>
+                        {score < 70 && (
+                            <Badge variant="warning">
+                                <AlertTriangle className="w-3 h-3"/>
+                                <span>建议重点复盘</span>
+                            </Badge>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                        <div className="hidden sm:flex items-center gap-2">
+                            <div className="w-16 h-1.5 rounded-full bg-(--border) overflow-hidden">
+                                <div
+                                    className={`h-full rounded-full ${getScoreProgressColor(score)}`}
+                                    style={{width: `${Math.min(100, Math.max(0, score))}%`}}
+                                />
+                            </div>
+                        </div>
+                        <span
+                            className={`text-sm font-mono font-bold tabular-nums ${getScoreTextColor(score)}`}
+                        >
+                            {score} 分
+                        </span>
+                        <ChevronDown
+                            className={`w-4 h-4 text-(--text-muted) transition-transform duration-200 ${
+                                isExpanded ? 'rotate-180' : ''
+                            }`}
+                        />
+                    </div>
                 </div>
-                <motion.svg
-                    className="w-5 h-5 text-slate-400"
-                    animate={{rotate: isExpanded ? 180 : 0}}
-                    transition={{duration: 0.2}}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                >
-                    <polyline points="6,9 12,15 18,9" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-                              strokeLinejoin="round"/>
-                </motion.svg>
-            </div>
 
-            {/* 问题内容 */}
-            <div className="px-5 pb-2">
-                <p className="text-slate-800 dark:text-white font-medium leading-relaxed">{answer.question}</p>
-            </div>
+                <p className="text-sm sm:text-[15px] font-semibold text-(--text) leading-relaxed">
+                    {answer.question}
+                </p>
+            </button>
 
-            {/* 展开内容 */}
-            <AnimatePresence>
+            {/* 展开详情 */}
+            <AnimatePresence initial={false}>
                 {isExpanded && (
                     <motion.div
                         initial={{height: 0, opacity: 0}}
                         animate={{height: 'auto', opacity: 1}}
                         exit={{height: 0, opacity: 0}}
-                        transition={{duration: 0.3}}
-                        className="overflow-hidden"
+                        transition={{duration: 0.22}}
+                        className="overflow-hidden border-t border-(--border-color-subtle)"
                     >
-                        <div className="px-5 pb-5 space-y-4">
-                            {/* 你的回答 */}
-                            <div className="bg-slate-50 dark:bg-slate-700/50 rounded-xl p-4">
-                                <p className="text-sm text-slate-500 dark:text-slate-400 mb-2 flex items-center gap-1">
-                                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none">
-                                        <path
-                                            d="M21 15C21 15.5304 20.7893 16.0391 20.4142 16.4142C20.0391 16.7893 19.5304 17 19 17H7L3 21V5C3 4.46957 3.21071 3.96086 3.58579 3.58579C3.96086 3.21071 4.46957 3 5 3H19C19.5304 3 20.0391 3.21071 20.4142 3.58579C20.7893 3.96086 21 4.46957 21 5V15Z"
-                                            stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-                                            strokeLinejoin="round"/>
-                                    </svg>
-                                    你的回答
-                                </p>
-                                <p className={`leading-relaxed ${
-                                    !answer.userAnswer || answer.userAnswer === '不知道'
-                                        ? 'text-red-500 font-medium'
-                                        : 'text-slate-700 dark:text-slate-300'
-                                }`}>
-                                    "{answer.userAnswer || '(未回答)'}"
+                        <div className="p-5 space-y-4">
+                            {/* 1. 我的作答 */}
+                            <div
+                                className={[
+                                    'rounded-2xl p-4 border space-y-1.5',
+                                    isMissingAnswer
+                                        ? 'bg-(--danger-soft) border-(--danger)/25'
+                                        : 'bg-(--surface-sunken)/60 border-(--border)',
+                                ].join(' ')}
+                            >
+                                <div className="flex items-center gap-1.5 text-xs font-medium text-(--text-muted)">
+                                    <MessageSquare className="w-3.5 h-3.5"/>
+                                    <span>我的作答</span>
+                                </div>
+                                <p
+                                    className={`text-sm leading-relaxed whitespace-pre-wrap ${
+                                        isMissingAnswer ? 'text-(--danger) font-medium' : 'text-(--text)'
+                                    }`}
+                                >
+                                    {answer.userAnswer || '（本题未作答）'}
                                 </p>
                             </div>
 
-                            {/* AI 深度评价 */}
+                            {/* 2. AI 逐题点评 */}
                             {answer.feedback && (
-                                <div>
-                                    <p className="text-sm text-slate-600 dark:text-slate-400 mb-2 flex items-center gap-2 font-medium">
-                                        <svg className="w-4 h-4 text-primary-500" viewBox="0 0 24 24" fill="none">
-                                            <path d="M3 3V21H21" stroke="currentColor" strokeWidth="2"
-                                                  strokeLinecap="round" strokeLinejoin="round"/>
-                                            <path d="M18 9L12 15L9 12L3 18" stroke="currentColor" strokeWidth="2"
-                                                  strokeLinecap="round" strokeLinejoin="round"/>
-                                        </svg>
-                                        AI 深度评价
+                                <div
+                                    className="rounded-2xl p-4 border border-(--border) space-y-1.5"
+                                    style={{background: 'var(--gradient-ai-subtle)'}}
+                                >
+                                    <div className="flex items-center gap-1.5 text-xs font-semibold text-(--text)">
+                                        <Sparkles className="w-3.5 h-3.5"/>
+                                        <span>AI 深度点评</span>
+                                    </div>
+                                    <p className="text-sm text-(--text-subtle) leading-relaxed">
+                                        {answer.feedback}
                                     </p>
-                                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed pl-6">{answer.feedback}</p>
                                 </div>
                             )}
 
-                            {/* 参考答案 */}
+                            {/* 3. 核心得分要点 */}
+                            {answer.keyPoints && answer.keyPoints.length > 0 && (
+                                <div className="space-y-2">
+                                    <div className="text-xs font-medium text-(--text-muted)">
+                                        核心得分要点
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {answer.keyPoints.map((point, idx) => (
+                                            <Badge key={idx} variant="neutral">
+                                                {point}
+                                            </Badge>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* 4. 参考答案 */}
                             {answer.referenceAnswer && (
                                 <div
-                                    className="bg-slate-50 dark:bg-slate-700/50 rounded-xl p-4 border border-slate-100 dark:border-slate-600">
-                                    <p className="text-sm text-slate-600 dark:text-slate-400 mb-3 flex items-center gap-2 font-medium">
-                                        <svg className="w-4 h-4 text-primary-500" viewBox="0 0 24 24" fill="none">
-                                            <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor"
-                                                  strokeWidth="2"/>
-                                            <path d="M9 12H15" stroke="currentColor" strokeWidth="2"
-                                                  strokeLinecap="round"/>
-                                            <path d="M12 9V15" stroke="currentColor" strokeWidth="2"
-                                                  strokeLinecap="round"/>
-                                        </svg>
-                                        参考答案
-                                    </p>
-                                    <div
-                                        className="text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">{answer.referenceAnswer}</div>
+                                    className="rounded-2xl p-4 bg-(--surface-sunken)/50 border border-(--border) space-y-2">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-1.5 text-xs font-semibold text-(--text)">
+                                            <BookOpen className="w-3.5 h-3.5 text-(--text-muted)"/>
+                                            <span>参考答案</span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => void handleCopyRef(e)}
+                                            className="inline-flex items-center gap-1 text-xs text-(--text-muted) hover:text-(--text) transition-colors cursor-pointer"
+                                        >
+                                            {copiedRef ? (
+                                                <>
+                                                    <Check className="w-3.5 h-3.5 text-(--success)"/>
+                                                    <span>已复制</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Copy className="w-3.5 h-3.5"/>
+                                                    <span>复制</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                    <div className="text-sm text-(--text-subtle) leading-relaxed whitespace-pre-line">
+                                        {answer.referenceAnswer}
+                                    </div>
                                 </div>
                             )}
                         </div>
                     </motion.div>
                 )}
             </AnimatePresence>
-        </motion.div>
+        </div>
     );
 }
