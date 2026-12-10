@@ -149,6 +149,7 @@
     --container-page: 1200px;
     --size-header: 56px;
     --size-sidebar: 240px;
+    --size-sidebar-collapsed: 68px;
 
     /* 边框、圆角、阴影 */
     --border-width-thin: 1px;
