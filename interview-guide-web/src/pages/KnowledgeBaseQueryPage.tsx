@@ -3,12 +3,9 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {Virtuoso, type VirtuosoHandle} from 'react-virtuoso';
 import {
-    ArrowLeft,
     ArrowUp,
     BookOpen,
     Check,
-    ChevronDown,
-    ChevronRight,
     Copy,
     Database,
     Edit3,
@@ -16,11 +13,10 @@ import {
     Layers,
     Loader2,
     MessageSquare,
-    PanelRightClose,
-    PanelRightOpen,
     Pin,
     Plus,
     Search,
+    SlidersHorizontal,
     Sparkles,
     Trash2,
     Upload,
@@ -66,7 +62,7 @@ function formatMessageTime(date: Date): string {
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBaseQueryPageProps) {
+export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPageProps) {
     const toast = useToast();
 
     // 知识库列表与选择
@@ -75,11 +71,11 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
     const [loadingList, setLoadingList] = useState(true);
     const [kbKeyword, setKbKeyword] = useState('');
     const [sortBy, setSortBy] = useState<SortOption>('time');
-    const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
+    const autoSelectedRef = useRef(false);
 
-    // 面板与移动端抽屉状态
-    const [rightPanelOpen, setRightPanelOpen] = useState(true);
-    const [mobileDrawer, setMobileDrawer] = useState<'none' | 'sessions' | 'kbs'>('none');
+    // 抽屉与弹窗状态
+    const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
+    const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
 
     // 会话状态
     const [sessions, setSessions] = useState<RagChatSessionListItem[]>([]);
@@ -94,7 +90,7 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
     const [newSessionTitle, setNewSessionTitle] = useState('');
     const [savingTitle, setSavingTitle] = useState(false);
 
-    // 消息与输入状态
+    // 消息与输入
     const [question, setQuestion] = useState('');
     const [messages, setMessages] = useState<Message[]>([]);
     const [streaming, setStreaming] = useState(false);
@@ -110,6 +106,11 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
         try {
             const list = await knowledgeBaseApi.getAllKnowledgeBases('time', 'COMPLETED');
             setKnowledgeBases(list);
+            // 首次进入且无已选时，自动挂载最新 1 份文档让用户开箱即可提问
+            if (!autoSelectedRef.current && list.length > 0) {
+                autoSelectedRef.current = true;
+                setSelectedKbIds((prev) => (prev.size === 0 ? new Set([list[0].id]) : prev));
+            }
         } catch (err) {
             console.error('加载知识库列表失败', err);
             toast.error('加载知识库列表失败');
@@ -138,13 +139,23 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
         };
     }, [loadKnowledgeBases, loadSessions]);
 
-    // 文本框自动伸缩
+    // Escape 关闭历史抽屉
+    useEffect(() => {
+        if (!historyDrawerOpen) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setHistoryDrawerOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [historyDrawerOpen]);
+
+    // 输入框高度自适应
     useEffect(() => {
         const el = textareaRef.current;
         if (!el) return;
         el.style.height = 'auto';
-        el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-    }, [question]);
+        el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+    }, [question, messages.length]);
 
     const kbById = useMemo(() => {
         const map = new Map<number, KnowledgeBaseItem>();
@@ -160,6 +171,11 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
     const sessionBuckets = useMemo(
         () => splitAndFilterSessions(sessions, sessionQuery),
         [sessions, sessionQuery]
+    );
+
+    const recentQuickSessions = useMemo(
+        () => [...sessionBuckets.pinned, ...sessionBuckets.recent].slice(0, 3),
+        [sessionBuckets]
     );
 
     const selectedKbs = useMemo(
@@ -184,9 +200,7 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
         async (nextIds: Set<number>) => {
             if (!currentSessionId) return;
             if (nextIds.size === 0) {
-                setCurrentSessionId(null);
-                setCurrentSessionTitle('');
-                setMessages([]);
+                toast.info('至少需要保留 1 份知识库才能继续当前对话');
                 return;
             }
             try {
@@ -194,7 +208,7 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                 await loadSessions();
             } catch (err) {
                 console.error('更新会话知识库失败', err);
-                toast.error('同步对话知识库范围失败');
+                toast.error('同步知识来源失败');
             }
         },
         [currentSessionId, loadSessions, toast]
@@ -212,6 +226,18 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
         void syncSessionKbs(nextSet);
     };
 
+    const handleToggleCategoryAll = (items: KnowledgeBaseItem[]) => {
+        if (streaming || items.length === 0) return;
+        const allChecked = items.every((item) => selectedKbIds.has(item.id));
+        const nextSet = new Set(selectedKbIds);
+        items.forEach((item) => {
+            if (allChecked) nextSet.delete(item.id);
+            else nextSet.add(item.id);
+        });
+        setSelectedKbIds(nextSet);
+        void syncSessionKbs(nextSet);
+    };
+
     const handleSelectAllKbs = () => {
         if (streaming || knowledgeBases.length === 0) return;
         const allSelected = selectedKbIds.size === knowledgeBases.length;
@@ -222,27 +248,19 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
         void syncSessionKbs(nextSet);
     };
 
-    const toggleCategory = (category: string) => {
-        setCollapsedCategories((prev) => {
-            const next = new Set(prev);
-            if (next.has(category)) next.delete(category);
-            else next.add(category);
-            return next;
-        });
-    };
-
     const handleNewSession = () => {
         if (streaming) return;
         setCurrentSessionId(null);
         setCurrentSessionTitle('');
         setMessages([]);
-        setMobileDrawer('none');
-        textareaRef.current?.focus();
+        setHistoryDrawerOpen(false);
+        window.setTimeout(() => textareaRef.current?.focus(), 30);
     };
 
     const handleLoadSession = async (sessionId: number) => {
         if (streaming) return;
         setLoadingSessionDetail(true);
+        setHistoryDrawerOpen(false);
         try {
             const detail = await ragChatApi.getSessionDetail(sessionId);
             setCurrentSessionId(detail.id);
@@ -256,7 +274,6 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                     timestamp: new Date(m.createdAt),
                 }))
             );
-            setMobileDrawer('none');
         } catch (err) {
             console.error('加载会话失败', err);
             toast.error('加载历史对话失败');
@@ -291,7 +308,7 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
         setNewSessionTitle(currentTitle);
     };
 
-    const handleSaveSessionTitle = async (e?: React.FormEvent) => {
+    const handleSaveSessionTitle = async (e?: React.SubmitEvent) => {
         e?.preventDefault();
         if (!editingSessionTitle || !newSessionTitle.trim()) return;
         setSavingTitle(true);
@@ -337,7 +354,13 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
 
     const handleSubmitQuestion = async (overrideText?: string) => {
         const textToSend = (overrideText ?? question).trim();
-        if (!textToSend || selectedKbIds.size === 0 || streaming) return;
+        if (!textToSend || streaming) return;
+
+        if (selectedKbIds.size === 0) {
+            setSourcesModalOpen(true);
+            toast.info('请先选择至少 1 份知识库来源');
+            return;
+        }
 
         if (!overrideText) setQuestion('');
         setStreaming(true);
@@ -420,7 +443,115 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
         }
     };
 
-    const renderSessionCard = (session: RagChatSessionListItem) => {
+    const isConversationActive = messages.length > 0 || loadingSessionDetail;
+
+    // 共用输入框组件（首页居中大号 vs 对话底部紧凑悬浮）
+    const renderComposer = (variant: 'hero' | 'docked') => {
+        const isHero = variant === 'hero';
+        return (
+            <div
+                className={`rounded-2xl border bg-(--surface) transition-all ${
+                    isHero
+                        ? 'border-(--border-color-strong) shadow-(--shadow-md) focus-within:border-(--text) p-3.5 sm:p-4'
+                        : 'border-(--border-color-strong) shadow-(--shadow-sm) focus-within:border-(--text) p-3'
+                }`}
+            >
+                <textarea
+                    ref={textareaRef}
+                    rows={isHero ? 2 : 1}
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    onKeyDown={handleComposerKeyDown}
+                    disabled={streaming}
+                    placeholder={
+                        knowledgeBases.length === 0
+                            ? '先上传一份学习资料或面试笔记，即可开始知识问答...'
+                            : selectedKbIds.size === 0
+                                ? '点击下方「选择来源」挂载知识库，输入你想深挖的问题...'
+                                : '向已挂载的知识库提问（Enter 发送，Shift + Enter 换行）...'
+                    }
+                    className={`w-full resize-none bg-transparent text-(--text) placeholder:text-(--text-muted) focus:outline-none leading-relaxed ${
+                        isHero ? 'text-sm sm:text-[15px] min-h-[60px] max-h-44' : 'text-sm max-h-36'
+                    }`}
+                />
+
+                {/* 底部整合栏：已挂载来源胶囊 + 发送按钮 */}
+                <div
+                    className="flex flex-wrap items-center justify-between gap-2 pt-2.5 mt-2 border-t border-(--border)">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                        <button
+                            type="button"
+                            onClick={() => setSourcesModalOpen(true)}
+                            disabled={streaming}
+                            className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${
+                                selectedKbs.length > 0
+                                    ? 'bg-(--surface-sunken) border-(--border) text-(--text) hover:border-(--text)'
+                                    : 'bg-(--warning-soft) border-[color-mix(in_srgb,var(--warning)_35%,transparent)] text-(--warning)'
+                            }`}
+                        >
+                            <SlidersHorizontal className="w-3 h-3"/>
+                            <span>
+                                {selectedKbs.length > 0
+                                    ? `来源 ${selectedKbs.length}/${knowledgeBases.length}`
+                                    : '选择知识库'}
+                            </span>
+                        </button>
+
+                        {selectedKbs.slice(0, isHero ? 3 : 2).map((kb) => (
+                            <span
+                                key={kb.id}
+                                className={`${isHero ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 h-7 pl-2.5 pr-1.5 rounded-full text-xs bg-(--surface-sunken) border border-(--border) text-(--text-subtle) max-w-[170px]`}
+                            >
+                                <span className="truncate">{kb.name}</span>
+                                {!streaming && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleToggleKb(kb.id)}
+                                        aria-label={`移除 ${kb.name}`}
+                                        className="p-0.5 rounded-full text-(--text-muted) hover:text-(--text) cursor-pointer shrink-0"
+                                    >
+                                        <X className="w-3 h-3"/>
+                                    </button>
+                                )}
+                            </span>
+                        ))}
+
+                        {selectedKbs.length > (isHero ? 3 : 2) && (
+                            <button
+                                type="button"
+                                onClick={() => setSourcesModalOpen(true)}
+                                className={`${isHero ? 'inline-flex' : 'hidden sm:inline-flex'} items-center h-7 px-2 rounded-full text-[11px] font-mono tabular-nums text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) cursor-pointer`}
+                            >
+                                +{selectedKbs.length - (isHero ? 3 : 2)}
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                        {selectedTotalChunks > 0 && (
+                            <span
+                                className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-(--text-muted)">
+                                <Layers className="w-3 h-3"/>
+                                {selectedTotalChunks.toLocaleString()} 切片
+                            </span>
+                        )}
+                        <Button
+                            variant={question.trim() && selectedKbIds.size > 0 ? 'ai' : 'primary'}
+                            size="sm"
+                            loading={streaming}
+                            disabled={!question.trim() || streaming}
+                            onClick={() => void handleSubmitQuestion()}
+                        >
+                            {!streaming && <ArrowUp className="w-3.5 h-3.5"/>}
+                            {streaming ? '回答中' : '发送'}
+                        </Button>
+                    </div>
+                </div>
+            </div>
+        );
+    };
+
+    const renderSessionRow = (session: RagChatSessionListItem) => {
         const isActive = currentSessionId === session.id;
         return (
             <div
@@ -434,13 +565,13 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                         void handleLoadSession(session.id);
                     }
                 }}
-                className={`group rounded-xl p-2.5 border transition-all cursor-pointer ${
+                className={`group rounded-xl p-3 border transition-all cursor-pointer ${
                     isActive
                         ? 'bg-(--surface-sunken) border-(--text)'
                         : 'bg-(--surface) border-transparent hover:bg-(--surface-sunken) hover:border-(--border)'
                 }`}
             >
-                <div className="flex items-start justify-between gap-1.5">
+                <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
                             {session.isPinned && (
@@ -455,7 +586,7 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                                 {session.knowledgeBaseNames.slice(0, 2).map((kbName) => (
                                     <span
                                         key={kbName}
-                                        className="px-1.5 py-0.5 rounded bg-(--surface-sunken) border border-(--border) text-[10px] text-(--text-subtle) truncate max-w-[115px]"
+                                        className="px-1.5 py-0.5 rounded bg-(--surface-sunken) border border-(--border) text-[10px] text-(--text-subtle) truncate max-w-[130px]"
                                     >
                                         {kbName}
                                     </span>
@@ -482,7 +613,7 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                             onClick={(e) => void handleTogglePin(session.id, e)}
                             aria-label={session.isPinned ? '取消置顶' : '置顶对话'}
                             title={session.isPinned ? '取消置顶' : '置顶'}
-                            className="p-1 rounded-md text-(--text-muted) hover:text-(--text) hover:bg-(--surface) cursor-pointer"
+                            className="p-1.5 rounded-md text-(--text-muted) hover:text-(--text) hover:bg-(--surface) cursor-pointer"
                         >
                             <Pin className={`w-3.5 h-3.5 ${session.isPinned ? 'fill-current text-(--text)' : ''}`}/>
                         </button>
@@ -494,7 +625,7 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                             }}
                             aria-label="重命名对话"
                             title="重命名"
-                            className="p-1 rounded-md text-(--text-muted) hover:text-(--text) hover:bg-(--surface) cursor-pointer"
+                            className="p-1.5 rounded-md text-(--text-muted) hover:text-(--text) hover:bg-(--surface) cursor-pointer"
                         >
                             <Edit3 className="w-3.5 h-3.5"/>
                         </button>
@@ -506,7 +637,7 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                             }}
                             aria-label="删除对话"
                             title="删除"
-                            className="p-1 rounded-md text-(--text-muted) hover:text-(--danger) hover:bg-(--danger-soft) cursor-pointer"
+                            className="p-1.5 rounded-md text-(--text-muted) hover:text-(--danger) hover:bg-(--danger-soft) cursor-pointer"
                         >
                             <Trash2 className="w-3.5 h-3.5"/>
                         </button>
@@ -516,521 +647,244 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
         );
     };
 
-    const renderSessionsPanelContent = () => (
-        <div className="flex flex-col h-full">
-            <div className="p-3.5 border-b border-(--border) space-y-2.5 shrink-0">
-                <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                        <History className="w-4 h-4 text-(--text)"/>
-                        <h2 className="text-sm font-semibold text-(--text)">对话历史</h2>
-                        <span className="font-mono text-[11px] tabular-nums text-(--text-muted)">
-                            {sessions.length}
-                        </span>
-                    </div>
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        disabled={streaming}
-                        onClick={handleNewSession}
-                    >
-                        <Plus className="w-3.5 h-3.5"/>
-                        新对话
-                    </Button>
-                </div>
-
-                <div className="relative">
-                    <Search
-                        className="w-3.5 h-3.5 text-(--text-muted) absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"/>
-                    <input
-                        type="text"
-                        value={sessionQuery}
-                        onChange={(e) => setSessionQuery(e.target.value)}
-                        placeholder="搜索历史对话..."
-                        aria-label="搜索历史对话"
-                        className="w-full h-8 pl-8 pr-7 rounded-lg text-xs bg-(--surface-sunken) border border-(--border) text-(--text) placeholder:text-(--text-muted) focus:outline-none focus:border-(--text) transition-colors"
-                    />
-                    {sessionQuery && (
-                        <button
-                            type="button"
-                            onClick={() => setSessionQuery('')}
-                            aria-label="清空会话搜索"
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text) cursor-pointer"
-                        >
-                            <X className="w-3 h-3"/>
-                        </button>
-                    )}
-                </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-2.5 space-y-4">
-                {loadingSessions ? (
-                    <div className="space-y-2 animate-pulse p-1">
-                        {[0, 1, 2, 3].map((i) => (
-                            <div key={i} className="h-16 rounded-xl bg-(--skeleton-bg)"/>
-                        ))}
-                    </div>
-                ) : sessionBuckets.pinned.length === 0 && sessionBuckets.recent.length === 0 ? (
-                    <div className="py-10 px-3 text-center space-y-1.5">
-                        <MessageSquare className="w-7 h-7 mx-auto text-(--text-disabled)"/>
-                        <p className="text-xs text-(--text-muted)">
-                            {sessionQuery ? '未找到匹配的历史对话' : '暂无对话记录，选择知识库即可开始'}
-                        </p>
-                    </div>
-                ) : (
-                    <>
-                        {sessionBuckets.pinned.length > 0 && (
-                            <div className="space-y-1.5">
-                                <div
-                                    className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">
-                                    置顶对话
-                                </div>
-                                {sessionBuckets.pinned.map(renderSessionCard)}
-                            </div>
-                        )}
-                        {sessionBuckets.recent.length > 0 && (
-                            <div className="space-y-1.5">
-                                {sessionBuckets.pinned.length > 0 && (
-                                    <div
-                                        className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">
-                                        近期对话
-                                    </div>
-                                )}
-                                {sessionBuckets.recent.map(renderSessionCard)}
-                            </div>
-                        )}
-                    </>
-                )}
-            </div>
-        </div>
-    );
-
-    const renderKbSelectorContent = () => (
-        <div className="flex flex-col h-full">
-            <div className="p-3.5 border-b border-(--border) space-y-2.5 shrink-0">
-                <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                        <Database className="w-4 h-4 text-(--text) shrink-0"/>
-                        <h2 className="text-sm font-semibold text-(--text) truncate">检索范围</h2>
-                        <Badge variant="neutral" className="font-mono tabular-nums">
-                            {selectedKbIds.size}/{knowledgeBases.length}
-                        </Badge>
-                    </div>
-                    {knowledgeBases.length > 0 && (
-                        <button
-                            type="button"
-                            onClick={handleSelectAllKbs}
-                            disabled={streaming}
-                            className="text-xs font-medium text-(--text-subtle) hover:text-(--text) disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                        >
-                            {selectedKbIds.size === knowledgeBases.length ? '清空' : '全选'}
-                        </button>
-                    )}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                    <div className="relative flex-1">
-                        <Search
-                            className="w-3.5 h-3.5 text-(--text-muted) absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"/>
-                        <input
-                            type="text"
-                            value={kbKeyword}
-                            onChange={(e) => setKbKeyword(e.target.value)}
-                            placeholder="筛选知识库..."
-                            aria-label="筛选知识库"
-                            className="w-full h-8 pl-8 pr-6 rounded-lg text-xs bg-(--surface-sunken) border border-(--border) text-(--text) placeholder:text-(--text-muted) focus:outline-none focus:border-(--text) transition-colors"
-                        />
-                        {kbKeyword && (
-                            <button
-                                type="button"
-                                onClick={() => setKbKeyword('')}
-                                aria-label="清空知识库搜索"
-                                className="absolute right-2 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text) cursor-pointer"
-                            >
-                                <X className="w-3 h-3"/>
-                            </button>
-                        )}
-                    </div>
-                    <select
-                        value={sortBy}
-                        onChange={(e) => setSortBy(e.target.value as SortOption)}
-                        aria-label="知识库排序"
-                        className="h-8 px-2 rounded-lg text-xs bg-(--surface-sunken) border border-(--border) text-(--text-subtle) focus:outline-none cursor-pointer"
-                    >
-                        <option value="time">最新</option>
-                        <option value="question">常问</option>
-                        <option value="access">热门</option>
-                        <option value="size">体积</option>
-                    </select>
-                </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
-                {loadingList ? (
-                    <div className="space-y-2 animate-pulse p-1">
-                        {[0, 1, 2, 3].map((i) => (
-                            <div key={i} className="h-14 rounded-xl bg-(--skeleton-bg)"/>
-                        ))}
-                    </div>
-                ) : knowledgeBases.length === 0 ? (
-                    <div className="py-10 px-3 text-center space-y-3">
-                        <Database className="w-7 h-7 mx-auto text-(--text-disabled)"/>
-                        <p className="text-xs text-(--text-muted)">暂无已就绪的知识库文档</p>
-                        <Button variant="primary" size="sm" onClick={onUpload}>
-                            <Upload className="w-3.5 h-3.5"/>
-                            立即上传
-                        </Button>
-                    </div>
-                ) : groupedKnowledgeBases.length === 0 ? (
-                    <div className="py-10 px-3 text-center space-y-2">
-                        <p className="text-xs text-(--text-muted)">没有匹配的知识库</p>
-                        <button
-                            type="button"
-                            onClick={() => setKbKeyword('')}
-                            className="text-xs font-medium text-(--text) underline underline-offset-4 cursor-pointer"
-                        >
-                            清空筛选
-                        </button>
-                    </div>
-                ) : (
-                    groupedKnowledgeBases.map((group) => {
-                        const isExpanded = !collapsedCategories.has(group.name);
-                        const selectedInGroup = group.items.filter((item) => selectedKbIds.has(item.id)).length;
-                        return (
-                            <div
-                                key={group.name}
-                                className="rounded-xl border border-(--border) bg-(--surface) overflow-hidden"
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => toggleCategory(group.name)}
-                                    className="w-full flex items-center justify-between px-3 py-2 bg-(--surface-sunken) hover:opacity-90 transition-opacity cursor-pointer"
-                                >
-                                    <div className="flex items-center gap-1.5 min-w-0">
-                                        {isExpanded ? (
-                                            <ChevronDown className="w-3.5 h-3.5 text-(--text-muted) shrink-0"/>
-                                        ) : (
-                                            <ChevronRight className="w-3.5 h-3.5 text-(--text-muted) shrink-0"/>
-                                        )}
-                                        <span className="text-xs font-semibold text-(--text) truncate">
-                                            {group.name}
-                                        </span>
-                                    </div>
-                                    <span className="font-mono text-[11px] tabular-nums text-(--text-muted)">
-                                        {selectedInGroup > 0 ? `${selectedInGroup}/` : ''}
-                                        {group.items.length}
-                                    </span>
-                                </button>
-
-                                {isExpanded && (
-                                    <div className="p-1.5 space-y-1">
-                                        {group.items.map((kb) => {
-                                            const checked = selectedKbIds.has(kb.id);
-                                            const formatInfo = getFileFormatInfo(kb.originalFilename, kb.contentType);
-                                            return (
-                                                <button
-                                                    key={kb.id}
-                                                    type="button"
-                                                    disabled={streaming}
-                                                    onClick={() => handleToggleKb(kb.id)}
-                                                    className={`w-full text-left p-2 rounded-lg border transition-all flex items-start gap-2 cursor-pointer disabled:opacity-60 ${
-                                                        checked
-                                                            ? 'border-(--text) bg-(--surface-sunken)'
-                                                            : 'border-transparent hover:bg-(--surface-sunken)'
-                                                    }`}
-                                                >
-                                                    <span
-                                                        className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center shrink-0 border transition-colors ${
-                                                            checked
-                                                                ? 'bg-(--primary) border-(--primary) text-(--on-primary)'
-                                                                : 'border-(--border-color-strong) bg-(--surface)'
-                                                        }`}
-                                                    >
-                                                        {checked && <Check className="w-3 h-3"/>}
-                                                    </span>
-                                                    <div className="min-w-0 flex-1">
-                                                        <div className="flex items-center gap-1.5">
-                                                            <span
-                                                                className={`px-1 py-0.2 rounded text-[9px] font-mono font-bold border shrink-0 ${FORMAT_TONE_CLASS[formatInfo.tone]}`}
-                                                            >
-                                                                {formatInfo.ext}
-                                                            </span>
-                                                            <span
-                                                                className="text-xs font-medium text-(--text) truncate">
-                                                                {kb.name}
-                                                            </span>
-                                                        </div>
-                                                        <div
-                                                            className="flex items-center gap-2 mt-1 text-[10px] font-mono tabular-nums text-(--text-muted)">
-                                                            <span>{kb.chunkCount > 0 ? `${kb.chunkCount} 切片` : '已索引'}</span>
-                                                            <span>·</span>
-                                                            <span>{formatBytes(kb.fileSize)}</span>
-                                                        </div>
-                                                    </div>
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })
-                )}
-            </div>
-        </div>
-    );
-
-    const activeChatTitle =
-        currentSessionTitle ||
-        (selectedKbs.length === 1
-            ? selectedKbs[0].name
-            : selectedKbs.length > 1
-                ? `${selectedKbs.length} 份资料联合问答`
-                : '新建知识问答');
-
     return (
-        <div
-            className="max-w-7xl mx-auto flex flex-col gap-4 h-[calc(100dvh-6.5rem)] lg:h-[calc(100dvh-4rem)] min-h-[560px]">
-            {/* 顶部精简页头 */}
-            <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-                <div className="min-w-0">
-                    <div
-                        className="inline-flex items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-(--text-muted)">
-                        <MessageSquare className="w-3.5 h-3.5"/>
-                        <span>Knowledge Q&amp;A</span>
-                    </div>
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                        <h1 className="text-2xl font-bold tracking-tight text-(--text)">知识问答</h1>
-                        <p className="text-xs sm:text-sm text-(--text-subtle) truncate">
-                            {knowledgeBases.length > 0
-                                ? `已就绪 ${knowledgeBases.length} 份知识库 · 多文档联合 RAG 检索与流式问答`
-                                : '基于个人知识库进行精准 RAG 检索与流式问答'}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {/* 移动端/中屏抽屉入口 */}
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        className="lg:hidden"
-                        onClick={() => setMobileDrawer('sessions')}
-                    >
-                        <History className="w-3.5 h-3.5"/>
-                        历史
-                        <span className="font-mono text-[11px] tabular-nums opacity-75">
-                            {sessions.length}
-                        </span>
-                    </Button>
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        className="xl:hidden"
-                        onClick={() => setMobileDrawer('kbs')}
-                    >
-                        <Database className="w-3.5 h-3.5"/>
-                        检索范围
-                        <span className="font-mono text-[11px] tabular-nums opacity-75">
-                            {selectedKbIds.size}
-                        </span>
-                    </Button>
-
-                    {/* 桌面端切换右侧知识库栏 */}
+        <div className="flex flex-col h-[calc(100dvh-6.5rem)] lg:h-[calc(100dvh-4rem)] min-h-[540px]">
+            {/* ==================== 1. 极简单一顶栏（无盒套盒） ==================== */}
+            <header className="flex items-center justify-between gap-3 pb-3 border-b border-(--border) shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
                     <button
                         type="button"
-                        onClick={() => setRightPanelOpen((prev) => !prev)}
-                        title={rightPanelOpen ? '收起检索范围面板' : '展开检索范围面板'}
-                        aria-label={rightPanelOpen ? '收起检索范围面板' : '展开检索范围面板'}
-                        className="hidden xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-(--border) bg-(--surface) text-xs font-medium text-(--text-subtle) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors cursor-pointer"
+                        onClick={() => setHistoryDrawerOpen(true)}
+                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-(--border) bg-(--surface) text-xs font-medium text-(--text-subtle) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors shrink-0 cursor-pointer"
                     >
-                        {rightPanelOpen ? (
-                            <>
-                                <PanelRightClose className="w-3.5 h-3.5"/>
-                                收起范围
-                            </>
-                        ) : (
-                            <>
-                                <PanelRightOpen className="w-3.5 h-3.5"/>
-                                检索范围 ({selectedKbIds.size})
-                            </>
+                        <History className="w-3.5 h-3.5"/>
+                        <span>对话历史</span>
+                        {sessions.length > 0 && (
+                            <span className="font-mono text-[11px] tabular-nums text-(--text-muted)">
+                                {sessions.length}
+                            </span>
                         )}
                     </button>
 
-                    <Button variant="secondary" size="sm" onClick={onUpload}>
+                    {isConversationActive && (
+                        <button
+                            type="button"
+                            onClick={handleNewSession}
+                            disabled={streaming}
+                            className="inline-flex items-center gap-1 h-8 px-3 rounded-full border border-(--border) bg-(--surface) text-xs font-medium text-(--text) hover:bg-(--surface-sunken) transition-colors shrink-0 disabled:opacity-45 cursor-pointer"
+                        >
+                            <Plus className="w-3.5 h-3.5"/>
+                            <span className="hidden sm:inline">新对话</span>
+                        </button>
+                    )}
+
+                    {/* 对话进行中显示当前标题 */}
+                    {isConversationActive && currentSessionTitle && (
+                        <div className="hidden md:flex items-center gap-1.5 min-w-0 pl-2 border-l border-(--border)">
+                            <span className="text-sm font-semibold text-(--text) truncate max-w-[340px]">
+                                {currentSessionTitle}
+                            </span>
+                            {currentSessionId && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleEditSessionTitle(currentSessionId, currentSessionTitle)}
+                                    aria-label="重命名当前对话"
+                                    title="重命名对话"
+                                    className="p-1 rounded-md text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) cursor-pointer shrink-0"
+                                >
+                                    <Edit3 className="w-3.5 h-3.5"/>
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setSourcesModalOpen(true)}
+                        disabled={streaming}
+                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-(--border) bg-(--surface) text-xs font-medium text-(--text-subtle) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        <Database className="w-3.5 h-3.5"/>
+                        <span className="hidden sm:inline">知识来源</span>
+                        <span
+                            className="font-mono text-[11px] tabular-nums px-1.5 py-0.2 rounded-full bg-(--surface-sunken) text-(--text)">
+                            {selectedKbIds.size}/{knowledgeBases.length}
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={onUpload}
+                        title="上传新知识库文档"
+                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-(--primary) text-(--on-primary) hover:bg-(--primary-hover) text-xs font-semibold transition-colors cursor-pointer"
+                    >
                         <Upload className="w-3.5 h-3.5"/>
-                        上传文档
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={onBack}>
-                        <ArrowLeft className="w-3.5 h-3.5"/>
-                        知识库
-                    </Button>
+                        <span className="hidden sm:inline">上传文档</span>
+                    </button>
                 </div>
             </header>
 
-            {/* 三栏主工作台 */}
-            <div className="flex gap-4 flex-1 min-h-0">
-                {/* 左侧：桌面端会话历史 */}
-                <aside
-                    className="hidden lg:flex w-64 shrink-0 rounded-(--radius-lg) border border-(--border) bg-(--surface) shadow-(--shadow-sm) overflow-hidden flex-col">
-                    {renderSessionsPanelContent()}
-                </aside>
-
-                {/* 中间：RAG 对话主舞台 */}
-                <section
-                    className="flex-1 min-w-0 rounded-(--radius-lg) border border-(--border) bg-(--surface) shadow-(--shadow-sm) flex flex-col overflow-hidden">
-                    {/* 会话顶条 */}
-                    <div className="px-4 sm:px-5 py-3 border-b border-(--border) flex flex-col gap-2 shrink-0">
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <h2 className="text-sm sm:text-base font-semibold text-(--text) truncate">
-                                    {activeChatTitle}
-                                </h2>
-                                {currentSessionId && (
-                                    <button
-                                        type="button"
-                                        onClick={() => handleEditSessionTitle(currentSessionId, activeChatTitle)}
-                                        aria-label="编辑当前对话标题"
-                                        title="重命名对话"
-                                        className="p-1 rounded-md text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) cursor-pointer shrink-0"
-                                    >
-                                        <Edit3 className="w-3.5 h-3.5"/>
-                                    </button>
-                                )}
-                            </div>
-                            {selectedTotalChunks > 0 && (
+            {/* ==================== 2. 主舞台（完全通透，居中 max-w-3xl） ==================== */}
+            {!isConversationActive ? (
+                /* 状态 A：新建空白对话 — 居中启动舞台 */
+                <div className="flex-1 overflow-y-auto flex flex-col justify-center py-6 sm:py-10">
+                    <div className="w-full max-w-3xl mx-auto space-y-6">
+                        {/* 居中主标题 */}
+                        <div className="text-center space-y-2.5">
+                            <div
+                                className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-(--surface) border border-(--border) text-xs font-medium text-(--text-subtle)">
                                 <span
-                                    className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-(--text-muted) shrink-0">
-                                    <Layers className="w-3 h-3"/>
-                                    {selectedTotalChunks.toLocaleString()} 切片检索中
-                                </span>
-                            )}
+                                    className="w-2 h-2 rounded-full"
+                                    style={{background: 'var(--gradient-ai)'}}
+                                />
+                                <span>RAG 知识问答</span>
+                            </div>
+                            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-(--text)">
+                                {knowledgeBases.length > 0
+                                    ? '有什么想从知识库里深挖的？'
+                                    : '上传资料，开启个人知识问答'}
+                            </h1>
+                            <p className="text-xs sm:text-sm text-(--text-subtle) text-balance">
+                                {loadingList
+                                    ? '正在加载已就绪的知识库索引...'
+                                    : knowledgeBases.length > 0
+                                        ? `已就绪 ${knowledgeBases.length} 份知识库文档 · 自由组合多文档联合检索，流式拆解考点与原理`
+                                        : '上传 PDF / Markdown / Word / TXT 学习笔记并完成向量化后，即可基于原文提问'}
+                            </p>
                         </div>
 
+                        {/* 居中大号提问工作框 */}
+                        {knowledgeBases.length > 0 ? (
+                            renderComposer('hero')
+                        ) : (
+                            !loadingList && (
+                                <div className="ui-card ui-card--ai p-6 sm:p-8 text-center space-y-4">
+                                    <div
+                                        className="w-11 h-11 mx-auto rounded-2xl bg-(--surface-sunken) border border-(--border) flex items-center justify-center text-(--text)">
+                                        <Database className="w-5 h-5"/>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <h2 className="text-base font-semibold text-(--text)">还没有可用的知识库文档</h2>
+                                        <p className="text-xs text-(--text-subtle)">
+                                            先上传你的面经、八股文或架构文档，向量化完成后即可回来提问。
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <Button variant="ai" onClick={onUpload}>
+                                            <Upload className="w-4 h-4"/>
+                                            上传第一份文档
+                                        </Button>
+                                    </div>
+                                </div>
+                            )
+                        )}
+
+                        {/* 快捷提问建议（已挂载来源时展示） */}
                         {selectedKbs.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {selectedKbs.map((kb) => (
-                                    <span
-                                        key={kb.id}
-                                        className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-0.5 rounded-full text-xs bg-(--surface-sunken) border border-(--border) text-(--text-subtle) max-w-[220px]"
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {starterPrompts.map((item) => (
+                                    <button
+                                        key={item.title}
+                                        type="button"
+                                        onClick={() => void handleSubmitQuestion(item.prompt)}
+                                        className="group text-left px-4 py-3 rounded-xl border border-(--border) bg-(--surface) hover:border-(--text) hover:bg-(--surface-sunken) transition-all space-y-1 cursor-pointer"
                                     >
-                                        <BookOpen className="w-3 h-3 text-(--text-muted) shrink-0"/>
-                                        <span className="truncate">{kb.name}</span>
-                                        {!streaming && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleToggleKb(kb.id)}
-                                                aria-label={`移除 ${kb.name}`}
-                                                className="p-0.5 rounded-full text-(--text-muted) hover:text-(--text) hover:bg-(--surface) cursor-pointer"
-                                            >
-                                                <X className="w-3 h-3"/>
-                                            </button>
-                                        )}
-                                    </span>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-(--text)">
+                                                {item.title}
+                                            </span>
+                                            <ArrowUp
+                                                className="w-3.5 h-3.5 text-(--text-muted) rotate-45 group-hover:text-(--text) transition-colors shrink-0"/>
+                                        </div>
+                                        <p className="text-xs text-(--text-subtle) line-clamp-1">
+                                            {item.prompt}
+                                        </p>
+                                    </button>
                                 ))}
                             </div>
                         )}
-                    </div>
 
-                    {/* 消息内容区 */}
-                    <div className="flex-1 min-h-0 relative">
+                        {/* 未选来源但已有知识库：快速点选胶囊 */}
+                        {selectedKbs.length === 0 && knowledgeBases.length > 0 && (
+                            <div className="flex flex-wrap items-center justify-center gap-2">
+                                {knowledgeBases.slice(0, 5).map((kb) => (
+                                    <button
+                                        key={kb.id}
+                                        type="button"
+                                        onClick={() => handleToggleKb(kb.id)}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-(--surface) border border-(--border) text-(--text-subtle) hover:text-(--text) hover:border-(--text) transition-colors cursor-pointer"
+                                    >
+                                        <Plus className="w-3 h-3"/>
+                                        <span className="truncate max-w-[180px]">{kb.name}</span>
+                                    </button>
+                                ))}
+                                <button
+                                    type="button"
+                                    onClick={handleSelectAllKbs}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold text-(--text) hover:bg-(--surface-sunken) transition-colors cursor-pointer"
+                                >
+                                    全部挂载
+                                </button>
+                            </div>
+                        )}
+
+                        {/* 最近对话快捷续聊（最多 3 条，减少打开抽屉的频率） */}
+                        {recentQuickSessions.length > 0 && (
+                            <div className="pt-2 space-y-2.5">
+                                <div className="flex items-center justify-between px-0.5">
+                                    <span className="text-xs font-medium text-(--text-muted)">
+                                        最近对话
+                                    </span>
+                                    {sessions.length > 3 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setHistoryDrawerOpen(true)}
+                                            className="text-xs font-medium text-(--text-subtle) hover:text-(--text) transition-colors cursor-pointer"
+                                        >
+                                            查看全部 {sessions.length} 条 →
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    {recentQuickSessions.map((session) => (
+                                        <button
+                                            key={session.id}
+                                            type="button"
+                                            onClick={() => void handleLoadSession(session.id)}
+                                            className="text-left p-3 rounded-xl border border-(--border) bg-(--surface) hover:border-(--border-color-strong) hover:bg-(--surface-sunken) transition-all space-y-1.5 cursor-pointer"
+                                        >
+                                            <div className="flex items-center gap-1.5">
+                                                {session.isPinned && (
+                                                    <Pin className="w-3 h-3 text-(--text) fill-current shrink-0"/>
+                                                )}
+                                                <span className="text-xs font-semibold text-(--text) truncate">
+                                                    {session.title}
+                                                </span>
+                                            </div>
+                                            <div
+                                                className="text-[11px] font-mono tabular-nums text-(--text-muted) flex items-center justify-between gap-2">
+                                                <span>{session.messageCount} 条消息</span>
+                                                <span>{formatRelativeTime(session.updatedAt)}</span>
+                                            </div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            ) : (
+                /* 状态 B：进行中对话 — 无外框宽阔阅读长廊 + 底部居中 Composer */
+                <div className="flex-1 min-h-0 flex flex-col">
+                    <div className="flex-1 min-h-0">
                         {loadingSessionDetail ? (
-                            <div className="h-full flex items-center justify-center text-(--text-muted) gap-2 text-sm">
+                            <div className="h-full flex items-center justify-center gap-2 text-sm text-(--text-muted)">
                                 <Loader2 className="w-4 h-4 animate-spin"/>
                                 正在加载对话记录...
                             </div>
-                        ) : selectedKbIds.size === 0 ? (
-                            /* 未选择知识库引导 */
-                            <div className="h-full overflow-y-auto p-6 flex items-center justify-center">
-                                <div className="max-w-lg w-full text-center space-y-5">
-                                    <div
-                                        className="w-12 h-12 mx-auto rounded-2xl bg-(--surface-sunken) border border-(--border) flex items-center justify-center text-(--text)">
-                                        <Sparkles className="w-6 h-6"/>
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <h3 className="text-lg font-bold text-(--text)">
-                                            先挂载要检索的知识库文档
-                                        </h3>
-                                        <p className="text-xs sm:text-sm text-(--text-subtle) leading-relaxed">
-                                            支持同时勾选多份学习资料进行联合语义检索，AI 将严格基于原文切片为你解答并整理重点。
-                                        </p>
-                                    </div>
-
-                                    {knowledgeBases.length > 0 ? (
-                                        <>
-                                            <div className="flex flex-wrap items-center justify-center gap-2">
-                                                {knowledgeBases.slice(0, 6).map((kb) => (
-                                                    <button
-                                                        key={kb.id}
-                                                        type="button"
-                                                        onClick={() => handleToggleKb(kb.id)}
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-(--surface) border border-(--border) text-(--text-subtle) hover:text-(--text) hover:border-(--text) hover:bg-(--surface-sunken) transition-colors cursor-pointer"
-                                                    >
-                                                        <Plus className="w-3.5 h-3.5"/>
-                                                        <span className="truncate max-w-[180px]">{kb.name}</span>
-                                                    </button>
-                                                ))}
-                                            </div>
-                                            <div className="pt-1">
-                                                <Button variant="ai" onClick={handleSelectAllKbs}>
-                                                    <Sparkles className="w-4 h-4"/>
-                                                    全选全部 {knowledgeBases.length} 份知识库开始问答
-                                                </Button>
-                                            </div>
-                                        </>
-                                    ) : (
-                                        <div>
-                                            <Button variant="ai" onClick={onUpload}>
-                                                <Upload className="w-4 h-4"/>
-                                                上传第一份知识库文档
-                                            </Button>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        ) : messages.length === 0 ? (
-                            /* 已选知识库，欢迎态 + 快捷提问卡片 */
-                            <div className="h-full overflow-y-auto p-5 sm:p-8 flex items-center justify-center">
-                                <div className="max-w-2xl w-full space-y-6">
-                                    <div className="text-center space-y-2">
-                                        <Badge variant="ai">
-                                            <Sparkles className="w-3.5 h-3.5"/>
-                                            RAG 检索已就绪
-                                        </Badge>
-                                        <h3 className="text-lg sm:text-xl font-bold text-(--text) tracking-tight">
-                                            想从这些资料里深挖什么？
-                                        </h3>
-                                        <p className="text-xs sm:text-sm text-(--text-subtle) text-balance">
-                                            当前已挂载 {selectedKbs.length} 份文档
-                                            {selectedTotalChunks > 0 ? `（共 ${selectedTotalChunks.toLocaleString()} 个向量切片）` : ''}
-                                            ，点选下方建议或直接在底部提问
-                                        </p>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        {starterPrompts.map((item) => (
-                                            <button
-                                                key={item.title}
-                                                type="button"
-                                                onClick={() => void handleSubmitQuestion(item.prompt)}
-                                                className="text-left p-4 rounded-xl border border-(--border) bg-(--surface) hover:border-(--text) hover:bg-(--surface-sunken) transition-all space-y-1.5 cursor-pointer group"
-                                            >
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <span className="text-xs font-semibold text-(--text)">
-                                                        {item.title}
-                                                    </span>
-                                                    <ArrowUp
-                                                        className="w-3.5 h-3.5 text-(--text-muted) rotate-45 group-hover:text-(--text) transition-colors"/>
-                                                </div>
-                                                <p className="text-xs text-(--text-subtle) line-clamp-2 leading-relaxed">
-                                                    {item.prompt}
-                                                </p>
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
                         ) : (
-                            /* 虚拟滚动消息流 */
                             <Virtuoso
                                 ref={virtuosoRef}
                                 data={messages}
@@ -1040,13 +894,13 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                                 itemContent={(index, msg) => {
                                     const isStreamingLast = streaming && index === messages.length - 1;
                                     return (
-                                        <div className="px-4 sm:px-5 pb-4 first:pt-5">
+                                        <div className="max-w-3xl mx-auto px-1 sm:px-2 pb-6 first:pt-6">
                                             {msg.type === 'user' ? (
                                                 <div className="flex justify-end">
                                                     <div className="max-w-[85%] sm:max-w-[78%] space-y-1">
                                                         <div
                                                             className="rounded-2xl rounded-tr-sm px-4 py-3 bg-(--primary) text-(--on-primary) shadow-(--shadow-xs)">
-                                                            <p className="whitespace-pre-wrap leading-relaxed text-sm">
+                                                            <p className="whitespace-pre-wrap leading-relaxed text-sm sm:text-[15px]">
                                                                 {msg.content}
                                                             </p>
                                                         </div>
@@ -1057,142 +911,141 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <div className="flex items-start gap-3">
+                                                /* 无笨重边框的文档级阅读流 */
+                                                <div className="flex items-start gap-3.5">
                                                     <div
                                                         className="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 mt-0.5 shadow-(--shadow-xs)"
                                                         style={{background: 'var(--gradient-ai)'}}
                                                     >
                                                         <Sparkles className="w-3.5 h-3.5"/>
                                                     </div>
-                                                    <div className="min-w-0 flex-1 max-w-[90%] space-y-1.5">
-                                                        <div
-                                                            className="rounded-2xl rounded-tl-sm px-4 py-3.5 border border-(--border) bg-(--surface-sunken) text-(--text)">
-                                                            {msg.content ? (
-                                                                <div
-                                                                    className="text-sm leading-relaxed space-y-2.5 break-words">
-                                                                    <ReactMarkdown
-                                                                        remarkPlugins={[remarkGfm]}
-                                                                        components={{
-                                                                            h1: ({children}) => (
-                                                                                <h1 className="text-base font-bold text-(--text) mt-3 mb-1.5">{children}</h1>
-                                                                            ),
-                                                                            h2: ({children}) => (
-                                                                                <h2 className="text-sm font-bold text-(--text) mt-3 mb-1">{children}</h2>
-                                                                            ),
-                                                                            h3: ({children}) => (
-                                                                                <h3 className="text-sm font-semibold text-(--text) mt-2.5 mb-1">{children}</h3>
-                                                                            ),
-                                                                            p: ({children}) => (
-                                                                                <p className="text-sm text-(--text) leading-relaxed">{children}</p>
-                                                                            ),
-                                                                            ul: ({children}) => (
-                                                                                <ul className="list-disc pl-5 space-y-1 text-sm text-(--text)">{children}</ul>
-                                                                            ),
-                                                                            ol: ({children}) => (
-                                                                                <ol className="list-decimal pl-5 space-y-1 text-sm text-(--text)">{children}</ol>
-                                                                            ),
-                                                                            li: ({children}) => (
-                                                                                <li className="leading-relaxed">{children}</li>
-                                                                            ),
-                                                                            strong: ({children}) => (
-                                                                                <strong
-                                                                                    className="font-semibold text-(--text)">{children}</strong>
-                                                                            ),
-                                                                            blockquote: ({children}) => (
-                                                                                <blockquote
-                                                                                    className="border-l-2 border-(--border-color-strong) pl-3 text-(--text-subtle) italic my-2">
+                                                    <div className="min-w-0 flex-1 space-y-2">
+                                                        {msg.content ? (
+                                                            <div
+                                                                className="text-sm sm:text-[15px] leading-7 space-y-3 text-(--text) break-words">
+                                                                <ReactMarkdown
+                                                                    remarkPlugins={[remarkGfm]}
+                                                                    components={{
+                                                                        h1: ({children}) => (
+                                                                            <h1 className="text-lg font-bold text-(--text) mt-4 mb-2">{children}</h1>
+                                                                        ),
+                                                                        h2: ({children}) => (
+                                                                            <h2 className="text-base font-bold text-(--text) mt-4 mb-1.5">{children}</h2>
+                                                                        ),
+                                                                        h3: ({children}) => (
+                                                                            <h3 className="text-sm sm:text-[15px] font-semibold text-(--text) mt-3 mb-1">{children}</h3>
+                                                                        ),
+                                                                        p: ({children}) => (
+                                                                            <p className="text-(--text) leading-7">{children}</p>
+                                                                        ),
+                                                                        ul: ({children}) => (
+                                                                            <ul className="list-disc pl-5 space-y-1.5 text-(--text)">{children}</ul>
+                                                                        ),
+                                                                        ol: ({children}) => (
+                                                                            <ol className="list-decimal pl-5 space-y-1.5 text-(--text)">{children}</ol>
+                                                                        ),
+                                                                        li: ({children}) => (
+                                                                            <li className="leading-7">{children}</li>
+                                                                        ),
+                                                                        strong: ({children}) => (
+                                                                            <strong
+                                                                                className="font-semibold text-(--text)">{children}</strong>
+                                                                        ),
+                                                                        blockquote: ({children}) => (
+                                                                            <blockquote
+                                                                                className="border-l-2 border-(--border-color-strong) pl-4 py-0.5 text-(--text-subtle) my-3">
+                                                                                {children}
+                                                                            </blockquote>
+                                                                        ),
+                                                                        a: ({href, children}) => (
+                                                                            <a
+                                                                                href={href}
+                                                                                target="_blank"
+                                                                                rel="noopener noreferrer"
+                                                                                className="text-(--info) underline underline-offset-2"
+                                                                            >
+                                                                                {children}
+                                                                            </a>
+                                                                        ),
+                                                                        table: ({children}) => (
+                                                                            <div
+                                                                                className="overflow-x-auto my-3 rounded-xl border border-(--border)">
+                                                                                <table
+                                                                                    className="w-full text-xs sm:text-sm border-collapse">
                                                                                     {children}
-                                                                                </blockquote>
-                                                                            ),
-                                                                            a: ({href, children}) => (
-                                                                                <a
-                                                                                    href={href}
-                                                                                    target="_blank"
-                                                                                    rel="noopener noreferrer"
-                                                                                    className="text-(--info) underline underline-offset-2"
-                                                                                >
-                                                                                    {children}
-                                                                                </a>
-                                                                            ),
-                                                                            table: ({children}) => (
-                                                                                <div className="overflow-x-auto my-2">
-                                                                                    <table
-                                                                                        className="w-full text-xs border-collapse border border-(--border)">
-                                                                                        {children}
-                                                                                    </table>
-                                                                                </div>
-                                                                            ),
-                                                                            th: ({children}) => (
-                                                                                <th className="border border-(--border) bg-(--surface) px-2.5 py-1.5 text-left font-semibold text-(--text)">
-                                                                                    {children}
-                                                                                </th>
-                                                                            ),
-                                                                            td: ({children}) => (
-                                                                                <td className="border border-(--border) px-2.5 py-1.5 text-(--text-subtle)">
-                                                                                    {children}
-                                                                                </td>
-                                                                            ),
-                                                                            code: ({className, children}) => {
-                                                                                const match = /language-(\w+)/.exec(className || '');
-                                                                                if (!match) {
-                                                                                    return (
-                                                                                        <code
-                                                                                            className="px-1.5 py-0.5 rounded-md bg-(--surface) border border-(--border) font-mono text-xs text-(--text)">
-                                                                                            {children}
-                                                                                        </code>
-                                                                                    );
-                                                                                }
+                                                                                </table>
+                                                                            </div>
+                                                                        ),
+                                                                        th: ({children}) => (
+                                                                            <th className="border-b border-(--border) bg-(--surface-sunken) px-3 py-2 text-left font-semibold text-(--text)">
+                                                                                {children}
+                                                                            </th>
+                                                                        ),
+                                                                        td: ({children}) => (
+                                                                            <td className="border-t border-(--border) px-3 py-2 text-(--text-subtle)">
+                                                                                {children}
+                                                                            </td>
+                                                                        ),
+                                                                        code: ({className, children}) => {
+                                                                            const match = /language-(\w+)/.exec(className || '');
+                                                                            if (!match) {
                                                                                 return (
-                                                                                    <CodeBlock language={match[1]}>
-                                                                                        {String(children).replace(/\n$/, '')}
-                                                                                    </CodeBlock>
+                                                                                    <code
+                                                                                        className="px-1.5 py-0.5 rounded-md bg-(--surface-sunken) border border-(--border) font-mono text-[13px] text-(--text)">
+                                                                                        {children}
+                                                                                    </code>
                                                                                 );
-                                                                            },
-                                                                            pre: ({children}) => <>{children}</>,
-                                                                        }}
-                                                                    >
-                                                                        {formatRagMarkdown(msg.content)}
-                                                                    </ReactMarkdown>
-                                                                    {isStreamingLast && (
-                                                                        <span
-                                                                            className="inline-block w-1.5 h-4 align-middle rounded-full ml-1 animate-pulse"
-                                                                            style={{background: 'var(--gradient-ai)'}}
-                                                                        />
-                                                                    )}
-                                                                </div>
-                                                            ) : (
-                                                                <div
-                                                                    className="inline-flex items-center gap-2 text-xs text-(--text-muted)">
-                                                                    <Loader2 className="w-3.5 h-3.5 animate-spin"/>
-                                                                    正在检索知识库切片并组织回答...
-                                                                </div>
-                                                            )}
-                                                        </div>
+                                                                            }
+                                                                            return (
+                                                                                <CodeBlock language={match[1]}>
+                                                                                    {String(children).replace(/\n$/, '')}
+                                                                                </CodeBlock>
+                                                                            );
+                                                                        },
+                                                                        pre: ({children}) => <>{children}</>,
+                                                                    }}
+                                                                >
+                                                                    {formatRagMarkdown(msg.content)}
+                                                                </ReactMarkdown>
+                                                                {isStreamingLast && (
+                                                                    <span
+                                                                        className="inline-block w-1.5 h-4 align-middle rounded-full ml-1 animate-pulse"
+                                                                        style={{background: 'var(--gradient-ai)'}}
+                                                                    />
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <div
+                                                                className="inline-flex items-center gap-2 py-1 text-xs text-(--text-muted)">
+                                                                <Loader2 className="w-3.5 h-3.5 animate-spin"/>
+                                                                正在检索知识库切片并生成回答...
+                                                            </div>
+                                                        )}
 
                                                         {!isStreamingLast && msg.content && (
-                                                            <div className="flex items-center gap-3 pl-1">
-                                                                <span
-                                                                    className="font-mono text-[10px] text-(--text-muted) tabular-nums">
-                                                                    {formatMessageTime(msg.timestamp)}
-                                                                </span>
+                                                            <div className="flex items-center gap-3 pt-1">
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => void handleCopyMessage(msg.content, index)}
-                                                                    className="inline-flex items-center gap-1 text-[11px] text-(--text-muted) hover:text-(--text) transition-colors cursor-pointer"
+                                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors cursor-pointer"
                                                                 >
                                                                     {copiedMsgIndex === index ? (
                                                                         <>
                                                                             <Check
-                                                                                className="w-3 h-3 text-(--success)"/>
+                                                                                className="w-3.5 h-3.5 text-(--success)"/>
                                                                             已复制
                                                                         </>
                                                                     ) : (
                                                                         <>
-                                                                            <Copy className="w-3 h-3"/>
+                                                                            <Copy className="w-3.5 h-3.5"/>
                                                                             复制回答
                                                                         </>
                                                                     )}
                                                                 </button>
+                                                                <span
+                                                                    className="font-mono text-[11px] text-(--text-muted) tabular-nums">
+                                                                    {formatMessageTime(msg.timestamp)}
+                                                                </span>
                                                             </div>
                                                         )}
                                                     </div>
@@ -1205,93 +1058,296 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                         )}
                     </div>
 
-                    {/* 底部多行输入工作栏 */}
-                    <div className="p-3 sm:p-4 border-t border-(--border) bg-(--surface) shrink-0">
-                        <div
-                            className="rounded-2xl border border-(--border) bg-(--surface-sunken) focus-within:border-(--text) transition-colors p-2.5 sm:p-3">
-                            <textarea
-                                ref={textareaRef}
-                                rows={1}
-                                value={question}
-                                onChange={(e) => setQuestion(e.target.value)}
-                                onKeyDown={handleComposerKeyDown}
-                                disabled={streaming || selectedKbIds.size === 0}
-                                placeholder={
-                                    selectedKbIds.size === 0
-                                        ? '请先选择至少 1 份知识库文档后开始提问...'
-                                        : '基于已选知识库提问（Enter 发送，Shift + Enter 换行）...'
-                                }
-                                className="w-full resize-none bg-transparent text-sm text-(--text) placeholder:text-(--text-muted) focus:outline-none max-h-40 leading-relaxed disabled:opacity-60"
-                            />
-                            <div
-                                className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-(--border)">
-                                <span className="text-[11px] text-(--text-muted) truncate">
-                                    {selectedKbIds.size > 0
-                                        ? `已挂载 ${selectedKbIds.size} 份资料 · Enter 发送`
-                                        : '尚未选择检索范围'}
-                                </span>
-                                <Button
-                                    variant="ai"
-                                    size="sm"
-                                    loading={streaming}
-                                    disabled={!question.trim() || selectedKbIds.size === 0 || streaming}
-                                    onClick={() => void handleSubmitQuestion()}
-                                >
-                                    {!streaming && <ArrowUp className="w-3.5 h-3.5"/>}
-                                    {streaming ? '生成中...' : '发送'}
-                                </Button>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                {/* 右侧：桌面端知识库检索范围 */}
-                {rightPanelOpen && (
-                    <aside
-                        className="hidden xl:flex w-72 shrink-0 rounded-(--radius-lg) border border-(--border) bg-(--surface) shadow-(--shadow-sm) overflow-hidden flex-col">
-                        {renderKbSelectorContent()}
-                    </aside>
-                )}
-            </div>
-
-            {/* 移动端/中屏侧滑抽屉（会话历史 / 检索范围） */}
-            {mobileDrawer !== 'none' && (
-                <div className="fixed inset-0 z-(--z-drawer) xl:hidden">
-                    <button
-                        type="button"
-                        aria-label="关闭侧边抽屉"
-                        onClick={() => setMobileDrawer('none')}
-                        className="absolute inset-0 bg-(--scrim-default) backdrop-blur-[2px]"
-                    />
-                    <div
-                        className={`absolute top-0 bottom-0 w-[min(86vw,320px)] bg-(--surface) border-(--border) shadow-(--shadow-lg) flex flex-col ${
-                            mobileDrawer === 'sessions'
-                                ? 'left-0 border-r'
-                                : 'right-0 border-l'
-                        }`}
-                    >
-                        <div
-                            className="px-4 py-3 border-b border-(--border) flex items-center justify-between shrink-0">
-                            <span className="text-sm font-semibold text-(--text)">
-                                {mobileDrawer === 'sessions' ? '对话历史' : '选择检索范围'}
-                            </span>
-                            <button
-                                type="button"
-                                onClick={() => setMobileDrawer('none')}
-                                aria-label="关闭"
-                                className="p-1.5 rounded-full text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) cursor-pointer"
-                            >
-                                <X className="w-4 h-4"/>
-                            </button>
-                        </div>
-                        <div className="flex-1 min-h-0">
-                            {mobileDrawer === 'sessions'
-                                ? renderSessionsPanelContent()
-                                : renderKbSelectorContent()}
+                    {/* 底部居中悬浮输入区 */}
+                    <div className="pt-3 shrink-0">
+                        <div className="max-w-3xl mx-auto">
+                            {renderComposer('docked')}
                         </div>
                     </div>
                 </div>
             )}
+
+            {/* ==================== 3. 对话历史侧滑抽屉（按需呼出） ==================== */}
+            {historyDrawerOpen && (
+                <div className="fixed inset-0 z-(--z-drawer)">
+                    <button
+                        type="button"
+                        aria-label="关闭对话历史抽屉"
+                        onClick={() => setHistoryDrawerOpen(false)}
+                        className="absolute inset-0 bg-(--scrim-default) backdrop-blur-[2px]"
+                    />
+                    <aside
+                        className="absolute left-0 top-0 bottom-0 w-[min(88vw,340px)] bg-(--surface) border-r border-(--border) shadow-(--shadow-lg) flex flex-col">
+                        <div
+                            className="px-4 py-3.5 border-b border-(--border) flex items-center justify-between gap-2 shrink-0">
+                            <div className="flex items-center gap-2">
+                                <History className="w-4 h-4 text-(--text)"/>
+                                <h2 className="text-sm font-semibold text-(--text)">对话历史</h2>
+                                <span className="font-mono text-xs tabular-nums text-(--text-muted)">
+                                    {sessions.length}
+                                </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <Button
+                                    variant="primary"
+                                    size="sm"
+                                    disabled={streaming}
+                                    onClick={handleNewSession}
+                                >
+                                    <Plus className="w-3.5 h-3.5"/>
+                                    新对话
+                                </Button>
+                                <button
+                                    type="button"
+                                    onClick={() => setHistoryDrawerOpen(false)}
+                                    aria-label="关闭"
+                                    className="p-1.5 rounded-full text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) cursor-pointer"
+                                >
+                                    <X className="w-4 h-4"/>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="p-3 border-b border-(--border) shrink-0">
+                            <div className="relative">
+                                <Search
+                                    className="w-3.5 h-3.5 text-(--text-muted) absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"/>
+                                <input
+                                    type="text"
+                                    value={sessionQuery}
+                                    onChange={(e) => setSessionQuery(e.target.value)}
+                                    placeholder="搜索对话标题或知识库..."
+                                    aria-label="搜索历史对话"
+                                    className="w-full h-8 pl-8 pr-7 rounded-lg text-xs bg-(--surface-sunken) border border-(--border) text-(--text) placeholder:text-(--text-muted) focus:outline-none focus:border-(--text) transition-colors"
+                                />
+                                {sessionQuery && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSessionQuery('')}
+                                        aria-label="清空搜索"
+                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text) cursor-pointer"
+                                    >
+                                        <X className="w-3 h-3"/>
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+                            {loadingSessions ? (
+                                <div className="space-y-2 animate-pulse">
+                                    {[0, 1, 2, 3].map((i) => (
+                                        <div key={i} className="h-16 rounded-xl bg-(--skeleton-bg)"/>
+                                    ))}
+                                </div>
+                            ) : sessionBuckets.pinned.length === 0 && sessionBuckets.recent.length === 0 ? (
+                                <div className="py-12 text-center space-y-2">
+                                    <MessageSquare className="w-7 h-7 mx-auto text-(--text-disabled)"/>
+                                    <p className="text-xs text-(--text-muted)">
+                                        {sessionQuery ? '未找到匹配的历史对话' : '暂无历史对话记录'}
+                                    </p>
+                                </div>
+                            ) : (
+                                <>
+                                    {sessionBuckets.pinned.length > 0 && (
+                                        <div className="space-y-1.5">
+                                            <div
+                                                className="px-1 text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">
+                                                置顶对话
+                                            </div>
+                                            {sessionBuckets.pinned.map(renderSessionRow)}
+                                        </div>
+                                    )}
+                                    {sessionBuckets.recent.length > 0 && (
+                                        <div className="space-y-1.5">
+                                            {sessionBuckets.pinned.length > 0 && (
+                                                <div
+                                                    className="px-1 text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">
+                                                    近期对话
+                                                </div>
+                                            )}
+                                            {sessionBuckets.recent.map(renderSessionRow)}
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    </aside>
+                </div>
+            )}
+
+            {/* ==================== 4. 知识来源选择弹窗（宽敞 2 列分组） ==================== */}
+            <Modal
+                open={sourcesModalOpen}
+                onClose={() => setSourcesModalOpen(false)}
+                title="选择知识检索来源"
+                description="可自由勾选 1 份或多份已向量化文档，AI 将联合检索相关切片回答你的问题"
+                maxWidthClassName="max-w-2xl"
+                footer={
+                    <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                        <div className="text-xs text-(--text-muted) font-mono tabular-nums">
+                            已选 <strong className="text-(--text)">{selectedKbs.length}</strong> 份文档 · 共{' '}
+                            <strong className="text-(--text)">{selectedTotalChunks.toLocaleString()}</strong> 个向量切片
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Button variant="secondary" size="sm" onClick={onUpload}>
+                                <Upload className="w-3.5 h-3.5"/>
+                                上传新文档
+                            </Button>
+                            <Button variant="primary" size="sm" onClick={() => setSourcesModalOpen(false)}>
+                                完成选择
+                            </Button>
+                        </div>
+                    </div>
+                }
+            >
+                <div className="space-y-4">
+                    {/* 搜索 + 排序 + 全选 */}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative flex-1 min-w-[200px]">
+                            <Search
+                                className="w-3.5 h-3.5 text-(--text-muted) absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"/>
+                            <input
+                                type="text"
+                                value={kbKeyword}
+                                onChange={(e) => setKbKeyword(e.target.value)}
+                                placeholder="按名称、文件名或分类筛选..."
+                                aria-label="筛选知识来源"
+                                className="w-full h-9 pl-8 pr-7 rounded-xl text-xs bg-(--surface-sunken) border border-(--border) text-(--text) placeholder:text-(--text-muted) focus:outline-none focus:border-(--text) transition-colors"
+                            />
+                            {kbKeyword && (
+                                <button
+                                    type="button"
+                                    onClick={() => setKbKeyword('')}
+                                    aria-label="清空筛选"
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text) cursor-pointer"
+                                >
+                                    <X className="w-3.5 h-3.5"/>
+                                </button>
+                            )}
+                        </div>
+
+                        <select
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value as SortOption)}
+                            aria-label="排序方式"
+                            className="h-9 px-3 rounded-xl text-xs font-medium bg-(--surface-sunken) border border-(--border) text-(--text-subtle) focus:outline-none cursor-pointer"
+                        >
+                            <option value="time">最新上传</option>
+                            <option value="question">常问优先</option>
+                            <option value="access">访问最多</option>
+                            <option value="size">体积最大</option>
+                        </select>
+
+                        {knowledgeBases.length > 0 && (
+                            <Button variant="secondary" size="sm" onClick={handleSelectAllKbs}>
+                                {selectedKbIds.size === knowledgeBases.length ? '全部取消' : '全选全部'}
+                            </Button>
+                        )}
+                    </div>
+
+                    {/* 分类 2 列网格选择 */}
+                    {loadingList ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 animate-pulse">
+                            {[0, 1, 2, 3].map((i) => (
+                                <div key={i} className="h-16 rounded-xl bg-(--skeleton-bg)"/>
+                            ))}
+                        </div>
+                    ) : knowledgeBases.length === 0 ? (
+                        <div className="py-10 text-center space-y-3">
+                            <BookOpen className="w-8 h-8 mx-auto text-(--text-disabled)"/>
+                            <p className="text-sm text-(--text-muted)">暂无已就绪的知识库文档</p>
+                        </div>
+                    ) : groupedKnowledgeBases.length === 0 ? (
+                        <div className="py-10 text-center space-y-2">
+                            <p className="text-xs text-(--text-muted)">没有匹配的知识库文档</p>
+                            <Button variant="ghost" size="sm" onClick={() => setKbKeyword('')}>
+                                清空搜索条件
+                            </Button>
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            {groupedKnowledgeBases.map((group) => {
+                                const allInGroupChecked = group.items.every((item) =>
+                                    selectedKbIds.has(item.id)
+                                );
+                                return (
+                                    <div key={group.name} className="space-y-2">
+                                        <div className="flex items-center justify-between px-0.5">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs font-semibold text-(--text)">
+                                                    {group.name}
+                                                </span>
+                                                <Badge variant="neutral" className="font-mono tabular-nums">
+                                                    {group.items.length}
+                                                </Badge>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleToggleCategoryAll(group.items)}
+                                                className="text-xs font-medium text-(--text-subtle) hover:text-(--text) cursor-pointer"
+                                            >
+                                                {allInGroupChecked ? '取消本类' : '全选本类'}
+                                            </button>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            {group.items.map((kb) => {
+                                                const checked = selectedKbIds.has(kb.id);
+                                                const formatInfo = getFileFormatInfo(
+                                                    kb.originalFilename,
+                                                    kb.contentType
+                                                );
+                                                return (
+                                                    <button
+                                                        key={kb.id}
+                                                        type="button"
+                                                        onClick={() => handleToggleKb(kb.id)}
+                                                        className={`text-left p-3 rounded-xl border transition-all flex items-start gap-2.5 cursor-pointer ${
+                                                            checked
+                                                                ? 'border-(--text) bg-(--surface-sunken)'
+                                                                : 'border-(--border) bg-(--surface) hover:border-(--border-color-strong) hover:bg-(--surface-sunken)'
+                                                        }`}
+                                                    >
+                                                        <span
+                                                            className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center shrink-0 border transition-colors ${
+                                                                checked
+                                                                    ? 'bg-(--primary) border-(--primary) text-(--on-primary)'
+                                                                    : 'border-(--border-color-strong) bg-(--surface)'
+                                                            }`}
+                                                        >
+                                                            {checked && <Check className="w-3 h-3"/>}
+                                                        </span>
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span
+                                                                    className={`px-1 py-0.2 rounded text-[9px] font-mono font-bold border shrink-0 ${FORMAT_TONE_CLASS[formatInfo.tone]}`}
+                                                                >
+                                                                    {formatInfo.ext}
+                                                                </span>
+                                                                <span
+                                                                    className="text-xs font-semibold text-(--text) truncate">
+                                                                    {kb.name}
+                                                                </span>
+                                                            </div>
+                                                            <div
+                                                                className="flex items-center gap-2 mt-1 text-[11px] font-mono tabular-nums text-(--text-muted)">
+                                                                <span>{kb.chunkCount > 0 ? `${kb.chunkCount} 切片` : '已索引'}</span>
+                                                                <span>·</span>
+                                                                <span>{formatBytes(kb.fileSize)}</span>
+                                                            </div>
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            </Modal>
 
             {/* 删除会话确认弹窗 */}
             <DeleteConfirmDialog
@@ -1305,7 +1361,7 @@ export default function KnowledgeBaseQueryPage({onBack, onUpload}: KnowledgeBase
                 }}
             />
 
-            {/* 编辑会话标题弹窗 */}
+            {/* 重命名会话弹窗 */}
             <Modal
                 open={editingSessionTitle !== null}
                 onClose={() => {
