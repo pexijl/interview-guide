@@ -6,6 +6,7 @@ import {
     useCallback,
     useEffect,
     useMemo,
+    useRef,
     useState,
 } from 'react';
 import {Link, Outlet, useLocation, useNavigate} from 'react-router-dom';
@@ -30,7 +31,9 @@ import {
 } from 'lucide-react';
 import {type Density, useTheme} from '../hooks/useTheme';
 import {useAuth} from '../context/AuthContext';
+import {KnowledgeQaSidebarProvider} from '../context/KnowledgeQaSidebarContext';
 import UnifiedInterviewModal, {type UnifiedInterviewConfig} from './UnifiedInterviewModal';
+import KnowledgeQaSidebar from './KnowledgeQaSidebar';
 import {ROUTES} from '../constants/routes';
 import PageLoading from './PageLoading.tsx';
 import {
@@ -128,6 +131,10 @@ function isNavActive(currentPath: string, itemPath: string): boolean {
     return currentPath.startsWith(itemPath);
 }
 
+function isKnowledgeQaPath(pathname: string): boolean {
+    return pathname === '/knowledgebase/chat' || pathname.startsWith('/knowledgebase/chat/');
+}
+
 export default function Layout() {
     const {pathname} = useLocation();
     const navigate = useNavigate();
@@ -138,6 +145,11 @@ export default function Layout() {
         typeof window === 'undefined' ? false : readSidebarCollapsed(window.localStorage),
     );
     const [tooltip, setTooltip] = useState<SidebarTooltipState | null>(null);
+
+    const isKnowledgeQaRoute = isKnowledgeQaPath(pathname);
+    const lastNonQaPathRef = useRef<string>(isKnowledgeQaRoute ? ROUTES.home : pathname);
+    const prevIsQaRouteRef = useRef<boolean>(isKnowledgeQaRoute);
+    const desktopQaSearchRef = useRef<HTMLInputElement>(null);
 
     const [interviewModalPreset, setInterviewModalPreset] = useState<{
         defaultMode: 'text' | 'voice';
@@ -163,10 +175,48 @@ export default function Layout() {
         });
     }, []);
 
+    const expandAndFocusQaSearch = useCallback(() => {
+        setTooltip(null);
+        setDesktopCollapsed(false);
+        if (typeof window !== 'undefined') {
+            writeSidebarCollapsed(window.localStorage, false);
+            window.setTimeout(() => {
+                desktopQaSearchRef.current?.focus();
+            }, 220);
+        }
+    }, []);
+
+    const handleBackToWorkspace = useCallback(() => {
+        setTooltip(null);
+        navigate(lastNonQaPathRef.current || ROUTES.home);
+    }, [navigate]);
+
+    const openMobileDrawer = useCallback(() => {
+        setMobileMenuOpen(true);
+    }, []);
+
+    const closeMobileDrawer = useCallback(() => {
+        setMobileMenuOpen(false);
+    }, []);
+
     useEffect(() => {
         setMobileMenuOpen(false);
         setTooltip(null);
-    }, [pathname]);
+
+        if (!isKnowledgeQaRoute) {
+            lastNonQaPathRef.current = pathname;
+        } else if (!prevIsQaRouteRef.current) {
+            // 从主菜单进入「知识问答」时，若桌面侧边栏处于折叠态则自动展开以完整呈现 AI 对话侧边栏滑入
+            setDesktopCollapsed((prev) => {
+                if (!prev) return prev;
+                if (typeof window !== 'undefined') {
+                    writeSidebarCollapsed(window.localStorage, false);
+                }
+                return false;
+            });
+        }
+        prevIsQaRouteRef.current = isKnowledgeQaRoute;
+    }, [pathname, isKnowledgeQaRoute]);
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
@@ -274,7 +324,7 @@ export default function Layout() {
     const userName = user?.username ?? '未登录';
     const userRoleLabel = isAdmin ? '管理员 · ADMIN' : '个人 · USER';
 
-    const renderSidebarContent = (collapsed: boolean) => (
+    const renderPrimarySidebarContent = (collapsed: boolean) => (
         <>
             {/* 品牌头 & 折叠切换 */}
             <div
@@ -478,7 +528,7 @@ export default function Layout() {
                 </div>
             ) : (
                 <div className="p-3 border-t border-(--border) space-y-2 shrink-0">
-                    <div className="flex items-center gap-2.5 px-2 py-1.5">
+                    <div className="flex items-center gap-2.5 px-2 py-1">
                         <div
                             className="w-7 h-7 rounded-full bg-(--primary) text-(--on-primary) text-xs font-semibold flex items-center justify-center shrink-0">
                             {userInitial}
@@ -529,109 +579,169 @@ export default function Layout() {
         </>
     );
 
-    return (
-        <div
-            data-sidebar-collapsed={desktopCollapsed ? 'true' : 'false'}
-            className="min-h-screen bg-(--bg) text-(--text) flex flex-col lg:flex-row"
-        >
-            {/* 移动端毛玻璃顶栏（< 1024px） */}
-            <header
-                className="lg:hidden sticky top-0 z-(--z-sticky) h-(--size-header) px-4 flex items-center justify-between border-b border-(--border) ui-material">
-                <button
-                    type="button"
-                    onClick={() => setMobileMenuOpen(true)}
-                    aria-label="打开导航菜单"
-                    className="p-2 -ml-2 rounded-full text-(--text) hover:bg-(--surface-sunken) cursor-pointer"
-                >
-                    <Menu className="w-5 h-5"/>
-                </button>
-                <Link to={ROUTES.home} className="inline-flex items-center gap-2 text-sm font-semibold">
-                    <span
-                        aria-hidden="true"
-                        className="w-2 h-2 rounded-full"
-                        style={{background: 'var(--gradient-ai)'}}
-                    />
-                    <span>IntGuide</span>
-                </Link>
-                <button
-                    type="button"
-                    onClick={toggleTheme}
-                    aria-label="切换主题"
-                    className="p-2 -mr-2 rounded-full text-(--text-muted) hover:text-(--text) cursor-pointer"
-                >
-                    {theme === 'dark' ? <Sun className="w-4 h-4"/> : <Moon className="w-4 h-4"/>}
-                </button>
-            </header>
-
-            {/* 桌面端固定侧边栏（支持展开 / 折叠 Icon Rail 切换） */}
-            <aside
-                aria-label="应用侧边栏"
+    const renderDualTrackSidebar = (collapsed: boolean, isDesktop: boolean) => (
+        <div className="relative flex-1 overflow-hidden">
+            {/* Layer 1: 主导航侧边栏（进入知识问答时向左滑出） */}
+            <div
+                aria-hidden={isKnowledgeQaRoute}
+                inert={isKnowledgeQaRoute || undefined}
+                data-sidebar-panel="workspace"
                 className={[
-                    'hidden lg:flex fixed left-0 top-0 z-(--z-sticky) h-screen bg-(--surface) border-r border-(--border) flex-col transition-[width] duration-200 ease-(--ease-standard)',
-                    desktopCollapsed ? 'w-(--size-sidebar-collapsed)' : 'w-(--size-sidebar)',
+                    'absolute inset-0 flex flex-col transition-[transform,opacity] duration-300 ease-(--ease-standard)',
+                    isKnowledgeQaRoute
+                        ? '-translate-x-full opacity-0 pointer-events-none'
+                        : 'translate-x-0 opacity-100 pointer-events-auto',
                 ].join(' ')}
             >
-                {renderSidebarContent(desktopCollapsed)}
-            </aside>
+                {renderPrimarySidebarContent(collapsed)}
+            </div>
 
-            {/* 桌面端折叠态悬浮标签（固定层渲染，避免被 nav 滚动容器裁剪） */}
-            {desktopCollapsed && tooltip && (
-                <div
-                    role="tooltip"
-                    style={{top: tooltip.top, left: tooltip.left}}
-                    className="hidden lg:flex fixed z-(--z-tooltip) pointer-events-none -translate-y-1/2 items-center gap-2 px-2.5 py-1.5 rounded-sm bg-(--surface-inverse) text-(--text-inverse) text-xs font-medium shadow-(--shadow-md) whitespace-nowrap"
-                >
-                    <span>{tooltip.label}</span>
-                    {tooltip.hint && (
-                        <span className="text-[11px] opacity-70 font-normal">
-                            {tooltip.hint}
-                        </span>
-                    )}
-                </div>
-            )}
-
-            {/* 移动端抽屉侧边栏（始终展开态） */}
-            {mobileMenuOpen && (
-                <>
-                    <div
-                        aria-hidden="true"
-                        className="lg:hidden fixed inset-0 z-(--z-overlay) bg-(--scrim-default)"
-                        onClick={() => setMobileMenuOpen(false)}
-                    />
-                    <aside
-                        aria-label="移动端导航菜单"
-                        className="lg:hidden fixed left-0 top-0 z-(--z-drawer) w-(--size-sidebar) h-screen bg-(--surface) border-r border-(--border) flex flex-col shadow-(--shadow-lg)">
-                        {renderSidebarContent(false)}
-                    </aside>
-                </>
-            )}
-
-            {/* 主内容区 */}
-            <main
+            {/* Layer 2: 知识问答专属 AI 侧边栏（进入知识问答时从右滑入） */}
+            <div
+                aria-hidden={!isKnowledgeQaRoute}
+                inert={!isKnowledgeQaRoute || undefined}
+                data-sidebar-panel="knowledge-qa"
                 className={[
-                    'flex-1 min-h-screen px-4 py-6 sm:px-6 lg:px-10 lg:py-8 overflow-x-hidden transition-[margin-left] duration-200 ease-(--ease-standard)',
-                    desktopCollapsed ? 'lg:ml-(--size-sidebar-collapsed)' : 'lg:ml-(--size-sidebar)',
+                    'absolute inset-0 flex flex-col transition-[transform,opacity] duration-300 ease-(--ease-standard)',
+                    isKnowledgeQaRoute
+                        ? 'translate-x-0 opacity-100 pointer-events-auto'
+                        : 'translate-x-full opacity-0 pointer-events-none',
                 ].join(' ')}
             >
-                <div className="mx-auto w-full max-w-(--container-page)">
-                    <Suspense fallback={<PageLoading/>}>
-                        <Outlet context={{openInterviewModalWithResume}}/>
-                    </Suspense>
-                </div>
-            </main>
-
-            {/* 统一面试弹窗（保留现有 Outlet Context 契约，Milestone 4/5 再统一迁移） */}
-            <UnifiedInterviewModal
-                isOpen={interviewModalPreset !== null}
-                onClose={() => setInterviewModalPreset(null)}
-                onStart={handleInterviewStart}
-                defaultMode={interviewModalPreset?.defaultMode || 'text'}
-                defaultResumeId={interviewModalPreset?.defaultResumeId}
-                hideModeSwitch={interviewModalPreset?.defaultResumeId == null}
-                title={interviewModalPreset?.title || '开始模拟面试'}
-                subtitle={interviewModalPreset?.subtitle || '选择面试模式和主题，快速开始'}
-                startButtonText={interviewModalPreset?.startButtonText || '开始面试'}
-            />
+                <KnowledgeQaSidebar
+                    collapsed={collapsed}
+                    shortcutHint={shortcutHint}
+                    theme={theme}
+                    density={density}
+                    densityLabel={DENSITY_LABEL[density]}
+                    userInitial={userInitial}
+                    userName={userName}
+                    userRoleLabel={userRoleLabel}
+                    isAdmin={isAdmin}
+                    searchInputRef={isDesktop ? desktopQaSearchRef : undefined}
+                    onBackToWorkspace={handleBackToWorkspace}
+                    onToggleDesktopCollapsed={toggleDesktopCollapsed}
+                    onExpandAndFocusSearch={expandAndFocusQaSearch}
+                    onCloseMobileMenu={closeMobileDrawer}
+                    onToggleTheme={toggleTheme}
+                    onCycleDensity={cycleDensity}
+                    onLogout={() => logout()}
+                    onShowTooltip={showCollapsedTooltip}
+                    onClearTooltip={clearTooltip}
+                />
+            </div>
         </div>
+    );
+
+    return (
+        <KnowledgeQaSidebarProvider
+            onOpenMobileDrawer={openMobileDrawer}
+            onCloseMobileDrawer={closeMobileDrawer}
+        >
+            <div
+                data-sidebar-collapsed={desktopCollapsed ? 'true' : 'false'}
+                data-sidebar-mode={isKnowledgeQaRoute ? 'knowledge-qa' : 'workspace'}
+                className="min-h-screen bg-(--bg) text-(--text) flex flex-col lg:flex-row"
+            >
+                {/* 移动端毛玻璃顶栏（< 1024px） */}
+                <header
+                    className="lg:hidden sticky top-0 z-(--z-sticky) h-(--size-header) px-4 flex items-center justify-between border-b border-(--border) ui-material">
+                    <button
+                        type="button"
+                        onClick={() => setMobileMenuOpen(true)}
+                        aria-label={isKnowledgeQaRoute ? '打开对话侧边栏' : '打开导航菜单'}
+                        className="p-2 -ml-2 rounded-full text-(--text) hover:bg-(--surface-sunken) cursor-pointer"
+                    >
+                        <Menu className="w-5 h-5"/>
+                    </button>
+                    <Link to={ROUTES.home} className="inline-flex items-center gap-2 text-sm font-semibold">
+                        <span
+                            aria-hidden="true"
+                            className="w-2 h-2 rounded-full"
+                            style={{background: 'var(--gradient-ai)'}}
+                        />
+                        <span>{isKnowledgeQaRoute ? '知识问答' : 'IntGuide'}</span>
+                    </Link>
+                    <button
+                        type="button"
+                        onClick={toggleTheme}
+                        aria-label="切换主题"
+                        className="p-2 -mr-2 rounded-full text-(--text-muted) hover:text-(--text) cursor-pointer"
+                    >
+                        {theme === 'dark' ? <Sun className="w-4 h-4"/> : <Moon className="w-4 h-4"/>}
+                    </button>
+                </header>
+
+                {/* 桌面端固定侧边栏（双轨滑动切换 + 展开 / 折叠 Icon Rail） */}
+                <aside
+                    aria-label="应用侧边栏"
+                    className={[
+                        'hidden lg:flex fixed left-0 top-0 z-(--z-sticky) h-screen bg-(--surface) border-r border-(--border) flex-col transition-[width] duration-200 ease-(--ease-standard)',
+                        desktopCollapsed ? 'w-(--size-sidebar-collapsed)' : 'w-(--size-sidebar)',
+                    ].join(' ')}
+                >
+                    {renderDualTrackSidebar(desktopCollapsed, true)}
+                </aside>
+
+                {/* 桌面端折叠态悬浮标签（固定层渲染，避免被 nav 滚动容器裁剪） */}
+                {desktopCollapsed && tooltip && (
+                    <div
+                        role="tooltip"
+                        style={{top: tooltip.top, left: tooltip.left}}
+                        className="hidden lg:flex fixed z-(--z-tooltip) pointer-events-none -translate-y-1/2 items-center gap-2 px-2.5 py-1.5 rounded-sm bg-(--surface-inverse) text-(--text-inverse) text-xs font-medium shadow-(--shadow-md) whitespace-nowrap"
+                    >
+                        <span>{tooltip.label}</span>
+                        {tooltip.hint && (
+                            <span className="text-[11px] opacity-70 font-normal">
+                                {tooltip.hint}
+                            </span>
+                        )}
+                    </div>
+                )}
+
+                {/* 移动端抽屉侧边栏（始终展开态，同步双轨切换） */}
+                {mobileMenuOpen && (
+                    <>
+                        <div
+                            aria-hidden="true"
+                            className="lg:hidden fixed inset-0 z-(--z-overlay) bg-(--scrim-default)"
+                            onClick={() => setMobileMenuOpen(false)}
+                        />
+                        <aside
+                            aria-label="移动端导航菜单"
+                            className="lg:hidden fixed left-0 top-0 z-(--z-drawer) w-(--size-sidebar) h-screen bg-(--surface) border-r border-(--border) flex flex-col shadow-(--shadow-lg)">
+                            {renderDualTrackSidebar(false, false)}
+                        </aside>
+                    </>
+                )}
+
+                {/* 主内容区 */}
+                <main
+                    className={[
+                        'flex-1 min-h-screen px-4 py-6 sm:px-6 lg:px-10 lg:py-8 overflow-x-hidden transition-[margin-left] duration-200 ease-(--ease-standard)',
+                        desktopCollapsed ? 'lg:ml-(--size-sidebar-collapsed)' : 'lg:ml-(--size-sidebar)',
+                    ].join(' ')}
+                >
+                    <div className="mx-auto w-full max-w-(--container-page)">
+                        <Suspense fallback={<PageLoading/>}>
+                            <Outlet context={{openInterviewModalWithResume}}/>
+                        </Suspense>
+                    </div>
+                </main>
+
+                {/* 统一面试弹窗（保留现有 Outlet Context 契约，Milestone 4/5 再统一迁移） */}
+                <UnifiedInterviewModal
+                    isOpen={interviewModalPreset !== null}
+                    onClose={() => setInterviewModalPreset(null)}
+                    onStart={handleInterviewStart}
+                    defaultMode={interviewModalPreset?.defaultMode || 'text'}
+                    defaultResumeId={interviewModalPreset?.defaultResumeId}
+                    hideModeSwitch={interviewModalPreset?.defaultResumeId == null}
+                    title={interviewModalPreset?.title || '开始模拟面试'}
+                    subtitle={interviewModalPreset?.subtitle || '选择面试模式和主题，快速开始'}
+                    startButtonText={interviewModalPreset?.startButtonText || '开始面试'}
+                />
+            </div>
+        </KnowledgeQaSidebarProvider>
     );
 }

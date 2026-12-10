@@ -11,6 +11,12 @@ export interface SessionBuckets {
     recent: RagChatSessionListItem[];
 }
 
+export interface SessionTimelineSection {
+    id: 'pinned' | 'today' | 'week' | 'older';
+    label: string;
+    items: RagChatSessionListItem[];
+}
+
 export interface StarterPrompt {
     title: string;
     prompt: string;
@@ -97,6 +103,38 @@ export function splitAndFilterSessions(
     const recent = filtered.filter((s) => !s.isPinned).sort(byUpdatedDesc);
 
     return {pinned, recent};
+}
+
+export function groupSessionsByRecency(
+    sessions: RagChatSessionListItem[],
+    query: string,
+    now: Date = new Date(),
+): SessionTimelineSection[] {
+    const {pinned, recent} = splitAndFilterSessions(sessions, query);
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const sevenDaysAgo = startOfToday - 6 * 86_400_000;
+
+    const today: RagChatSessionListItem[] = [];
+    const week: RagChatSessionListItem[] = [];
+    const older: RagChatSessionListItem[] = [];
+
+    for (const session of recent) {
+        const ts = new Date(session.updatedAt).getTime();
+        if (Number.isNaN(ts) || ts < sevenDaysAgo) {
+            older.push(session);
+        } else if (ts >= startOfToday) {
+            today.push(session);
+        } else {
+            week.push(session);
+        }
+    }
+
+    const sections: SessionTimelineSection[] = [];
+    if (pinned.length > 0) sections.push({id: 'pinned', label: '置顶', items: pinned});
+    if (today.length > 0) sections.push({id: 'today', label: '今天', items: today});
+    if (week.length > 0) sections.push({id: 'week', label: '近 7 天', items: week});
+    if (older.length > 0) sections.push({id: 'older', label: '更早', items: older});
+    return sections;
 }
 
 export function buildStarterPrompts(selectedKbNames: string[]): StarterPrompt[] {

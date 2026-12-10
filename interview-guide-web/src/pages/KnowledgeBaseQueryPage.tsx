@@ -12,18 +12,17 @@ import {
     History,
     Layers,
     Loader2,
-    MessageSquare,
     Pin,
     Plus,
     Search,
     SlidersHorizontal,
     Sparkles,
-    Trash2,
     Upload,
     X,
 } from 'lucide-react';
 import {knowledgeBaseApi, type KnowledgeBaseItem, type SortOption} from '../api/knowledgebase';
 import {ragChatApi, type RagChatSessionListItem} from '../api/ragChat';
+import {useKnowledgeQaSidebar} from '../context/KnowledgeQaSidebarContext';
 import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
 import CodeBlock from '../components/CodeBlock';
 import {Badge, Button, Input, Modal, useToast} from '../components/ui';
@@ -64,6 +63,7 @@ function formatMessageTime(date: Date): string {
 
 export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPageProps) {
     const toast = useToast();
+    const {setBridge, openMobileDrawer} = useKnowledgeQaSidebar();
 
     // 知识库列表与选择
     const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBaseItem[]>([]);
@@ -73,13 +73,11 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
     const [sortBy, setSortBy] = useState<SortOption>('time');
     const autoSelectedRef = useRef(false);
 
-    // 抽屉与弹窗状态
-    const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
+    // 知识来源弹窗状态
     const [sourcesModalOpen, setSourcesModalOpen] = useState(false);
 
     // 会话状态
     const [sessions, setSessions] = useState<RagChatSessionListItem[]>([]);
-    const [sessionQuery, setSessionQuery] = useState('');
     const [currentSessionId, setCurrentSessionId] = useState<number | null>(null);
     const [currentSessionTitle, setCurrentSessionTitle] = useState('');
     const [loadingSessions, setLoadingSessions] = useState(false);
@@ -139,16 +137,6 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         };
     }, [loadKnowledgeBases, loadSessions]);
 
-    // Escape 关闭历史抽屉
-    useEffect(() => {
-        if (!historyDrawerOpen) return;
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setHistoryDrawerOpen(false);
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [historyDrawerOpen]);
-
     // 输入框高度自适应
     useEffect(() => {
         const el = textareaRef.current;
@@ -169,8 +157,8 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
     );
 
     const sessionBuckets = useMemo(
-        () => splitAndFilterSessions(sessions, sessionQuery),
-        [sessions, sessionQuery]
+        () => splitAndFilterSessions(sessions, ''),
+        [sessions]
     );
 
     const recentQuickSessions = useMemo(
@@ -248,19 +236,17 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         void syncSessionKbs(nextSet);
     };
 
-    const handleNewSession = () => {
+    const handleNewSession = useCallback(() => {
         if (streaming) return;
         setCurrentSessionId(null);
         setCurrentSessionTitle('');
         setMessages([]);
-        setHistoryDrawerOpen(false);
         window.setTimeout(() => textareaRef.current?.focus(), 30);
-    };
+    }, [streaming]);
 
-    const handleLoadSession = async (sessionId: number) => {
+    const handleLoadSession = useCallback(async (sessionId: number) => {
         if (streaming) return;
         setLoadingSessionDetail(true);
-        setHistoryDrawerOpen(false);
         try {
             const detail = await ragChatApi.getSessionDetail(sessionId);
             setCurrentSessionId(detail.id);
@@ -280,7 +266,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         } finally {
             setLoadingSessionDetail(false);
         }
-    };
+    }, [streaming, toast]);
 
     const handleDeleteSession = async () => {
         if (!sessionDeleteConfirm) return;
@@ -303,10 +289,10 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         }
     };
 
-    const handleEditSessionTitle = (sessionId: number, currentTitle: string) => {
+    const handleEditSessionTitle = useCallback((sessionId: number, currentTitle: string) => {
         setEditingSessionTitle({id: sessionId, title: currentTitle});
         setNewSessionTitle(currentTitle);
-    };
+    }, []);
 
     const handleSaveSessionTitle = async (e?: React.SubmitEvent) => {
         e?.preventDefault();
@@ -330,8 +316,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         }
     };
 
-    const handleTogglePin = async (sessionId: number, e: React.MouseEvent) => {
-        e.stopPropagation();
+    const handleTogglePin = useCallback(async (sessionId: number) => {
         try {
             await ragChatApi.togglePin(sessionId);
             await loadSessions();
@@ -339,7 +324,53 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
             console.error('切换置顶状态失败', err);
             toast.error('切换置顶失败');
         }
-    };
+    }, [loadSessions, toast]);
+
+    const handleRequestDeleteSession = useCallback((sessionId: number, title: string) => {
+        setSessionDeleteConfirm({id: sessionId, title});
+    }, []);
+
+    const handleOpenSourcesModal = useCallback(() => {
+        setSourcesModalOpen(true);
+    }, []);
+
+    // 将会话状态与动作同步给左侧 AI 对话侧边栏
+    useEffect(() => {
+        setBridge({
+            sessions,
+            loadingSessions,
+            currentSessionId,
+            streaming,
+            selectedKbCount: selectedKbIds.size,
+            totalKbCount: knowledgeBases.length,
+            onNewSession: handleNewSession,
+            onSelectSession: (id) => {
+                void handleLoadSession(id);
+            },
+            onTogglePin: (id) => {
+                void handleTogglePin(id);
+            },
+            onRenameSession: handleEditSessionTitle,
+            onDeleteSession: handleRequestDeleteSession,
+            onOpenSourcesModal: handleOpenSourcesModal,
+            onUpload,
+        });
+    }, [
+        setBridge,
+        sessions,
+        loadingSessions,
+        currentSessionId,
+        streaming,
+        selectedKbIds.size,
+        knowledgeBases.length,
+        handleNewSession,
+        handleLoadSession,
+        handleTogglePin,
+        handleEditSessionTitle,
+        handleRequestDeleteSession,
+        handleOpenSourcesModal,
+        onUpload,
+    ]);
 
     const handleCopyMessage = async (content: string, index: number) => {
         try {
@@ -551,111 +582,16 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         );
     };
 
-    const renderSessionRow = (session: RagChatSessionListItem) => {
-        const isActive = currentSessionId === session.id;
-        return (
-            <div
-                key={session.id}
-                onClick={() => void handleLoadSession(session.id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        void handleLoadSession(session.id);
-                    }
-                }}
-                className={`group rounded-xl p-3 border transition-all cursor-pointer ${
-                    isActive
-                        ? 'bg-(--surface-sunken) border-(--text)'
-                        : 'bg-(--surface) border-transparent hover:bg-(--surface-sunken) hover:border-(--border)'
-                }`}
-            >
-                <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                            {session.isPinned && (
-                                <Pin className="w-3 h-3 text-(--text) fill-current shrink-0"/>
-                            )}
-                            <p className="text-xs font-semibold text-(--text) truncate">
-                                {session.title}
-                            </p>
-                        </div>
-                        {session.knowledgeBaseNames && session.knowledgeBaseNames.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                                {session.knowledgeBaseNames.slice(0, 2).map((kbName) => (
-                                    <span
-                                        key={kbName}
-                                        className="px-1.5 py-0.5 rounded bg-(--surface-sunken) border border-(--border) text-[10px] text-(--text-subtle) truncate max-w-[130px]"
-                                    >
-                                        {kbName}
-                                    </span>
-                                ))}
-                                {session.knowledgeBaseNames.length > 2 && (
-                                    <span className="text-[10px] font-mono text-(--text-muted)">
-                                        +{session.knowledgeBaseNames.length - 2}
-                                    </span>
-                                )}
-                            </div>
-                        )}
-                        <p className="text-[11px] font-mono tabular-nums text-(--text-muted) mt-1.5">
-                            {session.messageCount} 条消息 · {formatRelativeTime(session.updatedAt)}
-                        </p>
-                    </div>
-
-                    <div
-                        className={`flex items-center gap-0.5 shrink-0 transition-opacity ${
-                            isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
-                        }`}
-                    >
-                        <button
-                            type="button"
-                            onClick={(e) => void handleTogglePin(session.id, e)}
-                            aria-label={session.isPinned ? '取消置顶' : '置顶对话'}
-                            title={session.isPinned ? '取消置顶' : '置顶'}
-                            className="p-1.5 rounded-md text-(--text-muted) hover:text-(--text) hover:bg-(--surface) cursor-pointer"
-                        >
-                            <Pin className={`w-3.5 h-3.5 ${session.isPinned ? 'fill-current text-(--text)' : ''}`}/>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                handleEditSessionTitle(session.id, session.title);
-                            }}
-                            aria-label="重命名对话"
-                            title="重命名"
-                            className="p-1.5 rounded-md text-(--text-muted) hover:text-(--text) hover:bg-(--surface) cursor-pointer"
-                        >
-                            <Edit3 className="w-3.5 h-3.5"/>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                setSessionDeleteConfirm({id: session.id, title: session.title});
-                            }}
-                            aria-label="删除对话"
-                            title="删除"
-                            className="p-1.5 rounded-md text-(--text-muted) hover:text-(--danger) hover:bg-(--danger-soft) cursor-pointer"
-                        >
-                            <Trash2 className="w-3.5 h-3.5"/>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        );
-    };
-
     return (
         <div className="flex flex-col h-[calc(100dvh-6.5rem)] lg:h-[calc(100dvh-4rem)] min-h-[540px]">
-            {/* ==================== 1. 极简单一顶栏（无盒套盒） ==================== */}
+            {/* ==================== 1. 极简单一顶栏（桌面端左侧已由 AI 对话侧边栏承接） ==================== */}
             <header className="flex items-center justify-between gap-3 pb-3 border-b border-(--border) shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
+                    {/* 移动端快捷唤出 AI 对话侧边栏 */}
                     <button
                         type="button"
-                        onClick={() => setHistoryDrawerOpen(true)}
-                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-(--border) bg-(--surface) text-xs font-medium text-(--text-subtle) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors shrink-0 cursor-pointer"
+                        onClick={openMobileDrawer}
+                        className="lg:hidden inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-(--border) bg-(--surface) text-xs font-medium text-(--text-subtle) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors shrink-0 cursor-pointer"
                     >
                         <History className="w-3.5 h-3.5"/>
                         <span>对话历史</span>
@@ -666,22 +602,11 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                         )}
                     </button>
 
-                    {isConversationActive && (
-                        <button
-                            type="button"
-                            onClick={handleNewSession}
-                            disabled={streaming}
-                            className="inline-flex items-center gap-1 h-8 px-3 rounded-full border border-(--border) bg-(--surface) text-xs font-medium text-(--text) hover:bg-(--surface-sunken) transition-colors shrink-0 disabled:opacity-45 cursor-pointer"
-                        >
-                            <Plus className="w-3.5 h-3.5"/>
-                            <span className="hidden sm:inline">新对话</span>
-                        </button>
-                    )}
-
-                    {/* 对话进行中显示当前标题 */}
-                    {isConversationActive && currentSessionTitle && (
-                        <div className="hidden md:flex items-center gap-1.5 min-w-0 pl-2 border-l border-(--border)">
-                            <span className="text-sm font-semibold text-(--text) truncate max-w-[340px]">
+                    {/* 对话进行中显示当前标题，空白新对话展示极简状态 */}
+                    {isConversationActive && currentSessionTitle ? (
+                        <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                                className="text-sm font-semibold text-(--text) truncate max-w-[200px] sm:max-w-[380px]">
                                 {currentSessionTitle}
                             </span>
                             {currentSessionId && (
@@ -695,6 +620,15 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                     <Edit3 className="w-3.5 h-3.5"/>
                                 </button>
                             )}
+                        </div>
+                    ) : (
+                        <div className="hidden lg:inline-flex items-center gap-2 text-xs text-(--text-muted)">
+                            <span
+                                aria-hidden="true"
+                                className="w-1.5 h-1.5 rounded-full"
+                                style={{background: 'var(--gradient-ai)'}}
+                            />
+                            <span>新对话</span>
                         </div>
                     )}
                 </div>
@@ -830,9 +764,9 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                             </div>
                         )}
 
-                        {/* 最近对话快捷续聊（最多 3 条，减少打开抽屉的频率） */}
+                        {/* 最近对话快捷续聊（移动端展示，桌面端已由左侧 AI 对话侧边栏常驻呈现） */}
                         {recentQuickSessions.length > 0 && (
-                            <div className="pt-2 space-y-2.5">
+                            <div className="lg:hidden pt-2 space-y-2.5">
                                 <div className="flex items-center justify-between px-0.5">
                                     <span className="text-xs font-medium text-(--text-muted)">
                                         最近对话
@@ -840,7 +774,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                     {sessions.length > 3 && (
                                         <button
                                             type="button"
-                                            onClick={() => setHistoryDrawerOpen(true)}
+                                            onClick={openMobileDrawer}
                                             className="text-xs font-medium text-(--text-subtle) hover:text-(--text) transition-colors cursor-pointer"
                                         >
                                             查看全部 {sessions.length} 条 →
@@ -1067,116 +1001,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                 </div>
             )}
 
-            {/* ==================== 3. 对话历史侧滑抽屉（按需呼出） ==================== */}
-            {historyDrawerOpen && (
-                <div className="fixed inset-0 z-(--z-drawer)">
-                    <button
-                        type="button"
-                        aria-label="关闭对话历史抽屉"
-                        onClick={() => setHistoryDrawerOpen(false)}
-                        className="absolute inset-0 bg-(--scrim-default) backdrop-blur-[2px]"
-                    />
-                    <aside
-                        className="absolute left-0 top-0 bottom-0 w-[min(88vw,340px)] bg-(--surface) border-r border-(--border) shadow-(--shadow-lg) flex flex-col">
-                        <div
-                            className="px-4 py-3.5 border-b border-(--border) flex items-center justify-between gap-2 shrink-0">
-                            <div className="flex items-center gap-2">
-                                <History className="w-4 h-4 text-(--text)"/>
-                                <h2 className="text-sm font-semibold text-(--text)">对话历史</h2>
-                                <span className="font-mono text-xs tabular-nums text-(--text-muted)">
-                                    {sessions.length}
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                                <Button
-                                    variant="primary"
-                                    size="sm"
-                                    disabled={streaming}
-                                    onClick={handleNewSession}
-                                >
-                                    <Plus className="w-3.5 h-3.5"/>
-                                    新对话
-                                </Button>
-                                <button
-                                    type="button"
-                                    onClick={() => setHistoryDrawerOpen(false)}
-                                    aria-label="关闭"
-                                    className="p-1.5 rounded-full text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) cursor-pointer"
-                                >
-                                    <X className="w-4 h-4"/>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="p-3 border-b border-(--border) shrink-0">
-                            <div className="relative">
-                                <Search
-                                    className="w-3.5 h-3.5 text-(--text-muted) absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"/>
-                                <input
-                                    type="text"
-                                    value={sessionQuery}
-                                    onChange={(e) => setSessionQuery(e.target.value)}
-                                    placeholder="搜索对话标题或知识库..."
-                                    aria-label="搜索历史对话"
-                                    className="w-full h-8 pl-8 pr-7 rounded-lg text-xs bg-(--surface-sunken) border border-(--border) text-(--text) placeholder:text-(--text-muted) focus:outline-none focus:border-(--text) transition-colors"
-                                />
-                                {sessionQuery && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setSessionQuery('')}
-                                        aria-label="清空搜索"
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-(--text-muted) hover:text-(--text) cursor-pointer"
-                                    >
-                                        <X className="w-3 h-3"/>
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="flex-1 overflow-y-auto p-3 space-y-4">
-                            {loadingSessions ? (
-                                <div className="space-y-2 animate-pulse">
-                                    {[0, 1, 2, 3].map((i) => (
-                                        <div key={i} className="h-16 rounded-xl bg-(--skeleton-bg)"/>
-                                    ))}
-                                </div>
-                            ) : sessionBuckets.pinned.length === 0 && sessionBuckets.recent.length === 0 ? (
-                                <div className="py-12 text-center space-y-2">
-                                    <MessageSquare className="w-7 h-7 mx-auto text-(--text-disabled)"/>
-                                    <p className="text-xs text-(--text-muted)">
-                                        {sessionQuery ? '未找到匹配的历史对话' : '暂无历史对话记录'}
-                                    </p>
-                                </div>
-                            ) : (
-                                <>
-                                    {sessionBuckets.pinned.length > 0 && (
-                                        <div className="space-y-1.5">
-                                            <div
-                                                className="px-1 text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">
-                                                置顶对话
-                                            </div>
-                                            {sessionBuckets.pinned.map(renderSessionRow)}
-                                        </div>
-                                    )}
-                                    {sessionBuckets.recent.length > 0 && (
-                                        <div className="space-y-1.5">
-                                            {sessionBuckets.pinned.length > 0 && (
-                                                <div
-                                                    className="px-1 text-[10px] font-semibold uppercase tracking-wider text-(--text-muted)">
-                                                    近期对话
-                                                </div>
-                                            )}
-                                            {sessionBuckets.recent.map(renderSessionRow)}
-                                        </div>
-                                    )}
-                                </>
-                            )}
-                        </div>
-                    </aside>
-                </div>
-            )}
-
-            {/* ==================== 4. 知识来源选择弹窗（宽敞 2 列分组） ==================== */}
+            {/* ==================== 3. 知识来源选择弹窗（宽敞 2 列分组） ==================== */}
             <Modal
                 open={sourcesModalOpen}
                 onClose={() => setSourcesModalOpen(false)}

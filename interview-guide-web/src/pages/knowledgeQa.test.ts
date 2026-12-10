@@ -7,6 +7,7 @@ import {
     formatRagMarkdown,
     formatRelativeTime,
     groupAndFilterKbs,
+    groupSessionsByRecency,
     splitAndFilterSessions,
 } from './knowledgeQa.ts';
 
@@ -105,4 +106,25 @@ test('buildStarterPrompts and formatRelativeTime produce contextual outputs', ()
     assert.equal(formatRelativeTime('2026-12-10T17:40:00', now), '20 分钟前');
     assert.equal(formatRelativeTime('2026-12-10T15:00:00', now), '3 小时前');
     assert.equal(formatRelativeTime('2026-12-08T15:00:00', now), '2 天前');
+});
+
+test('groupSessionsByRecency buckets sessions into pinned, today, week, and older', () => {
+    const now = new Date('2026-12-10T18:00:00');
+    const sessions: RagChatSessionListItem[] = [
+        makeSession({id: 1, title: '置顶架构', isPinned: true, updatedAt: '2026-11-20T09:00:00'}),
+        makeSession({id: 2, title: '今天提问', updatedAt: '2026-12-10T09:30:00'}),
+        makeSession({id: 3, title: '三天前复盘', updatedAt: '2026-12-07T14:00:00'}),
+        makeSession({id: 4, title: '上月笔记', updatedAt: '2026-11-28T10:00:00'}),
+    ];
+
+    const sections = groupSessionsByRecency(sessions, '', now);
+    assert.deepEqual(
+        sections.map((s) => ({id: s.id, ids: s.items.map((i) => i.id)})),
+        [
+            {id: 'pinned', ids: [1]},
+            {id: 'today', ids: [2]},
+            {id: 'week', ids: [3]},
+            {id: 'older', ids: [4]},
+        ],
+    );
 });
