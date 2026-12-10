@@ -88,8 +88,8 @@ const QUICK_ACTIONS = [
     },
     {
         id: 'ai-settings',
-        title: 'AI 配置中心',
-        desc: '模型偏好与私有 BYOK 管理',
+        title: '模型配置',
+        desc: '生效模型路由与私有 BYOK 供应商',
         to: '/settings',
         icon: Settings,
         accent: false,

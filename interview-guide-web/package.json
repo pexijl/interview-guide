@@ -26,6 +26,7 @@
     "test:specialized-interview": "node --test src/pages/specializedInterview.test.ts",
     "test:knowledge-qa": "node --test src/pages/knowledgeQa.test.ts",
     "test:layout-sidebar": "node --test src/components/layoutSidebar.test.ts",
+    "test:model-settings": "node --test src/pages/modelSettings.test.ts",
     "test:batch-upload": "node --test src/utils/batchUpload.test.ts",
     "test:e2e:batch-upload": "playwright test e2e/knowledgebase-upload.spec.ts e2e/resume-upload.spec.ts e2e/upload-proxy.spec.ts"
   },

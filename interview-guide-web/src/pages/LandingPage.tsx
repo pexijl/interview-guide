@@ -357,7 +357,7 @@ export default function LandingPage() {
                                 </div>
                             </motion.div>
 
-                            {/* 6. 多模型 AI 配置中心 */}
+                            {/* 6. 多模型配置与 BYOK */}
                             <motion.div
                                 {...fadeUpProps}
                                 className="md:col-span-3 ui-card ui-card--surface flex flex-col justify-between gap-5"
@@ -367,7 +367,7 @@ export default function LandingPage() {
                                         className="w-9 h-9 rounded-xl bg-(--surface-sunken) border border-(--border) text-(--text) inline-flex items-center justify-center">
                                         <Sliders className="w-4 h-4"/>
                                     </span>
-                                    <h3 className="text-lg font-bold text-(--text)">AI 配置中心与 BYOK 自由调度</h3>
+                                    <h3 className="text-lg font-bold text-(--text)">模型配置与 BYOK 自由调度</h3>
                                     <p className="text-sm text-(--text-subtle) leading-relaxed">
                                         按对话（CHAT）、向量（EMBEDDING）、语音识别（ASR）与语音合成（TTS）四大能力独立切换生效模型；既支持系统兜底开箱即用，也支持配置私有供应商与在线连通性测试。
                                     </p>

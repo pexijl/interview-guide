@@ -95,7 +95,7 @@ const NAV_GROUPS: NavGroup[] = [
         id: 'system',
         title: '系统',
         items: [
-            {id: 'settings', path: '/settings', label: 'AI 配置中心', icon: Settings},
+            {id: 'settings', path: '/settings', label: '模型配置', icon: Settings},
         ],
     },
 ];

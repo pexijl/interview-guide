@@ -44,7 +44,7 @@ const ROUTE_LABELS: Record<string, string> = {
     '/knowledgebase-interview': '专项面试',
     '/knowledgebase/chat': '知识问答',
     '/interview-schedule': '面试日程',
-    '/settings': 'AI 配置中心',
+    '/settings': '模型配置',
 };
 
 function formatRedirectLabel(target: string): string {
