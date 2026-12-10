@@ -3,6 +3,7 @@ import {Navigate, useLocation, useNavigate, useParams} from 'react-router-dom';
 import {AlertCircle, Loader2} from 'lucide-react';
 import {historyApi} from '../api/history';
 import {interviewApi} from '../api/interview';
+import {Button, Card} from '../components/ui';
 import Interview from './InterviewPage';
 import {resolveKnowledgeBaseInterviewCompletion} from './knowledgeBaseInterviewCompletion';
 
@@ -28,7 +29,7 @@ export default function KnowledgeBaseInterviewSessionPage() {
         let cancelled = false;
         interviewApi
             .getSession(sessionId)
-            .then(session => {
+            .then((session) => {
                 if (!cancelled && session.knowledgeBaseId) {
                     setKbId(session.knowledgeBaseId);
                 }
@@ -96,40 +97,36 @@ export default function KnowledgeBaseInterviewSessionPage() {
         : '/interviews';
 
     if (awaitingEvaluation) {
+        const isHardError = Boolean(evaluationError && !evaluationError.includes('继续重试'));
         return (
             <div className="max-w-xl mx-auto min-h-[55vh] flex items-center justify-center">
-                <div
-                    className="w-full rounded-2xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 p-8 text-center shadow-sm">
-                    {evaluationError && !evaluationError.includes('继续重试') ? (
-                        <AlertCircle className="w-12 h-12 mx-auto mb-4 text-red-500"/>
+                <Card variant={isHardError ? 'surface' : 'ai-highlight'} className="w-full p-8 text-center">
+                    {isHardError ? (
+                        <div
+                            className="w-12 h-12 mx-auto mb-4 rounded-2xl bg-(--danger-soft) text-(--danger) flex items-center justify-center">
+                            <AlertCircle className="w-6 h-6"/>
+                        </div>
                     ) : (
-                        <Loader2 className="w-12 h-12 mx-auto mb-4 text-primary-500 animate-spin"/>
+                        <div
+                            className="w-12 h-12 mx-auto mb-4 rounded-2xl bg-(--surface-sunken) border border-(--border) text-(--text) flex items-center justify-center">
+                            <Loader2 className="w-6 h-6 animate-spin"/>
+                        </div>
                     )}
-                    <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-                        {evaluationError && !evaluationError.includes('继续重试')
-                            ? '面试评估失败'
-                            : '正在生成面试评估'}
+                    <h1 className="text-xl font-bold text-(--text)">
+                        {isHardError ? '专项面试评估失败' : '正在生成专项面试评估'}
                     </h1>
-                    <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-slate-400">
-                        {evaluationError || '答案已全部保存，通常需要几十秒。评估完成后将自动打开本次面试结果。'}
+                    <p className="mt-2.5 text-sm leading-6 text-(--text-subtle)">
+                        {evaluationError || '答案已全部保存，通常需要几十秒。评估完成后将自动打开本次专项复盘报告。'}
                     </p>
-                    <div className="mt-6 flex justify-center gap-3">
-                        <button
-                            type="button"
-                            onClick={() => navigate(historyTarget)}
-                            className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
-                        >
+                    <div className="mt-6 flex flex-wrap justify-center gap-2.5">
+                        <Button variant="secondary" onClick={() => navigate(historyTarget)}>
                             查看面试复盘
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => navigate(backTarget)}
-                            className="px-4 py-2 rounded-lg bg-primary-500 text-white text-sm font-medium hover:bg-primary-600"
-                        >
-                            返回题库
-                        </button>
+                        </Button>
+                        <Button variant="primary" onClick={() => navigate(backTarget)}>
+                            返回专项题库
+                        </Button>
                     </div>
-                </div>
+                </Card>
             </div>
         );
     }
@@ -138,9 +135,9 @@ export default function KnowledgeBaseInterviewSessionPage() {
         <Interview
             resumeText=""
             sessionIdToResume={sessionId}
-            title="知识库面试"
+            title="专项面试"
             subtitle="从已启用题库抽题，按题目评分规则评估"
-            loadingText="正在加载知识库面试..."
+            loadingText="正在加载专项面试..."
             onBack={() => navigate(backTarget)}
             onInterviewComplete={() => setAwaitingEvaluation(true)}
         />

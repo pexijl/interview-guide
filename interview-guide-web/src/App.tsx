@@ -277,7 +277,7 @@ function App() {
                                 {/* 知识库 */}
                                 <Route path="knowledgebase" element={<KnowledgeBaseManagePageWrapper/>}/>
 
-                                {/* 知识库面试 */}
+                                {/* 专项面试 */}
                                 <Route path="knowledgebase-interview" element={<KnowledgeBaseInterviewPage/>}/>
                                 <Route path="knowledgebase-interview/:knowledgeBaseId/questions"
                                        element={<KnowledgeBaseInterviewQuestionsPage/>}/>

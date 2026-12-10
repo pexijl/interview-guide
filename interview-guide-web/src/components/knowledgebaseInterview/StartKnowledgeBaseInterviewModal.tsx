@@ -1,20 +1,20 @@
 import {useEffect, useState} from 'react';
-import {AnimatePresence, motion} from 'framer-motion';
-import {AlertCircle, Loader2, Play, X} from 'lucide-react';
+import {AlertCircle, CheckCircle2, Loader2, Play} from 'lucide-react';
 import type {KnowledgeBaseInterviewCapacityResponse, KnowledgeBaseItem,} from '../../api/knowledgebase';
 import {knowledgeBaseApi} from '../../api/knowledgebase';
 import {
-  DEFAULT_DIFFICULTY,
-  DIFFICULTY_OPTIONS,
-  FOLLOW_UP_COUNT_OPTIONS,
-  INPUT_CLASS,
-  MAIN_QUESTION_COUNT_OPTIONS,
+    DEFAULT_DIFFICULTY,
+    DIFFICULTY_OPTIONS,
+    FOLLOW_UP_COUNT_OPTIONS,
+    INPUT_CLASS,
+    MAIN_QUESTION_COUNT_OPTIONS,
 } from '../../constants/knowledgebaseInterview';
-import {getSelectedCapacity, getStrictCapacityMessage,} from './interviewCapacity';
+import {getSelectedCapacity, getStrictCapacityMessage} from './interviewCapacity';
 import {AiProviderSelect} from '../AiProviderSelect';
+import {Button, Modal} from '../ui';
 
 export interface StartInterviewConfig {
-    category: string;  // 空字符串表示覆盖全部方向
+    category: string; // 空字符串表示覆盖全部方向
     difficulty: string;
     mainQuestionCount: number;
     followUpCount: number;
@@ -45,8 +45,7 @@ export default function StartKnowledgeBaseInterviewModal({
     const [difficulty, setDifficulty] = useState(defaultDifficulty);
     const [mainQuestionCount, setMainQuestionCount] = useState(5);
     const [followUpCount, setFollowUpCount] = useState(1);
-    const [capacity, setCapacity] =
-        useState<KnowledgeBaseInterviewCapacityResponse | null>(null);
+    const [capacity, setCapacity] = useState<KnowledgeBaseInterviewCapacityResponse | null>(null);
     const [loadingCapacity, setLoadingCapacity] = useState(false);
     const [loadError, setLoadError] = useState('');
 
@@ -75,11 +74,10 @@ export default function StartKnowledgeBaseInterviewModal({
                 difficulty,
                 mainQuestionCount,
             })
-            .then(result => {
-                if (cancelled) return;
-                setCapacity(result);
+            .then((result) => {
+                if (!cancelled) setCapacity(result);
             })
-            .catch(err => {
+            .catch((err) => {
                 if (!cancelled) {
                     setLoadError(err instanceof Error ? err.message : '加载面试容量失败');
                 }
@@ -97,194 +95,203 @@ export default function StartKnowledgeBaseInterviewModal({
     const availableCount = selectedCapacity?.availableQuestionCount ?? 0;
     const canStart = selectedCapacity?.selectable === true && !loadingCapacity;
     const categoryOptions = capacity?.categories ?? [];
-    const selectedCategoryMissing = category
-        && !categoryOptions.some(option => option.category === category);
+    const selectedCategoryMissing =
+        Boolean(category) && !categoryOptions.some((option) => option.category === category);
 
     return (
-        <AnimatePresence>
-            {open && (
+        <Modal
+            open={open}
+            onClose={() => {
+                if (!starting) onClose();
+            }}
+            title="开始专项面试"
+            description={
+                knowledgeBase
+                    ? `从「${knowledgeBase.name}」的已启用题库抽题并按评分规则逐题评估`
+                    : '从已启用题库抽题并评估'
+            }
+            maxWidthClassName="max-w-lg"
+            closeOnBackdrop={!starting}
+            footer={
                 <>
-                    <motion.div
-                        initial={{opacity: 0}}
-                        animate={{opacity: 1}}
-                        exit={{opacity: 0}}
-                        onClick={onClose}
-                        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50"
-                    />
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                        <motion.div
-                            initial={{opacity: 0, scale: 0.95, y: 20}}
-                            animate={{opacity: 1, scale: 1, y: 0}}
-                            exit={{opacity: 0, scale: 0.95, y: 20}}
-                            onClick={e => e.stopPropagation()}
-                            className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-lg w-full"
-                        >
-                            <div
-                                className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-700">
-                                <div className="flex items-center gap-2">
-                                    <Play className="w-5 h-5 text-primary-500"/>
-                                    <div>
-                                        <h3 className="text-lg font-bold text-slate-900 dark:text-white">开始知识库面试</h3>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                            仅从 <span className="font-medium">{knowledgeBase?.name}</span> 的已启用题目抽题
-                                        </p>
-                                    </div>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={onClose}
-                                    disabled={starting}
-                                    className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50"
-                                >
-                                    <X className="w-5 h-5"/>
-                                </button>
-                            </div>
-
-                            <div className="px-6 py-5 space-y-4">
-                                <label className="block">
-                                    <span
-                                        className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">面试方向</span>
-                                    <select
-                                        value={category}
-                                        onChange={event => setCategory(event.target.value)}
-                                        className={INPUT_CLASS}
-                                        disabled={loadingCapacity}
-                                    >
-                                        <option value="">全部方向</option>
-                                        {selectedCategoryMissing && (
-                                            <option value={category}>{category}（当前难度 0 题）</option>
-                                        )}
-                                        {categoryOptions.map(item => (
-                                            <option key={item.category} value={item.category}>
-                                                {item.category}（{item.availableQuestionCount} 题）
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
-
-                                <div className="grid grid-cols-3 gap-3">
-                                    <label className="block">
-                                        <span
-                                            className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">难度</span>
-                                        <select
-                                            value={difficulty}
-                                            onChange={event => setDifficulty(event.target.value)}
-                                            className={INPUT_CLASS}
-                                        >
-                                            {DIFFICULTY_OPTIONS.map(option => (
-                                                <option key={option.value} value={option.value}>{option.label}</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <label className="block">
-                                        <span
-                                            className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">主问题数</span>
-                                        <select
-                                            value={mainQuestionCount}
-                                            onChange={event => setMainQuestionCount(parseInt(event.target.value, 10))}
-                                            className={INPUT_CLASS}
-                                        >
-                                            {MAIN_QUESTION_COUNT_OPTIONS.map(count => (
-                                                <option key={count} value={count}>{count} 道</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <label className="block">
-                                        <span
-                                            className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">每题追问</span>
-                                        <select
-                                            value={followUpCount}
-                                            onChange={event => setFollowUpCount(parseInt(event.target.value, 10))}
-                                            className={INPUT_CLASS}
-                                        >
-                                            {FOLLOW_UP_COUNT_OPTIONS.map(count => {
-                                                const optionCapacity = getSelectedCapacity(followUpOptions, count);
-                                                const label = optionCapacity
-                                                    ? `${count} 个（${optionCapacity.availableQuestionCount} 道题可用）`
-                                                    : `${count} 个`;
-                                                return (
-                                                    <option
-                                                        key={count}
-                                                        value={count}
-                                                        disabled={!optionCapacity?.selectable}
-                                                    >
-                                                        {label}
-                                                    </option>
-                                                );
-                                            })}
-                                        </select>
-                                    </label>
-                                </div>
-                                <AiProviderSelect value={aiProvider} onChange={setAiProvider} disabled={starting}/>
-                                <div
-                                    className="rounded-lg bg-slate-50 dark:bg-slate-900 px-4 py-3 text-sm text-slate-600 dark:text-slate-300">
-                                    {loadingCapacity ? (
-                                        <span className="inline-flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin"/> 正在统计可用题目…
-                    </span>
-                                    ) : (
-                                        <>
-                                            当前条件可用{' '}
-                                            <span
-                                                className={`font-bold ${canStart ? 'text-primary-600 dark:text-primary-400' : 'text-red-500'}`}>
-                        {availableCount}
-                      </span>{' '}
-                                            道主问题
-                                            {!canStart && (
-                                                <span className="block mt-1 text-xs text-red-500">
-                          {getStrictCapacityMessage(
-                              followUpOptions,
-                              followUpCount,
-                              mainQuestionCount
-                          )}
-                        </span>
-                                            )}
-                                        </>
-                                    )}
-                                    {loadError && <p className="mt-1 text-xs text-red-500">{loadError}</p>}
-                                </div>
-
-                                {error && (
-                                    <div className="flex items-start gap-2 text-sm text-red-500">
-                                        <AlertCircle className="w-4 h-4 mt-0.5 shrink-0"/>
-                                        <span>{error}</span>
-                                    </div>
-                                )}
-                            </div>
-
-                            <div
-                                className="flex gap-3 justify-end px-6 py-4 border-t border-slate-100 dark:border-slate-700">
-                                <button
-                                    type="button"
-                                    onClick={onClose}
-                                    disabled={starting}
-                                    className="px-5 py-2.5 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
-                                >
-                                    取消
-                                </button>
-                                <motion.button
-                                    type="button"
-                                    onClick={() => onStart({
-                                        category,
-                                        difficulty,
-                                        mainQuestionCount,
-                                        followUpCount,
-                                        aiProvider: aiProvider || undefined
-                                    })}
-                                    disabled={!canStart || starting || loadingCapacity}
-                                    whileHover={{scale: 1.02}}
-                                    whileTap={{scale: 0.98}}
-                                    className="px-5 py-2.5 inline-flex items-center gap-2 text-white rounded-xl font-semibold shadow-lg bg-linear-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                    {starting ? <Loader2 className="w-4 h-4 animate-spin"/> :
-                                        <Play className="w-4 h-4"/>}
-                                    {starting ? '创建中…' : '开始面试'}
-                                </motion.button>
-                            </div>
-                        </motion.div>
-                    </div>
+                    <Button variant="ghost" onClick={onClose} disabled={starting}>
+                        取消
+                    </Button>
+                    <Button
+                        variant="primary"
+                        loading={starting}
+                        disabled={!canStart || starting || loadingCapacity}
+                        onClick={() =>
+                            onStart({
+                                category,
+                                difficulty,
+                                mainQuestionCount,
+                                followUpCount,
+                                aiProvider: aiProvider || undefined,
+                            })
+                        }
+                    >
+                        {!starting && <Play className="w-4 h-4"/>}
+                        {starting ? '正在创建会话...' : '进入专项面试'}
+                    </Button>
                 </>
-            )}
-        </AnimatePresence>
+            }
+        >
+            <div className="space-y-4">
+                {/* 方向选择 */}
+                <label className="block space-y-1.5">
+                    <span className="text-xs font-semibold text-(--text-subtle)">考核方向</span>
+                    <select
+                        value={category}
+                        onChange={(event) => setCategory(event.target.value)}
+                        className={INPUT_CLASS}
+                        disabled={loadingCapacity}
+                    >
+                        <option value="">全部方向</option>
+                        {selectedCategoryMissing && (
+                            <option value={category}>{category}（当前难度 0 题）</option>
+                        )}
+                        {categoryOptions.map((item) => (
+                            <option key={item.category} value={item.category}>
+                                {item.category}（{item.availableQuestionCount} 题可用）
+                            </option>
+                        ))}
+                    </select>
+                </label>
+
+                {/* 难度按钮组 */}
+                <div className="space-y-1.5">
+                    <span className="text-xs font-semibold text-(--text-subtle)">目标难度</span>
+                    <div className="grid grid-cols-3 gap-2">
+                        {DIFFICULTY_OPTIONS.map((opt) => {
+                            const active = difficulty === opt.value;
+                            return (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() => setDifficulty(opt.value)}
+                                    className={`py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                                        active
+                                            ? 'bg-(--primary) text-(--on-primary) border-(--primary)'
+                                            : 'bg-(--surface) text-(--text-subtle) border-(--border) hover:text-(--text) hover:bg-(--surface-sunken)'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* 主问题数 */}
+                <div className="space-y-1.5">
+                    <span className="text-xs font-semibold text-(--text-subtle)">主问题数量</span>
+                    <div className="grid grid-cols-5 gap-2">
+                        {MAIN_QUESTION_COUNT_OPTIONS.map((count) => {
+                            const active = mainQuestionCount === count;
+                            return (
+                                <button
+                                    key={count}
+                                    type="button"
+                                    onClick={() => setMainQuestionCount(count)}
+                                    className={`py-2 rounded-xl font-mono text-xs font-semibold tabular-nums border transition-colors cursor-pointer ${
+                                        active
+                                            ? 'bg-(--primary) text-(--on-primary) border-(--primary)'
+                                            : 'bg-(--surface) text-(--text-subtle) border-(--border) hover:text-(--text) hover:bg-(--surface-sunken)'
+                                    }`}
+                                >
+                                    {count} 题
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* 每题追问数（含实时容量状态） */}
+                <div className="space-y-1.5">
+                    <span className="text-xs font-semibold text-(--text-subtle)">每题追问深度</span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {FOLLOW_UP_COUNT_OPTIONS.map((count) => {
+                            const optionCapacity = getSelectedCapacity(followUpOptions, count);
+                            const active = followUpCount === count;
+                            const disabled = optionCapacity ? !optionCapacity.selectable : false;
+                            return (
+                                <button
+                                    key={count}
+                                    type="button"
+                                    disabled={disabled}
+                                    onClick={() => setFollowUpCount(count)}
+                                    className={`p-2 rounded-xl border text-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                        active
+                                            ? 'bg-(--primary) text-(--on-primary) border-(--primary)'
+                                            : 'bg-(--surface) text-(--text-subtle) border-(--border) hover:text-(--text) hover:bg-(--surface-sunken)'
+                                    }`}
+                                >
+                                    <div className="font-mono text-xs font-semibold tabular-nums">
+                                        {count} 个追问
+                                    </div>
+                                    <div
+                                        className={`text-[10px] font-mono tabular-nums mt-0.5 ${active ? 'opacity-80' : 'text-(--text-muted)'}`}>
+                                        {optionCapacity ? `${optionCapacity.availableQuestionCount} 题可用` : '统计中'}
+                                    </div>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* AI Provider */}
+                <AiProviderSelect value={aiProvider} onChange={setAiProvider} disabled={starting}/>
+
+                {/* 实时可用题量校验卡片 */}
+                <div
+                    className={`rounded-xl border px-4 py-3 text-xs leading-relaxed ${
+                        loadingCapacity
+                            ? 'bg-(--surface-sunken) border-(--border) text-(--text-subtle)'
+                            : canStart
+                                ? 'bg-(--success-soft) border-[color-mix(in_srgb,var(--success)_28%,transparent)] text-(--text)'
+                                : 'bg-(--danger-soft) border-[color-mix(in_srgb,var(--danger)_28%,transparent)] text-(--danger)'
+                    }`}
+                >
+                    {loadingCapacity ? (
+                        <span className="inline-flex items-center gap-2">
+                            <Loader2 className="w-4 h-4 animate-spin"/>
+                            正在校验当前筛选条件下的可用题量…
+                        </span>
+                    ) : canStart ? (
+                        <div className="flex items-center gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-(--success) shrink-0"/>
+                            <span>
+                                题库容量充足：当前条件共有{' '}
+                                <strong
+                                    className="font-mono tabular-nums text-(--success)">{availableCount}</strong>{' '}
+                                道主问题可随机抽取。
+                            </span>
+                        </div>
+                    ) : (
+                        <div className="flex items-start gap-2">
+                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5"/>
+                            <div>
+                                <div className="font-semibold">
+                                    当前条件仅有 {availableCount} 道可用主问题
+                                </div>
+                                <div className="mt-0.5 opacity-90">
+                                    {getStrictCapacityMessage(followUpOptions, followUpCount, mainQuestionCount)}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                    {loadError && <p className="mt-1.5 text-(--danger)">{loadError}</p>}
+                </div>
+
+                {error && (
+                    <div
+                        className="p-3 rounded-xl bg-(--danger-soft) border border-[color-mix(in_srgb,var(--danger)_28%,transparent)] flex items-start gap-2 text-xs text-(--danger)">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5"/>
+                        <span>{error}</span>
+                    </div>
+                )}
+            </div>
+        </Modal>
     );
 }

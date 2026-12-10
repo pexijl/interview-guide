@@ -59,7 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
         title: '知识库',
         items: [
             {id: 'kb-manage', path: '/knowledgebase', label: '知识库', icon: Database},
-            {id: 'kb-interview', path: '/knowledgebase-interview', label: '知识库面试', icon: BookOpen},
+            {id: 'kb-interview', path: '/knowledgebase-interview', label: '专项面试', icon: BookOpen},
             {id: 'chat', path: '/knowledgebase/chat', label: '问答助手', icon: MessageSquare},
         ],
     },

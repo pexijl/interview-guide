@@ -477,7 +477,7 @@ export default function KnowledgeBaseManagePage({onUpload, onChat}: KnowledgeBas
                     </div>
                     <p className="text-xs text-(--text-muted) mt-1.5">
                         {summary.questionReadyCount > 0
-                            ? '可直接进入知识库专项面试'
+                            ? '可直接进入专项面试演练'
                             : '就绪文档可一键 AI 生成题库'}
                     </p>
                 </Card>
@@ -538,7 +538,7 @@ export default function KnowledgeBaseManagePage({onUpload, onChat}: KnowledgeBas
                             </Button>
                             <Button variant="secondary" size="lg" onClick={() => navigate('/knowledgebase-interview')}>
                                 <BookOpen className="w-4 h-4"/>
-                                了解知识库面试
+                                了解专项面试
                             </Button>
                         </div>
                     </div>

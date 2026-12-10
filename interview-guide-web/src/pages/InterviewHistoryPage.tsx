@@ -593,13 +593,13 @@ export default function InterviewHistoryPage({
                             className="inline-flex items-center gap-1.5 text-xs font-medium text-(--text-muted) hover:text-(--text) transition-colors cursor-pointer mb-1"
                         >
                             <ArrowLeft className="w-3.5 h-3.5"/>
-                            <span>返回知识库题库</span>
+                            <span>返回专项题库</span>
                         </button>
                     )}
 
                     <div className="flex flex-wrap items-center gap-2.5">
                         <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-(--text)">
-                            {isKnowledgeBaseView ? '知识库面试复盘' : '面试复盘'}
+                            {isKnowledgeBaseView ? '专项面试复盘' : '面试复盘'}
                         </h1>
                         <Badge variant="ai">
                             <TrendingUp className="w-3 h-3"/>

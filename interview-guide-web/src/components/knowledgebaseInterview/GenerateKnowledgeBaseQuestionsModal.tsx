@@ -1,16 +1,15 @@
 import {useEffect, useState} from 'react';
-import {AnimatePresence, motion} from 'framer-motion';
-import {Loader2, Sparkles, X} from 'lucide-react';
+import {AlertCircle, Sparkles} from 'lucide-react';
 import {
-  CATEGORY_LIMIT_OPTIONS,
-  DEFAULT_CATEGORY_LIMIT,
-  DEFAULT_DIFFICULTY,
-  DIFFICULTY_OPTIONS,
-  FOLLOW_UP_COUNT_OPTIONS,
-  GENERATE_COUNT_OPTIONS,
-  INPUT_CLASS,
+    CATEGORY_LIMIT_OPTIONS,
+    DEFAULT_CATEGORY_LIMIT,
+    DEFAULT_DIFFICULTY,
+    DIFFICULTY_OPTIONS,
+    FOLLOW_UP_COUNT_OPTIONS,
+    GENERATE_COUNT_OPTIONS,
 } from '../../constants/knowledgebaseInterview';
 import {AiProviderSelect} from '../AiProviderSelect';
+import {Button, Modal} from '../ui';
 
 export interface GenerateQuestionsConfig {
     difficulty: string;
@@ -60,143 +59,153 @@ export default function GenerateKnowledgeBaseQuestionsModal({
     }, [open, defaultDifficulty, defaultCategoryLimit, initialConfig]);
 
     return (
-        <AnimatePresence>
-            {open && (
+        <Modal
+            open={open}
+            onClose={() => {
+                if (!submitting) onClose();
+            }}
+            title="AI 生成专项题目"
+            description={`基于「${knowledgeBaseName}」的向量切片自动提炼高频考点与参考答案`}
+            maxWidthClassName="max-w-lg"
+            closeOnBackdrop={!submitting}
+            footer={
                 <>
-                    <motion.div
-                        initial={{opacity: 0}}
-                        animate={{opacity: 1}}
-                        exit={{opacity: 0}}
-                        onClick={onClose}
-                        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50"
-                    />
-                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-                        <motion.div
-                            initial={{opacity: 0, scale: 0.95, y: 20}}
-                            animate={{opacity: 1, scale: 1, y: 0}}
-                            exit={{opacity: 0, scale: 0.95, y: 20}}
-                            onClick={e => e.stopPropagation()}
-                            className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full"
-                        >
-                            <div
-                                className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-700">
-                                <div className="flex items-center gap-2">
-                                    <Sparkles className="w-5 h-5 text-primary-500"/>
-                                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">生成题目</h3>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={onClose}
-                                    disabled={submitting}
-                                    className="p-2 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50"
-                                >
-                                    <X className="w-5 h-5"/>
-                                </button>
-                            </div>
-
-                            <div className="px-6 py-5 space-y-4">
-                                <p className="text-sm text-slate-500 dark:text-slate-400">
-                                    基于知识库 <span
-                                    className="font-semibold text-slate-700 dark:text-slate-200">{knowledgeBaseName}</span> 的内容，
-                                    按难度和方向生成草稿题。面试方向由模型基于知识库内容自动归类，并优先复用已有方向。
-                                </p>
-
-                                <div className="grid grid-cols-2 gap-3">
-                                    <label className="block">
-                                        <span
-                                            className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">难度</span>
-                                        <select
-                                            value={difficulty}
-                                            onChange={event => setDifficulty(event.target.value)}
-                                            className={INPUT_CLASS}
-                                        >
-                                            {DIFFICULTY_OPTIONS.map(option => (
-                                                <option key={option.value} value={option.value}>{option.label}</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <label className="block">
-                                        <span
-                                            className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">题量</span>
-                                        <select
-                                            value={questionCount}
-                                            onChange={event => setQuestionCount(parseInt(event.target.value, 10))}
-                                            className={INPUT_CLASS}
-                                        >
-                                            {GENERATE_COUNT_OPTIONS.map(count => (
-                                                <option key={count} value={count}>{count} 题</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                </div>
-
-                                <div className="grid grid-cols-2 gap-3">
-                                    <label className="block">
-                    <span className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-                      方向上限
-                    </span>
-                                        <select
-                                            value={categoryLimit}
-                                            onChange={event => setCategoryLimit(parseInt(event.target.value, 10))}
-                                            className={INPUT_CLASS}
-                                        >
-                                            {CATEGORY_LIMIT_OPTIONS.map(count => (
-                                                <option key={count} value={count}>{count} 个</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                    <label className="block">
-                    <span className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
-                      每题追问数
-                    </span>
-                                        <select
-                                            value={followUpCount}
-                                            onChange={event => setFollowUpCount(parseInt(event.target.value, 10))}
-                                            className={INPUT_CLASS}
-                                        >
-                                            {FOLLOW_UP_COUNT_OPTIONS.map(count => (
-                                                <option key={count} value={count}>{count} 个</option>
-                                            ))}
-                                        </select>
-                                    </label>
-                                </div>
-                                <AiProviderSelect value={aiProvider} onChange={setAiProvider} disabled={submitting}/>
-                                {error && <p className="text-sm text-red-500">{error}</p>}
-                            </div>
-
-                            <div
-                                className="flex gap-3 justify-end px-6 py-4 border-t border-slate-100 dark:border-slate-700">
-                                <button
-                                    type="button"
-                                    onClick={onClose}
-                                    disabled={submitting}
-                                    className="px-5 py-2.5 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 rounded-xl font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
-                                >
-                                    取消
-                                </button>
-                                <motion.button
-                                    type="button"
-                                    onClick={() => onSubmit({
-                                        difficulty,
-                                        questionCount,
-                                        followUpCount,
-                                        categoryLimit,
-                                        aiProvider: aiProvider || undefined
-                                    })}
-                                    disabled={submitting}
-                                    whileHover={{scale: 1.02}}
-                                    whileTap={{scale: 0.98}}
-                                    className="px-5 py-2.5 inline-flex items-center gap-2 text-white rounded-xl font-semibold shadow-lg bg-linear-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                    {submitting ? <Loader2 className="w-4 h-4 animate-spin"/> :
-                                        <Sparkles className="w-4 h-4"/>}
-                                    {submitting ? '提交中…' : '开始生成'}
-                                </motion.button>
-                            </div>
-                        </motion.div>
-                    </div>
+                    <Button variant="ghost" onClick={onClose} disabled={submitting}>
+                        取消
+                    </Button>
+                    <Button
+                        variant="ai"
+                        loading={submitting}
+                        disabled={submitting}
+                        onClick={() =>
+                            onSubmit({
+                                difficulty,
+                                questionCount,
+                                followUpCount,
+                                categoryLimit,
+                                aiProvider: aiProvider || undefined,
+                            })
+                        }
+                    >
+                        {!submitting && <Sparkles className="w-4 h-4"/>}
+                        {submitting ? '提交出题任务...' : '开始 AI 生成'}
+                    </Button>
                 </>
-            )}
-        </AnimatePresence>
+            }
+        >
+            <div className="space-y-4">
+                <div
+                    className="p-3.5 rounded-xl bg-(--surface-sunken) border border-(--border) text-xs text-(--text-subtle) leading-relaxed">
+                    生成的题目默认进入「草稿」状态，面试方向将由模型基于文档正文自动归类并优先复用已有方向，审核启用后即可用于专项面试。
+                </div>
+
+                {/* 目标难度 */}
+                <div className="space-y-1.5">
+                    <span className="text-xs font-semibold text-(--text-subtle)">题目难度</span>
+                    <div className="grid grid-cols-3 gap-2">
+                        {DIFFICULTY_OPTIONS.map((option) => {
+                            const active = difficulty === option.value;
+                            return (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    onClick={() => setDifficulty(option.value)}
+                                    className={`py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                                        active
+                                            ? 'bg-(--primary) text-(--on-primary) border-(--primary)'
+                                            : 'bg-(--surface) text-(--text-subtle) border-(--border) hover:text-(--text) hover:bg-(--surface-sunken)'
+                                    }`}
+                                >
+                                    {option.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* 生成题量 */}
+                <div className="space-y-1.5">
+                    <span className="text-xs font-semibold text-(--text-subtle)">本次生成题量</span>
+                    <div className="grid grid-cols-4 gap-2">
+                        {GENERATE_COUNT_OPTIONS.map((count) => {
+                            const active = questionCount === count;
+                            return (
+                                <button
+                                    key={count}
+                                    type="button"
+                                    onClick={() => setQuestionCount(count)}
+                                    className={`py-2 rounded-xl font-mono text-xs font-semibold tabular-nums border transition-colors cursor-pointer ${
+                                        active
+                                            ? 'bg-(--primary) text-(--on-primary) border-(--primary)'
+                                            : 'bg-(--surface) text-(--text-subtle) border-(--border) hover:text-(--text) hover:bg-(--surface-sunken)'
+                                    }`}
+                                >
+                                    {count} 题
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* 方向上限 + 每题追问数 */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="space-y-1.5">
+                        <span className="text-xs font-semibold text-(--text-subtle)">方向归类上限</span>
+                        <div className="grid grid-cols-4 gap-1.5">
+                            {CATEGORY_LIMIT_OPTIONS.map((count) => {
+                                const active = categoryLimit === count;
+                                return (
+                                    <button
+                                        key={count}
+                                        type="button"
+                                        onClick={() => setCategoryLimit(count)}
+                                        className={`py-2 rounded-xl font-mono text-xs font-semibold tabular-nums border transition-colors cursor-pointer ${
+                                            active
+                                                ? 'bg-(--primary) text-(--on-primary) border-(--primary)'
+                                                : 'bg-(--surface) text-(--text-subtle) border-(--border) hover:text-(--text) hover:bg-(--surface-sunken)'
+                                        }`}
+                                    >
+                                        {count} 个
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <span className="text-xs font-semibold text-(--text-subtle)">每题配套追问</span>
+                        <div className="grid grid-cols-4 gap-1.5">
+                            {FOLLOW_UP_COUNT_OPTIONS.map((count) => {
+                                const active = followUpCount === count;
+                                return (
+                                    <button
+                                        key={count}
+                                        type="button"
+                                        onClick={() => setFollowUpCount(count)}
+                                        className={`py-2 rounded-xl font-mono text-xs font-semibold tabular-nums border transition-colors cursor-pointer ${
+                                            active
+                                                ? 'bg-(--primary) text-(--on-primary) border-(--primary)'
+                                                : 'bg-(--surface) text-(--text-subtle) border-(--border) hover:text-(--text) hover:bg-(--surface-sunken)'
+                                        }`}
+                                    >
+                                        {count} 个
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+
+                <AiProviderSelect value={aiProvider} onChange={setAiProvider} disabled={submitting}/>
+
+                {error && (
+                    <div
+                        className="p-3 rounded-xl bg-(--danger-soft) border border-[color-mix(in_srgb,var(--danger)_28%,transparent)] flex items-start gap-2 text-xs text-(--danger)">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5"/>
+                        <span>{error}</span>
+                    </div>
+                )}
+            </div>
+        </Modal>
     );
 }
