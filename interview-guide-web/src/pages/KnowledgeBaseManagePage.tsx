@@ -366,7 +366,7 @@ export default function KnowledgeBaseManagePage({onUpload, onChat}: KnowledgeBas
                     </button>
                     <Button variant="secondary" onClick={onChat}>
                         <MessageSquare className="w-4 h-4"/>
-                        问答助手
+                        知识问答
                     </Button>
                     <Button variant="primary" onClick={onUpload}>
                         <Upload className="w-4 h-4"/>

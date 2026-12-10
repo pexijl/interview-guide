@@ -297,7 +297,7 @@ function App() {
                                 {/* 设置 */}
                                 <Route path="settings" element={<SettingsPage/>}/>
 
-                                {/* 问答助手（知识库聊天） */}
+                                {/* 知识问答 */}
                                 <Route path="knowledgebase/chat" element={<KnowledgeBaseQueryPageWrapper/>}/>
                             </Route>
 

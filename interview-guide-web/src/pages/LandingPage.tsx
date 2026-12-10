@@ -268,7 +268,7 @@ export default function LandingPage() {
                                 </div>
                             </motion.div>
 
-                            {/* 3. 个人知识库与 RAG 问答助手 */}
+                            {/* 3. 个人知识库与知识问答 */}
                             <motion.div
                                 {...fadeUpProps}
                                 className="md:col-span-2 ui-card ui-card--surface flex flex-col justify-between gap-5"

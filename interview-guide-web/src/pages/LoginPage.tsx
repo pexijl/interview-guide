@@ -42,7 +42,7 @@ const ROUTE_LABELS: Record<string, string> = {
     '/voice-interview': '实时语音面试',
     '/knowledgebase': '知识库',
     '/knowledgebase-interview': '专项面试',
-    '/knowledgebase/chat': 'RAG 问答助手',
+    '/knowledgebase/chat': '知识问答',
     '/interview-schedule': '面试日程',
     '/settings': 'AI 配置中心',
 };

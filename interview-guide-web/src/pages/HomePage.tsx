@@ -72,7 +72,7 @@ const QUICK_ACTIONS = [
     },
     {
         id: 'rag-chat',
-        title: 'RAG 问答助手',
+        title: '知识问答',
         desc: '多文档联合检索与流式问答',
         to: '/knowledgebase/chat',
         icon: MessageSquare,
