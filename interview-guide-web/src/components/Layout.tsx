@@ -432,7 +432,7 @@ export default function Layout() {
                                         }
                                         onBlur={collapsed ? clearTooltip : undefined}
                                         className={[
-                                            'relative flex items-center rounded-sm text-sm transition-colors',
+                                            'flex items-center rounded-sm text-sm transition-colors',
                                             collapsed
                                                 ? 'w-10 h-10 justify-center'
                                                 : 'gap-2.5 h-9 px-3',
@@ -441,12 +441,6 @@ export default function Layout() {
                                                 : 'text-(--text-subtle) hover:bg-(--state-hover-overlay) hover:text-(--text) font-normal',
                                         ].join(' ')}
                                     >
-                                        {active && (
-                                            <span
-                                                aria-hidden="true"
-                                                className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-(--text)"
-                                            />
-                                        )}
                                         <item.icon
                                             className={`w-4 h-4 shrink-0 ${active ? 'text-(--text)' : 'text-(--text-muted)'}`}
                                         />

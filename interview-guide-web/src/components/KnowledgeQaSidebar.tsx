@@ -349,13 +349,6 @@ export default function KnowledgeQaSidebar({
                                                         : 'text-(--text-subtle) hover:bg-(--state-hover-overlay) hover:text-(--text)',
                                                 ].join(' ')}
                                             >
-                                                {isActive && (
-                                                    <span
-                                                        aria-hidden="true"
-                                                        className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-(--text)"
-                                                    />
-                                                )}
-
                                                 <div className="flex items-center gap-1.5 min-w-0 flex-1 pr-1">
                                                     {session.isPinned && (
                                                         <Pin
