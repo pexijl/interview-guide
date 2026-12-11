@@ -3,6 +3,7 @@ package com.manbo.modules.knowledgebase.controller;
 import com.manbo.common.annotation.RateLimit;
 import com.manbo.common.api.Result;
 import com.manbo.modules.knowledgebase.dto.RagChatDTO.*;
+import com.manbo.modules.knowledgebase.model.RagChatSession;
 import com.manbo.modules.knowledgebase.service.RagChatOrchestrationService;
 import com.manbo.modules.knowledgebase.service.RagChatSessionService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -43,6 +44,37 @@ public class RagChatController {
     @GetMapping("/api/rag-chat/sessions")
     public Result<List<SessionListItemDTO>> listSessions() {
         return Result.success(sessionService.listSessions());
+    }
+
+    /**
+     * 分页获取会话列表（按 status 过滤，默认 ACTIVE）
+     */
+    @GetMapping("/api/rag-chat/sessions/paged")
+    public Result<PagedSessionsDTO> listSessionsPaged(
+            @RequestParam(defaultValue = "ACTIVE") RagChatSession.SessionStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "30") int size) {
+        return Result.success(sessionService.listSessionsPaged(status, page, size));
+    }
+
+    /**
+     * 游标分页获取会话消息（首次 beforeOrder 传 null）
+     */
+    @GetMapping("/api/rag-chat/sessions/{sessionId}/messages")
+    public Result<SessionMessagesPageDTO> listSessionMessages(
+            @PathVariable Long sessionId,
+            @RequestParam(required = false) Integer beforeOrder,
+            @RequestParam(defaultValue = "30") int size) {
+        return Result.success(sessionService.listSessionMessagesPage(sessionId, beforeOrder, size));
+    }
+
+    /**
+     * 切换会话归档状态（ACTIVE <-> ARCHIVED）
+     */
+    @PutMapping("/api/rag-chat/sessions/{sessionId}/archive")
+    public Result<Void> toggleArchive(@PathVariable Long sessionId) {
+        sessionService.toggleArchive(sessionId);
+        return Result.success(null);
     }
 
     /**

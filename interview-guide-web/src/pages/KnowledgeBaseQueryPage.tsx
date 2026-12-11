@@ -1,25 +1,18 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState, useTransition} from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import {Virtuoso, type VirtuosoHandle} from 'react-virtuoso';
 import {
     ArrowUp,
     BookOpen,
     Check,
-    ChevronDown,
-    Copy,
     Database,
     Edit3,
-    FileText,
     History,
     Layers,
     Loader2,
     Pin,
     Plus,
-    RotateCcw,
     Search,
     SlidersHorizontal,
-    Sparkles,
     Square,
     Upload,
     X,
@@ -28,16 +21,10 @@ import {knowledgeBaseApi, type KnowledgeBaseItem, type SortOption} from '../api/
 import {ragChatApi, type RagChatSessionListItem, type RagSourceCitation, type RagStreamStage,} from '../api/ragChat';
 import {useKnowledgeQaSidebar} from '../context/KnowledgeQaSidebarContext';
 import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
-import CodeBlock from '../components/CodeBlock';
+import RagMessageItem from '../components/RagMessageItem';
 import {Badge, Button, Input, Modal, useToast} from '../components/ui';
 import {formatBytes, getFileFormatInfo} from './knowledgeBaseLibrary';
-import {
-    buildStarterPrompts,
-    formatRagMarkdown,
-    formatRelativeTime,
-    groupAndFilterKbs,
-    splitAndFilterSessions,
-} from './knowledgeQa';
+import {buildStarterPrompts, formatRelativeTime, groupAndFilterKbs, splitAndFilterSessions,} from './knowledgeQa';
 
 interface KnowledgeBaseQueryPageProps {
     onBack: () => void;
@@ -102,6 +89,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
     const [streamStage, setStreamStage] = useState<{ stage: RagStreamStage; hitCount?: number } | null>(null);
     const [expandedSourcesMsg, setExpandedSourcesMsg] = useState<Set<number>>(new Set());
     const [copiedMsgIndex, setCopiedMsgIndex] = useState<number | null>(null);
+    const [savingQuestionIndex, setSavingQuestionIndex] = useState<number | null>(null);
 
     const virtuosoRef = useRef<VirtuosoHandle>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -328,7 +316,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         setDeletingSession(true);
         try {
             await ragChatApi.deleteSession(sessionDeleteConfirm.id);
-            await loadSessions();
+            setSessions((prev) => prev.filter((s) => s.id !== sessionDeleteConfirm.id));
             if (currentSessionId === sessionDeleteConfirm.id) {
                 setCurrentSessionId(null);
                 setCurrentSessionTitle('');
@@ -356,7 +344,13 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         try {
             const trimmed = newSessionTitle.trim();
             await ragChatApi.updateSessionTitle(editingSessionTitle.id, trimmed);
-            await loadSessions();
+            setSessions((prev) =>
+                prev.map((s) =>
+                    s.id === editingSessionTitle.id
+                        ? {...s, title: trimmed, updatedAt: new Date().toISOString()}
+                        : s
+                )
+            );
             if (currentSessionId === editingSessionTitle.id) {
                 setCurrentSessionTitle(trimmed);
             }
@@ -372,14 +366,18 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
     };
 
     const handleTogglePin = useCallback(async (sessionId: number) => {
+        const snapshot = sessions;
+        setSessions((prev) =>
+            prev.map((s) => (s.id === sessionId ? {...s, isPinned: !s.isPinned} : s))
+        );
         try {
             await ragChatApi.togglePin(sessionId);
-            await loadSessions();
         } catch (err) {
+            setSessions(snapshot);
             console.error('切换置顶状态失败', err);
             toast.error('切换置顶失败');
         }
-    }, [loadSessions, toast]);
+    }, [sessions, toast]);
 
     const handleRequestDeleteSession = useCallback((sessionId: number, title: string) => {
         setSessionDeleteConfirm({id: sessionId, title});
@@ -437,6 +435,47 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
             toast.error('复制失败，请手动复制');
         }
     };
+
+    const handleSaveAsQuestion = useCallback(async (assistantMsgIndex: number) => {
+        const assistantMsg = messages[assistantMsgIndex];
+        const prevUserMsg = assistantMsgIndex > 0 ? messages[assistantMsgIndex - 1] : undefined;
+        if (!assistantMsg || assistantMsg.type !== 'assistant' || !prevUserMsg || prevUserMsg.type !== 'user') {
+            toast.info('未找到对应的提问内容，无法沉淀为题目');
+            return;
+        }
+        // 优先归属到首个命中来源对应的知识库，否则取当前会话已选的首个知识库
+        const targetKbId =
+            assistantMsg.sources?.find((s) => s.knowledgeBaseId != null)?.knowledgeBaseId
+            ?? selectedKbs[0]?.id;
+        if (!targetKbId) {
+            toast.info('请先选择关联知识库后再沉淀题目');
+            return;
+        }
+        const targetKb = kbById.get(targetKbId);
+        const category = targetKb?.category?.trim() || targetKb?.name || '知识问答沉淀';
+        const sourceContext = assistantMsg.sources
+            ?.slice(0, 3)
+            .map((s) => `[${s.ref}] ${s.excerpt}`)
+            .join('\n\n') ?? null;
+
+        setSavingQuestionIndex(assistantMsgIndex);
+        try {
+            await knowledgeBaseApi.createQuestion(targetKbId, {
+                category,
+                difficulty: 'MEDIUM',
+                question: prevUserMsg.content.trim(),
+                referenceAnswer: assistantMsg.content.trim(),
+                sourceContext,
+                status: 'DRAFT',
+            });
+            toast.success(`已沉淀为「${targetKb?.name ?? '知识库'}」草稿面试题，可在专项面试题库中启用`);
+        } catch (err) {
+            console.error('沉淀面试题失败', err);
+            toast.error(err instanceof Error ? err.message : '沉淀面试题失败');
+        } finally {
+            setSavingQuestionIndex(null);
+        }
+    }, [messages, selectedKbs, kbById, toast]);
 
     const handleStopGeneration = () => {
         abortControllerRef.current?.abort();
@@ -926,242 +965,33 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                 initialTopMostItemIndex={Math.max(0, messages.length - 1)}
                                 followOutput="smooth"
                                 className="h-full w-full"
-                                itemContent={(index, msg) => {
-                                    const isStreamingLast = streaming && index === messages.length - 1;
-                                    return (
-                                        <div className="max-w-3xl mx-auto px-1 sm:px-2 pb-6 first:pt-6">
-                                            {msg.type === 'user' ? (
-                                                <div className="flex justify-end">
-                                                    <div className="max-w-[85%] sm:max-w-[78%] space-y-1">
-                                                        <div
-                                                            className="rounded-2xl rounded-tr-sm px-4 py-3 bg-(--primary) text-(--on-primary) shadow-(--shadow-xs)">
-                                                            <p className="whitespace-pre-wrap leading-relaxed text-sm sm:text-[15px]">
-                                                                {msg.content}
-                                                            </p>
-                                                        </div>
-                                                        <div
-                                                            className="text-right font-mono text-[10px] text-(--text-muted) tabular-nums pr-1">
-                                                            {formatMessageTime(msg.timestamp)}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ) : (
-                                                /* 无笨重边框的文档级阅读流 */
-                                                <div className="flex items-start gap-3.5">
-                                                    <div
-                                                        className="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 mt-0.5 shadow-(--shadow-xs)"
-                                                        style={{background: 'var(--gradient-ai)'}}
-                                                    >
-                                                        <Sparkles className="w-3.5 h-3.5"/>
-                                                    </div>
-                                                    <div className="min-w-0 flex-1 space-y-2">
-                                                        {msg.content ? (
-                                                            <div
-                                                                className="text-sm sm:text-[15px] leading-7 space-y-3 text-(--text) wrap-break-word">
-                                                                <ReactMarkdown
-                                                                    remarkPlugins={[remarkGfm]}
-                                                                    components={{
-                                                                        h1: ({children}) => (
-                                                                            <h1 className="text-lg font-bold text-(--text) mt-4 mb-2">{children}</h1>
-                                                                        ),
-                                                                        h2: ({children}) => (
-                                                                            <h2 className="text-base font-bold text-(--text) mt-4 mb-1.5">{children}</h2>
-                                                                        ),
-                                                                        h3: ({children}) => (
-                                                                            <h3 className="text-sm sm:text-[15px] font-semibold text-(--text) mt-3 mb-1">{children}</h3>
-                                                                        ),
-                                                                        p: ({children}) => (
-                                                                            <p className="text-(--text) leading-7">{children}</p>
-                                                                        ),
-                                                                        ul: ({children}) => (
-                                                                            <ul className="list-disc pl-5 space-y-1.5 text-(--text)">{children}</ul>
-                                                                        ),
-                                                                        ol: ({children}) => (
-                                                                            <ol className="list-decimal pl-5 space-y-1.5 text-(--text)">{children}</ol>
-                                                                        ),
-                                                                        li: ({children}) => (
-                                                                            <li className="leading-7">{children}</li>
-                                                                        ),
-                                                                        strong: ({children}) => (
-                                                                            <strong
-                                                                                className="font-semibold text-(--text)">{children}</strong>
-                                                                        ),
-                                                                        blockquote: ({children}) => (
-                                                                            <blockquote
-                                                                                className="border-l-2 border-(--border-color-strong) pl-4 py-0.5 text-(--text-subtle) my-3">
-                                                                                {children}
-                                                                            </blockquote>
-                                                                        ),
-                                                                        a: ({href, children}) => (
-                                                                            <a
-                                                                                href={href}
-                                                                                target="_blank"
-                                                                                rel="noopener noreferrer"
-                                                                                className="text-(--info) underline underline-offset-2"
-                                                                            >
-                                                                                {children}
-                                                                            </a>
-                                                                        ),
-                                                                        table: ({children}) => (
-                                                                            <div
-                                                                                className="overflow-x-auto my-3 rounded-xl border border-(--border)">
-                                                                                <table
-                                                                                    className="w-full text-xs sm:text-sm border-collapse">
-                                                                                    {children}
-                                                                                </table>
-                                                                            </div>
-                                                                        ),
-                                                                        th: ({children}) => (
-                                                                            <th className="border-b border-(--border) bg-(--surface-sunken) px-3 py-2 text-left font-semibold text-(--text)">
-                                                                                {children}
-                                                                            </th>
-                                                                        ),
-                                                                        td: ({children}) => (
-                                                                            <td className="border-t border-(--border) px-3 py-2 text-(--text-subtle)">
-                                                                                {children}
-                                                                            </td>
-                                                                        ),
-                                                                        code: ({className, children}) => {
-                                                                            const match = /language-(\w+)/.exec(className || '');
-                                                                            if (!match) {
-                                                                                return (
-                                                                                    <code
-                                                                                        className="px-1.5 py-0.5 rounded-md bg-(--surface-sunken) border border-(--border) font-mono text-[13px] text-(--text)">
-                                                                                        {children}
-                                                                                    </code>
-                                                                                );
-                                                                            }
-                                                                            return (
-                                                                                <CodeBlock language={match[1]}>
-                                                                                    {String(children).replace(/\n$/, '')}
-                                                                                </CodeBlock>
-                                                                            );
-                                                                        },
-                                                                        pre: ({children}) => <>{children}</>,
-                                                                    }}
-                                                                >
-                                                                    {formatRagMarkdown(msg.content)}
-                                                                </ReactMarkdown>
-                                                                {isStreamingLast && (
-                                                                    <span
-                                                                        className="inline-block w-1.5 h-4 align-middle rounded-full ml-1 animate-pulse"
-                                                                        style={{background: 'var(--gradient-ai)'}}
-                                                                    />
-                                                                )}
-                                                            </div>
-                                                        ) : (
-                                                            <div
-                                                                className="inline-flex items-center gap-2 py-1 text-xs text-(--text-muted)">
-                                                                <Loader2 className="w-3.5 h-3.5 animate-spin"/>
-                                                                {streamStage?.stage === 'rewriting'
-                                                                    ? '正在结合上下文理解问题...'
-                                                                    : streamStage?.stage === 'generating'
-                                                                        ? `已命中 ${streamStage.hitCount ?? 0} 个相关片段，正在组织回答...`
-                                                                        : '正在混合检索知识库片段...'}
-                                                            </div>
-                                                        )}
-
-                                                        {/* P1-1: 可折叠结构化参考来源卡片 */}
-                                                        {!isStreamingLast && msg.sources && msg.sources.length > 0 && (
-                                                            <div
-                                                                className="mt-2 rounded-xl border border-(--border) bg-(--surface-sunken)/60 p-2.5 space-y-2">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        setExpandedSourcesMsg((prev) => {
-                                                                            const next = new Set(prev);
-                                                                            if (next.has(index)) next.delete(index);
-                                                                            else next.add(index);
-                                                                            return next;
-                                                                        })
-                                                                    }
-                                                                    className="w-full flex items-center justify-between text-xs font-medium text-(--text-subtle) hover:text-(--text) cursor-pointer"
-                                                                >
-                                                                    <span className="inline-flex items-center gap-1.5">
-                                                                        <FileText className="w-3.5 h-3.5"/>
-                                                                        参考来源（{msg.sources.length} 个片段）
-                                                                    </span>
-                                                                    <ChevronDown
-                                                                        className={`w-3.5 h-3.5 transition-transform ${
-                                                                            expandedSourcesMsg.has(index) ? 'rotate-180' : ''
-                                                                        }`}
-                                                                    />
-                                                                </button>
-                                                                {expandedSourcesMsg.has(index) && (
-                                                                    <div className="space-y-2 pt-1">
-                                                                        {msg.sources.map((src) => (
-                                                                            <div
-                                                                                key={src.ref}
-                                                                                className="rounded-lg border border-(--border) bg-(--surface) p-2.5 text-xs space-y-1"
-                                                                            >
-                                                                                <div
-                                                                                    className="flex items-center justify-between gap-2 text-(--text)">
-                                                                                    <span
-                                                                                        className="font-semibold truncate">
-                                                                                        [{src.ref}] {src.knowledgeBaseName}
-                                                                                        {src.chunkIndex != null && src.totalChunks != null
-                                                                                            ? ` · 片段 ${src.chunkIndex + 1}/${src.totalChunks}`
-                                                                                            : ''}
-                                                                                    </span>
-                                                                                    {src.score != null && (
-                                                                                        <span
-                                                                                            className="font-mono text-[11px] text-(--text-muted) shrink-0">
-                                                                                            相关度 {(src.score * 100).toFixed(0)}%
-                                                                                        </span>
-                                                                                    )}
-                                                                                </div>
-                                                                                <p className="text-(--text-subtle) leading-relaxed whitespace-pre-wrap line-clamp-4">
-                                                                                    {src.excerpt}
-                                                                                </p>
-                                                                            </div>
-                                                                        ))}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        )}
-
-                                                        {!isStreamingLast && msg.content && (
-                                                            <div className="flex items-center gap-3 pt-1">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => void handleCopyMessage(msg.content, index)}
-                                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors cursor-pointer"
-                                                                >
-                                                                    {copiedMsgIndex === index ? (
-                                                                        <>
-                                                                            <Check
-                                                                                className="w-3.5 h-3.5 text-(--success)"/>
-                                                                            已复制
-                                                                        </>
-                                                                    ) : (
-                                                                        <>
-                                                                            <Copy className="w-3.5 h-3.5"/>
-                                                                            复制回答
-                                                                        </>
-                                                                    )}
-                                                                </button>
-                                                                {msg.failed && msg.retryQuestion && (
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => void handleSubmitQuestion(msg.retryQuestion)}
-                                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-(--danger) hover:bg-(--danger-soft) transition-colors cursor-pointer"
-                                                                    >
-                                                                        <RotateCcw className="w-3.5 h-3.5"/>
-                                                                        重试
-                                                                    </button>
-                                                                )}
-                                                                <span
-                                                                    className="font-mono text-[11px] text-(--text-muted) tabular-nums">
-                                                                    {formatMessageTime(msg.timestamp)}
-                                                                </span>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                }}
+                                itemContent={(index, msg) => (
+                                    <RagMessageItem
+                                        index={index}
+                                        type={msg.type}
+                                        content={msg.content}
+                                        timeLabel={formatMessageTime(msg.timestamp)}
+                                        sources={msg.sources}
+                                        failed={msg.failed}
+                                        retryQuestion={msg.retryQuestion}
+                                        isStreamingLast={streaming && index === messages.length - 1}
+                                        streamStage={streamStage}
+                                        copied={copiedMsgIndex === index}
+                                        sourcesExpanded={expandedSourcesMsg.has(index)}
+                                        savingAsQuestion={savingQuestionIndex === index}
+                                        onCopy={handleCopyMessage}
+                                        onRetry={handleSubmitQuestion}
+                                        onToggleSources={(i) =>
+                                            setExpandedSourcesMsg((prev) => {
+                                                const next = new Set(prev);
+                                                if (next.has(i)) next.delete(i);
+                                                else next.add(i);
+                                                return next;
+                                            })
+                                        }
+                                        onSaveAsQuestion={handleSaveAsQuestion}
+                                    />
+                                )}
                             />
                         )}
                     </div>

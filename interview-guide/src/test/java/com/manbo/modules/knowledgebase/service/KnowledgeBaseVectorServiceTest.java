@@ -850,7 +850,8 @@ class KnowledgeBaseVectorServiceTest {
                     new KnowledgeBaseVectorProperties(),
                     persistenceService,
                     kbRepository,
-                    configResolver
+                    configResolver,
+                    null
             );
         }
 

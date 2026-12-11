@@ -113,6 +113,17 @@ app:
         embedding-model: ${OLLAMA_EMBEDDING_MODEL:bge-m3}
         embedding-dimensions: ${OLLAMA_EMBEDDING_DIMENSIONS:1024}
 
+    # RAG 精排（可选插拔，默认关闭；配置 endpoint/apiKey 后开启，故障无感降级）
+    rag:
+      rerank:
+        enabled: ${APP_AI_RAG_RERANK_ENABLED:false}
+        endpoint: ${APP_AI_RAG_RERANK_ENDPOINT:}
+        api-key: ${APP_AI_RAG_RERANK_API_KEY:}
+        model: ${APP_AI_RAG_RERANK_MODEL:BAAI/bge-reranker-v2-m3}
+        top-n: ${APP_AI_RAG_RERANK_TOP_N:6}
+        min-score: ${APP_AI_RAG_RERANK_MIN_SCORE:0.30}
+        timeout-ms: ${APP_AI_RAG_RERANK_TIMEOUT_MS:2500}
+
   crypto:
     aes-key: ${APP_CRYPTO_AES_KEY}
 

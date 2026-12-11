@@ -23,6 +23,21 @@ public interface RagChatMessageRepository extends JpaRepository<RagChatMessage, 
     List<RagChatMessage> findBySessionIdOrderByMessageOrderAsc(Long sessionId);
 
     /**
+     * 游标向前分页加载消息（首次 beforeOrder 传 null 取最新一页，后续传当前最早一条的 messageOrder）。
+     * 结果按 messageOrder 倒序返回，调用方负责反转为正序。
+     */
+    @Query("""
+            SELECT m FROM RagChatMessage m
+            WHERE m.session.id = :sessionId
+              AND (:beforeOrder IS NULL OR m.messageOrder < :beforeOrder)
+            ORDER BY m.messageOrder DESC
+            """)
+    List<RagChatMessage> findPageBeforeOrder(
+            @Param("sessionId") Long sessionId,
+            @Param("beforeOrder") Integer beforeOrder,
+            Pageable pageable);
+
+    /**
      * 获取会话的最后一条消息
      */
     Optional<RagChatMessage> findTopBySessionIdOrderByMessageOrderDesc(Long sessionId);

@@ -2,6 +2,8 @@ package com.manbo.modules.knowledgebase.repository;
 
 import com.manbo.modules.knowledgebase.model.RagChatSession;
 import com.manbo.modules.knowledgebase.model.RagChatSession.SessionStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -53,4 +55,19 @@ public interface RagChatSessionRepository extends JpaRepository<RagChatSession, 
 
     @Query("SELECT DISTINCT s FROM RagChatSession s LEFT JOIN FETCH s.knowledgeBases WHERE s.userId = :userId ORDER BY s.isPinned DESC, s.updatedAt DESC")
     List<RagChatSession> findByUserIdOrderByPinnedAndUpdatedAtDesc(@Param("userId") Long userId);
+
+    /**
+     * 第一段：数据库级分页查会话 ID（按置顶 + 更新时间倒序），避免 JOIN FETCH 内存分页告警。
+     */
+    @Query("SELECT s.id FROM RagChatSession s WHERE s.userId = :userId AND s.status = :status ORDER BY s.isPinned DESC, s.updatedAt DESC")
+    Page<Long> findIdsByUserIdAndStatus(
+            @Param("userId") Long userId,
+            @Param("status") SessionStatus status,
+            Pageable pageable);
+
+    /**
+     * 第二段：按 ID 列表批量抓取关联知识库（无 N+1）。
+     */
+    @Query("SELECT DISTINCT s FROM RagChatSession s LEFT JOIN FETCH s.knowledgeBases WHERE s.id IN :ids")
+    List<RagChatSession> findAllByIdInWithKnowledgeBases(@Param("ids") List<Long> ids);
 }

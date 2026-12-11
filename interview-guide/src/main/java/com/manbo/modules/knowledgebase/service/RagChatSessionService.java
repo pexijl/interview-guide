@@ -6,10 +6,7 @@ import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.auth.security.ResourceOwnershipGuard;
 import com.manbo.modules.knowledgebase.config.KnowledgeBaseQueryProperties;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseListItemDTO;
-import com.manbo.modules.knowledgebase.dto.RagChatDTO.CreateSessionRequest;
-import com.manbo.modules.knowledgebase.dto.RagChatDTO.SessionDTO;
-import com.manbo.modules.knowledgebase.dto.RagChatDTO.SessionDetailDTO;
-import com.manbo.modules.knowledgebase.dto.RagChatDTO.SessionListItemDTO;
+import com.manbo.modules.knowledgebase.dto.RagChatDTO.*;
 import com.manbo.modules.knowledgebase.mapper.KnowledgeBaseMapper;
 import com.manbo.modules.knowledgebase.mapper.RagChatMapper;
 import com.manbo.modules.knowledgebase.model.KnowledgeBase;
@@ -29,9 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
-import java.util.HashSet;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 
 /**
  * RAG 聊天会话服务
@@ -250,6 +245,65 @@ public class RagChatSessionService {
         sessionRepository.save(session);
 
         log.info("切换会话置顶状态: sessionId={}, isPinned={}", sessionId, session.getIsPinned());
+    }
+
+    /**
+     * 两段式分页查询会话列表：先按 DB 级分页取 ID，再批量抓取关联知识库，避开 JOIN FETCH 内存分页。
+     */
+    @Transactional(readOnly = true)
+    public PagedSessionsDTO listSessionsPaged(RagChatSession.SessionStatus status, int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        RagChatSession.SessionStatus effectiveStatus = status != null ? status : RagChatSession.SessionStatus.ACTIVE;
+
+        var idPage = sessionRepository.findIdsByUserIdAndStatus(
+                ownershipGuard.currentUserId(), effectiveStatus, PageRequest.of(safePage, safeSize));
+        List<Long> ids = idPage.getContent();
+        if (ids.isEmpty()) {
+            return new PagedSessionsDTO(List.of(), safePage, safeSize, idPage.getTotalElements(), false);
+        }
+
+        // 按 idPage 的原始顺序重排，保证置顶与时间排序不变
+        Map<Long, RagChatSession> byId = new HashMap<>();
+        for (RagChatSession s : sessionRepository.findAllByIdInWithKnowledgeBases(ids)) {
+            byId.put(s.getId(), s);
+        }
+        List<SessionListItemDTO> items = ids.stream()
+                .map(byId::get)
+                .filter(Objects::nonNull)
+                .map(ragChatMapper::toSessionListItemDTO)
+                .toList();
+
+        return new PagedSessionsDTO(items, safePage, safeSize, idPage.getTotalElements(), idPage.hasNext());
+    }
+
+    /**
+     * 游标向前分页加载会话消息：首次 beforeOrder 传 null 取最新一页，结果已反转为正序。
+     */
+    @Transactional(readOnly = true)
+    public SessionMessagesPageDTO listSessionMessagesPage(Long sessionId, Integer beforeOrder, int size) {
+        getOwnedSession(sessionId);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        // 多查 1 条判断 hasMore
+        List<RagChatMessage> desc = messageRepository.findPageBeforeOrder(
+                sessionId, beforeOrder, PageRequest.of(0, safeSize + 1));
+        boolean hasMore = desc.size() > safeSize;
+        List<RagChatMessage> pageAsc = (hasMore ? desc.subList(0, safeSize) : desc).reversed();
+        Integer nextCursor = pageAsc.isEmpty() ? null : pageAsc.getFirst().getMessageOrder();
+        return new SessionMessagesPageDTO(ragChatMapper.toMessageDTOList(pageAsc), hasMore, nextCursor);
+    }
+
+    /**
+     * 切换会话归档状态（ACTIVE <-> ARCHIVED）。
+     */
+    @Transactional
+    public void toggleArchive(Long sessionId) {
+        RagChatSession session = getOwnedSession(sessionId);
+        session.setStatus(session.getStatus() == RagChatSession.SessionStatus.ARCHIVED
+                ? RagChatSession.SessionStatus.ACTIVE
+                : RagChatSession.SessionStatus.ARCHIVED);
+        sessionRepository.save(session);
+        log.info("切换会话归档状态: sessionId={}, status={}", sessionId, session.getStatus());
     }
 
     /**

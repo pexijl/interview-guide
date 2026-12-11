@@ -6,7 +6,7 @@ import com.manbo.modules.knowledgebase.dto.KnowledgeBaseListItemDTO;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseStatsDTO;
 import com.manbo.modules.knowledgebase.dto.QueryRequest;
 import com.manbo.modules.knowledgebase.dto.QueryResponse;
-import com.manbo.modules.knowledgebase.model.*;
+import com.manbo.modules.knowledgebase.model.VectorStatus;
 import com.manbo.modules.knowledgebase.service.KnowledgeBaseDeleteService;
 import com.manbo.modules.knowledgebase.service.KnowledgeBaseListService;
 import com.manbo.modules.knowledgebase.service.KnowledgeBaseQueryService;
@@ -48,7 +48,7 @@ public class KnowledgeBaseController {
     public Result<List<KnowledgeBaseListItemDTO>> getAllKnowledgeBases(
             @RequestParam(value = "sortBy", required = false) String sortBy,
             @RequestParam(value = "vectorStatus", required = false) String vectorStatus) {
-        
+
         VectorStatus status = null;
         if (vectorStatus != null && !vectorStatus.isBlank()) {
             try {
@@ -57,7 +57,7 @@ public class KnowledgeBaseController {
                 return Result.error("无效的向量化状态: " + vectorStatus);
             }
         }
-        
+
         return Result.success(listService.listKnowledgeBases(status, sortBy));
     }
 
@@ -83,6 +83,11 @@ public class KnowledgeBaseController {
     /**
      * 基于知识库回答问题（支持多知识库）
      */
+    @Deprecated(since = "2.0", forRemoval = true)
+    @io.swagger.v3.oas.annotations.Operation(
+            summary = "单轮知识库问答（已废弃）",
+            description = "请改用多轮会话接口 POST /api/rag-chat/sessions/{sessionId}/messages/stream",
+            deprecated = true)
     @PostMapping("/api/knowledgebase/query")
     @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 10)
     @RateLimit(dimension = RateLimit.Dimension.IP, count = 10)
@@ -93,13 +98,18 @@ public class KnowledgeBaseController {
     /**
      * 基于知识库回答问题（流式SSE，支持多知识库）
      */
+    @Deprecated(since = "2.0", forRemoval = true)
+    @io.swagger.v3.oas.annotations.Operation(
+            summary = "单轮知识库流式问答（已废弃）",
+            description = "请改用多轮会话接口 POST /api/rag-chat/sessions/{sessionId}/messages/stream",
+            deprecated = true)
     @PostMapping(value = "/api/knowledgebase/query/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 5)
     @RateLimit(dimension = RateLimit.Dimension.IP, count = 5)
     public Flux<String> queryKnowledgeBaseStream(@Valid @RequestBody QueryRequest request) {
         log.debug("收到知识库流式查询请求: kbIds={}, questionLength={}, 线程: {} (虚拟线程: {})",
-            request.knowledgeBaseIds(), request.question().length(), Thread.currentThread(),
-            Thread.currentThread().isVirtual());
+                request.knowledgeBaseIds(), request.question().length(), Thread.currentThread(),
+                Thread.currentThread().isVirtual());
         return queryService.answerQuestionStream(request.knowledgeBaseIds(), request.question());
     }
 

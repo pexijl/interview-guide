@@ -4,18 +4,13 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.gateway.AiChatRequest;
 import com.manbo.infrastructure.ai.gateway.AiGatewayService;
-import com.manbo.infrastructure.ai.port.AiUserContext;
 import com.manbo.infrastructure.ai.runtime.ChatProfile;
-import com.manbo.infrastructure.constant.PromptSecurityConstants;
 import com.manbo.modules.knowledgebase.config.KnowledgeBaseQueryProperties;
 import com.manbo.modules.knowledgebase.dto.QueryRequest;
 import com.manbo.modules.knowledgebase.dto.QueryResponse;
 import com.manbo.modules.knowledgebase.metrics.RagMetrics;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.document.Document;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ResourceLoader;
@@ -24,14 +19,8 @@ import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -44,24 +33,14 @@ public class KnowledgeBaseQueryService {
     private static final String NO_RESULT_RESPONSE = "抱歉，在选定的知识库中未检索到相关信息。请换一个更具体的关键词或补充上下文后再试。";
     private static final String NO_RESULT_MARKER = "[NO_RESULT]";
     private static final int STREAM_PROBE_CHARS = 16;
-    private static final int MAX_REWRITE_HISTORY_CHAR = 200;
-    private static final Pattern FOLLOW_UP_HINT_PATTERN = Pattern.compile(
-            "(它|它们|这|这个|这种|这些|那|那个|那种|那些|上面|前面|刚才|上述|后者|前者|两者|区别呢|怎么配|为什么|原理呢|举例|展开|继续|还有吗|对比一下)");
-    private static final ExecutorService REWRITE_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
 
     private final AiGatewayService aiGatewayService;
     private final RagMetrics ragMetrics;
     private final KnowledgeBaseVectorService vectorService;
     private final KnowledgeBaseListService listService;
     private final KnowledgeBaseCountService countService;
-    private final AiUserContext aiUserContext;
-    private final PromptTemplate systemPromptTemplate;
-    private final PromptTemplate userPromptTemplate;
-    private final PromptTemplate rewritePromptTemplate;
-    private final boolean rewriteEnabled;
-    private final boolean rewriteConditionalOnly;
-    private final long rewriteTimeoutMs;
-    private final int rewriteMaxOutputChars;
+    private final RagQueryRewriter queryRewriter;
+    private final RagPromptBuilder promptBuilder;
     private final boolean mergeOriginalQuery;
     private final int shortQueryLength;
     private final int topkShort;
@@ -73,7 +52,7 @@ public class KnowledgeBaseQueryService {
     private final double maxScoreGap;
 
     /**
-     * 兼容既有单元测试的 7 参数构造器
+     * 兼容既有单元测试的 7 参数构造器：内部自建改写器与提示词构建器。
      */
     public KnowledgeBaseQueryService(
             AiGatewayService aiGatewayService,
@@ -84,7 +63,9 @@ public class KnowledgeBaseQueryService {
             KnowledgeBaseQueryProperties queryProperties,
             ResourceLoader resourceLoader) throws IOException {
         this(aiGatewayService, ragMetrics, vectorService, listService, countService,
-                null, queryProperties, resourceLoader);
+                new RagQueryRewriter(aiGatewayService, ragMetrics, null, queryProperties, resourceLoader),
+                new RagPromptBuilder(queryProperties, resourceLoader),
+                queryProperties);
     }
 
     @Autowired
@@ -94,40 +75,26 @@ public class KnowledgeBaseQueryService {
             KnowledgeBaseVectorService vectorService,
             KnowledgeBaseListService listService,
             KnowledgeBaseCountService countService,
-            AiUserContext aiUserContext,
-            KnowledgeBaseQueryProperties queryProperties,
-            ResourceLoader resourceLoader) throws IOException {
+            RagQueryRewriter queryRewriter,
+            RagPromptBuilder promptBuilder,
+            KnowledgeBaseQueryProperties queryProperties) {
         this.aiGatewayService = aiGatewayService;
         this.ragMetrics = ragMetrics;
         this.vectorService = vectorService;
         this.listService = listService;
         this.countService = countService;
-        this.aiUserContext = aiUserContext;
-        this.systemPromptTemplate = new PromptTemplate(
-                resourceLoader.getResource(queryProperties.getSystemPromptPath())
-                        .getContentAsString(StandardCharsets.UTF_8)
-        );
-        this.userPromptTemplate = new PromptTemplate(
-                resourceLoader.getResource(queryProperties.getUserPromptPath())
-                        .getContentAsString(StandardCharsets.UTF_8)
-        );
-        this.rewritePromptTemplate = new PromptTemplate(
-                resourceLoader.getResource(queryProperties.getRewritePromptPath())
-                        .getContentAsString(StandardCharsets.UTF_8)
-        );
-        this.rewriteEnabled = queryProperties.getRewrite().isEnabled();
-        this.rewriteConditionalOnly = queryProperties.getRewrite().isConditionalOnly();
-        this.rewriteTimeoutMs = queryProperties.getRewrite().getTimeoutMs();
-        this.rewriteMaxOutputChars = queryProperties.getRewrite().getMaxOutputChars();
-        this.mergeOriginalQuery = queryProperties.getSearch().isMergeOriginalQuery();
-        this.shortQueryLength = queryProperties.getSearch().getShortQueryLength();
-        this.topkShort = queryProperties.getSearch().getTopkShort();
-        this.topkMedium = queryProperties.getSearch().getTopkMedium();
-        this.topkLong = queryProperties.getSearch().getTopkLong();
-        this.minScoreShort = queryProperties.getSearch().getMinScoreShort();
-        this.minScoreDefault = queryProperties.getSearch().getMinScoreDefault();
-        this.minTopScore = queryProperties.getSearch().getMinTopScore();
-        this.maxScoreGap = queryProperties.getSearch().getMaxScoreGap();
+        this.queryRewriter = queryRewriter;
+        this.promptBuilder = promptBuilder;
+        KnowledgeBaseQueryProperties.Search search = queryProperties.getSearch();
+        this.mergeOriginalQuery = search.isMergeOriginalQuery();
+        this.shortQueryLength = search.getShortQueryLength();
+        this.topkShort = search.getTopkShort();
+        this.topkMedium = search.getTopkMedium();
+        this.topkLong = search.getTopkLong();
+        this.minScoreShort = search.getMinScoreShort();
+        this.minScoreDefault = search.getMinScoreDefault();
+        this.minTopScore = search.getMinTopScore();
+        this.maxScoreGap = search.getMaxScoreGap();
     }
 
     private static Document higherScore(Document existing, Document incoming) {
@@ -200,8 +167,8 @@ public class KnowledgeBaseQueryService {
             }
 
             String context = RagSources.context(relevantDocs);
-            String systemPrompt = buildSystemPrompt();
-            String userPrompt = buildUserPrompt(context, question);
+            String systemPrompt = promptBuilder.buildSystemPrompt();
+            String userPrompt = promptBuilder.buildUserPrompt(context, question);
 
             long generationStart = System.nanoTime();
             String answer = aiGatewayService.chat(AiChatRequest.builder()
@@ -241,24 +208,6 @@ public class KnowledgeBaseQueryService {
             throw new BusinessException(ErrorCode.KNOWLEDGE_BASE_QUERY_FAILED,
                     "知识库查询失败，请稍后重试");
         }
-    }
-
-    /**
-     * 构建系统提示词
-     */
-    private String buildSystemPrompt() {
-        return systemPromptTemplate.render()
-                + PromptSecurityConstants.ANTI_INJECTION_INSTRUCTION;
-    }
-
-    /**
-     * 构建用户提示词
-     */
-    private String buildUserPrompt(String context, String question) {
-        Map<String, Object> variables = new HashMap<>();
-        variables.put("context", context);
-        variables.put("question", question);
-        return userPromptTemplate.render(variables);
     }
 
     /**
@@ -351,8 +300,8 @@ public class KnowledgeBaseQueryService {
             log.debug("检索到 {} 个相关文档片段", relevantDocs.size());
 
             // 4. 构建提示词
-            String systemPrompt = buildSystemPrompt();
-            String userPrompt = buildUserPrompt(context, question);
+            String systemPrompt = promptBuilder.buildSystemPrompt();
+            String userPrompt = promptBuilder.buildUserPrompt(context, question);
 
             Flux<String> responseFlux = aiGatewayService.stream(AiChatRequest.builder()
                     .scene("RAG_QUERY")
@@ -465,7 +414,7 @@ public class KnowledgeBaseQueryService {
             }
 
             List<Message> effectiveHistory = sanitizeHistory(history);
-            boolean needRewrite = rewriteEnabled && shouldRewrite(normalized, effectiveHistory);
+            boolean needRewrite = queryRewriter.isEnabled() && queryRewriter.shouldRewrite(normalized, effectiveHistory);
 
             return Flux.concat(
                     needRewrite ? Flux.just((RagStreamEvent) new RagStreamEvent.Stage("rewriting", null)) : Flux.empty(),
@@ -487,8 +436,8 @@ public class KnowledgeBaseQueryService {
                                     List<com.manbo.modules.knowledgebase.dto.RagSourceCitation> citations =
                                             toSourceCitations(relevantDocs);
                                     String context = RagSources.context(relevantDocs);
-                                    String systemPrompt = buildSystemPrompt();
-                                    String userPrompt = buildUserPrompt(context, question);
+                                    String systemPrompt = promptBuilder.buildSystemPrompt();
+                                    String userPrompt = promptBuilder.buildUserPrompt(context, question);
 
                                     Flux<String> rawStream = aiGatewayService.stream(AiChatRequest.builder()
                                             .scene("RAG_QUERY")
@@ -665,7 +614,7 @@ public class KnowledgeBaseQueryService {
     private QueryContext buildQueryContext(String originalQuestion, List<Message> history) {
         String normalizedQuestion = normalizeQuestion(originalQuestion);
         long rewriteStart = System.nanoTime();
-        String rewrittenQuestion = rewriteQuestion(normalizedQuestion, history);
+        String rewrittenQuestion = queryRewriter.rewrite(normalizedQuestion, history);
         long rewriteDurationMs = (System.nanoTime() - rewriteStart) / 1_000_000;
         Set<String> candidates = new LinkedHashSet<>();
         candidates.add(rewrittenQuestion);
@@ -781,107 +730,6 @@ public class KnowledgeBaseQueryService {
         return new SearchParams(topkLong, minScoreDefault);
     }
 
-    private boolean shouldRewrite(String question, List<Message> history) {
-        if (!rewriteConditionalOnly) {
-            return true;
-        }
-        int compactLen = question.replaceAll("\\s+", "").length();
-        // 1. 多轮追问：有历史且短问题或含指代词
-        if (history != null && !history.isEmpty()) {
-            return compactLen <= 12 || FOLLOW_UP_HINT_PATTERN.matcher(question).find();
-        }
-        // 2. 单轮极短模糊词才触发扩写，正常完整问题跳过改写
-        return compactLen <= shortQueryLength;
-    }
-
-    private String rewriteQuestion(String question, List<Message> history) {
-        if (!rewriteEnabled) {
-            ragMetrics.recordRewriteFallback("disabled");
-            return question;
-        }
-        if (question.isBlank()) {
-            ragMetrics.recordRewriteFallback("blank");
-            return question;
-        }
-        if (!shouldRewrite(question, history)) {
-            ragMetrics.recordRewriteFallback("skipped");
-            return question;
-        }
-        try {
-            Map<String, Object> variables = new HashMap<>();
-            variables.put("question", question);
-            variables.put("history", formatHistoryForRewrite(history));
-            String rewritePrompt = rewritePromptTemplate.render(variables);
-            // 提前在当前请求线程捕获 userId，避免异步超时线程丢失 SecurityContext
-            Long userId = aiUserContext != null ? aiUserContext.currentUserId() : null;
-
-            AiChatRequest rewriteRequest = AiChatRequest.builder()
-                    .userId(userId)
-                    .scene("RAG_REWRITE")
-                    .chatProfile(ChatProfile.PLAIN)
-                    .userPrompt(rewritePrompt)
-                    .antiInjectionEnabled(true)
-                    .logContext("kb_query_rewrite")
-                    .build();
-
-            CompletableFuture<String> future = CompletableFuture.supplyAsync(
-                    () -> aiGatewayService.chat(rewriteRequest), REWRITE_EXECUTOR);
-
-            String rewritten = future.get(Math.max(rewriteTimeoutMs, 500L), TimeUnit.MILLISECONDS);
-            if (rewritten == null || rewritten.isBlank()) {
-                ragMetrics.recordRewriteFallback("blank");
-                return question;
-            }
-            // 只取首行并做长度护栏，防止模型输出多行解释污染检索
-            String normalized = rewritten.lines()
-                    .map(String::trim)
-                    .filter(line -> !line.isEmpty())
-                    .findFirst()
-                    .orElse("");
-            if (normalized.isBlank() || normalized.length() > rewriteMaxOutputChars) {
-                ragMetrics.recordRewriteFallback("invalid");
-                return question;
-            }
-            if (normalized.equals(question)) {
-                ragMetrics.recordRewriteFallback("unchanged");
-            }
-            log.info("Query rewrite 完成: originLength={}, rewrittenLength={}, changed={}, historySize={}",
-                    question.length(), normalized.length(), !normalized.equals(question), history.size());
-            return normalized;
-        } catch (java.util.concurrent.TimeoutException e) {
-            ragMetrics.recordRewriteFallback("timeout");
-            log.warn("Query rewrite 超时({}ms)，降级使用原问题继续检索", rewriteTimeoutMs);
-            return question;
-        } catch (Exception e) {
-            ragMetrics.recordRewriteFallback("error");
-            log.warn("Query rewrite 失败，使用原问题继续检索", e);
-            return question;
-        }
-    }
-
-    /**
-     * 将历史消息格式化为重写 prompt 中的文本摘要。
-     * 每条消息格式：用户: xxx / 助手: xxx
-     */
-    private String formatHistoryForRewrite(List<Message> history) {
-        if (history == null || history.isEmpty()) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
-        for (Message msg : history) {
-            if (msg instanceof UserMessage) {
-                sb.append("用户: ").append(msg.getText()).append("\n");
-            } else if (msg instanceof AssistantMessage) {
-                // 截断过长的助手回复，避免 rewrite prompt 过长
-                String text = msg.getText();
-                if (text.length() > MAX_REWRITE_HISTORY_CHAR) {
-                    text = text.substring(0, MAX_REWRITE_HISTORY_CHAR) + "...";
-                }
-                sb.append("助手: ").append(text).append("\n");
-            }
-        }
-        return sb.toString().trim();
-    }
 
     /**
      * 检索分数门控：

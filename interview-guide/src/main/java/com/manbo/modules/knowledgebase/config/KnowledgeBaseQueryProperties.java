@@ -16,6 +16,7 @@ public class KnowledgeBaseQueryProperties {
     private Rewrite rewrite = new Rewrite();
     private Search search = new Search();
     private History history = new History();
+    private Rerank rerank = new Rerank();
     private String systemPromptPath = "classpath:prompts/knowledgebase-query-system.st";
     private String userPromptPath = "classpath:prompts/knowledgebase-query-user.st";
     private String rewritePromptPath = "classpath:prompts/knowledgebase-query-rewrite.st";
@@ -64,5 +65,31 @@ public class KnowledgeBaseQueryProperties {
     public static class History {
         private boolean enabled = true;
         private int maxMessages = 10;
+    }
+
+    @Data
+    public static class Rerank {
+        /**
+         * 默认关闭，配置好 endpoint/apiKey 后开启
+         */
+        private boolean enabled = false;
+        /**
+         * 标准 /rerank 完整 URL（兼容 Jina / Cohere / SiliconFlow / 自部署 BGE-Reranker/TEI）
+         */
+        private String endpoint = "";
+        private String apiKey = "";
+        private String model = "BAAI/bge-reranker-v2-m3";
+        /**
+         * 重排后保留最终送入 LLM 的片段上限
+         */
+        private int topN = 6;
+        /**
+         * 重排相关性得分下限（0~1），低于此值的片段直接剔除
+         */
+        private double minScore = 0.30;
+        /**
+         * 单次重排硬超时（毫秒），超时自动降级保留原 RRF 顺序
+         */
+        private long timeoutMs = 2500L;
     }
 }

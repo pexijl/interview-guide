@@ -15,6 +15,7 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.transformer.splitter.TextSplitter;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
@@ -54,6 +55,7 @@ public class KnowledgeBaseVectorService {
     private final KnowledgeBasePersistenceService persistenceService;
     private final KnowledgeBaseRepository knowledgeBaseRepository;
     private final AiConfigResolver aiConfigResolver;
+    private final RagReranker ragReranker;
 
     @Autowired
     public KnowledgeBaseVectorService(
@@ -63,7 +65,8 @@ public class KnowledgeBaseVectorService {
             KnowledgeBaseVectorProperties vectorProperties,
             KnowledgeBasePersistenceService persistenceService,
             KnowledgeBaseRepository knowledgeBaseRepository,
-            AiConfigResolver aiConfigResolver
+            AiConfigResolver aiConfigResolver,
+            ObjectProvider<RagReranker> ragRerankerProvider
     ) {
         this.vectorStore = vectorStore;
         this.vectorRepository = vectorRepository;
@@ -72,6 +75,7 @@ public class KnowledgeBaseVectorService {
         this.persistenceService = persistenceService;
         this.knowledgeBaseRepository = knowledgeBaseRepository;
         this.aiConfigResolver = aiConfigResolver;
+        this.ragReranker = ragRerankerProvider != null ? ragRerankerProvider.getIfAvailable() : null;
         // Chunk 策略由 app.ai.rag.vectorization 配置驱动（仅 Spring AI 原生参数，无 overlap）
         this.textSplitter = vectorProperties.createTextSplitter();
     }
@@ -84,12 +88,12 @@ public class KnowledgeBaseVectorService {
             KnowledgeBasePersistenceService persistenceService
     ) {
         this(vectorStore, vectorRepository, transactionalExecutor, vectorProperties,
-                persistenceService, null, null);
+                persistenceService, null, null, null);
     }
 
     KnowledgeBaseVectorService(VectorStore vectorStore, VectorRepository vectorRepository) {
         this(vectorStore, vectorRepository, null, new KnowledgeBaseVectorProperties(),
-                null, null, null);
+                null, null, null, null);
     }
 
     /**
@@ -291,10 +295,15 @@ public class KnowledgeBaseVectorService {
         });
 
         List<Document> lexicalDocs = lexicalFuture.join();
-        List<Document> fused = fuseWithRrf(vectorDocs, lexicalDocs, topK);
-        log.info("混合检索完成: vectorHits={}, lexicalHits={}, fusedHits={}, embeddingModelId={}",
-                vectorDocs.size(), lexicalDocs.size(), fused.size(), targetEmbeddingModelId);
-        return fused;
+        // 启用精排时先取更多候选（>=15）交给 Reranker，否则直接按 topK 截断
+        int rerankCandidates = ragReranker != null ? Math.max(topK, 15) : topK;
+        List<Document> fused = fuseWithRrf(vectorDocs, lexicalDocs, rerankCandidates);
+        List<Document> finalDocs = ragReranker != null
+                ? ragReranker.rerank(query, fused, topK)
+                : fused;
+        log.info("混合检索完成: vectorHits={}, lexicalHits={}, fusedHits={}, finalHits={}, embeddingModelId={}",
+                vectorDocs.size(), lexicalDocs.size(), fused.size(), finalDocs.size(), targetEmbeddingModelId);
+        return finalDocs;
     }
 
     /**

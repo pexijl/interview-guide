@@ -73,7 +73,8 @@ public class RagChatDTO {
             Integer messageCount,
             List<String> knowledgeBaseNames,
             LocalDateTime updatedAt,
-            Boolean isPinned
+            Boolean isPinned,
+            String status
     ) {
     }
 
@@ -99,7 +100,30 @@ public class RagChatDTO {
             String content,
             String status, // "COMPLETED" | "CANCELLED" | "FAILED" | "STREAMING"
             List<RagSourceCitation> sources,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            Integer messageOrder  // 前端向上翻页游标
+    ) {
+    }
+
+    /**
+     * 分页会话列表响应
+     */
+    public record PagedSessionsDTO(
+            List<SessionListItemDTO> items,
+            int page,
+            int size,
+            long total,
+            boolean hasMore
+    ) {
+    }
+
+    /**
+     * 会话消息游标分页响应
+     */
+    public record SessionMessagesPageDTO(
+            List<MessageDTO> messages,
+            boolean hasMore,
+            Integer nextBeforeOrder
     ) {
     }
 }

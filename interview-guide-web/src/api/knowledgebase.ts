@@ -1,5 +1,4 @@
 import {request} from './request';
-import {streamSse} from './stream';
 import type {InterviewSession} from '../types/interview';
 
 // 向量化状态
@@ -52,17 +51,6 @@ export interface UploadKnowledgeBaseResponse {
     enqueueAccepted: boolean;
     message: string;
     duplicate: boolean;
-}
-
-export interface QueryRequest {
-    knowledgeBaseIds: number[];  // 支持多个知识库
-    question: string;
-}
-
-export interface QueryResponse {
-    answer: string;
-    knowledgeBaseId: number;
-    knowledgeBaseName: string;
 }
 
 export type KnowledgeBaseQuestionStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED' | 'STALE';
@@ -373,41 +361,5 @@ export const knowledgeBaseApi = {
         return request.get<KnowledgeBaseInterviewCapacityResponse>(
             `/api/knowledgebase/${id}/interview-capacity?${searchParams.toString()}`
         );
-    },
-
-    /**
-     * 基于知识库回答问题
-     */
-    async queryKnowledgeBase(req: QueryRequest): Promise<QueryResponse> {
-        return request.post<QueryResponse>('/api/knowledgebase/query', req, {
-            timeout: 180000, // 3分钟超时
-        });
-    },
-
-    /**
-     * 基于知识库回答问题（流式SSE）
-     * 注意：SSE 使用 fetch API，不走统一的 axios 封装
-     */
-    async queryKnowledgeBaseStream(
-        req: QueryRequest,
-        onMessage: (chunk: string) => void,
-        onComplete: () => void,
-        onError: (error: Error) => void
-    ): Promise<void> {
-        return streamSse({
-            url: '/api/knowledgebase/query/stream',
-            init: {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(req),
-            },
-            onMessage,
-            onComplete,
-            onError,
-            parseMode: 'line',
-            trimDataPrefixSpace: true,
-        });
     },
 };
