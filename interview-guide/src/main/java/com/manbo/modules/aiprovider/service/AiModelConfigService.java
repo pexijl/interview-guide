@@ -8,7 +8,9 @@ import com.manbo.modules.aiprovider.dto.AiModelDTO;
 import com.manbo.modules.aiprovider.dto.AvailableProviderModelsDTO;
 import com.manbo.modules.aiprovider.dto.CreateAiModelRequest;
 import com.manbo.modules.aiprovider.dto.UpdateAiModelRequest;
-import com.manbo.modules.aiprovider.model.*;
+import com.manbo.modules.aiprovider.model.AiModel;
+import com.manbo.modules.aiprovider.model.AiProviderConfig;
+import com.manbo.modules.aiprovider.model.UserAiPreference;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
 import com.manbo.modules.aiprovider.repository.UserAiPreferenceRepository;
@@ -42,7 +44,8 @@ public class AiModelConfigService {
     @Transactional(readOnly = true)
     public List<AiModelDTO> listModelsByProvider(Long providerId) {
         AiProviderConfig provider = getProviderOrThrow(providerId);
-        validator.validateReadable(provider.getScope(), provider.getOwnerUserId(), currentUserContext.currentUserId());
+        validator.validateReadable(provider.getScope(), provider.getOwnerUserId(),
+                currentUserContext.currentUserId(), currentUserContext.isAdmin());
         return modelRepository.findByProviderIdOrderByPriorityAscIdAsc(providerId).stream()
                 .map(model -> toDTO(model, provider))
                 .toList();
@@ -52,33 +55,46 @@ public class AiModelConfigService {
     public AiModelDTO getModel(Long id) {
         AiModel model = getModelOrThrow(id);
         AiProviderConfig provider = getProviderOrThrow(model.getProviderId());
-        validator.validateReadable(model.getScope(), model.getOwnerUserId(), currentUserContext.currentUserId());
+        validator.validateReadable(model.getScope(), model.getOwnerUserId(),
+                currentUserContext.currentUserId(), currentUserContext.isAdmin());
         return toDTO(model, provider);
     }
 
     /**
      * 查询当前用户可见且已启用的供应商-模型树（用于前端模型切换器 {@code GET /api/ai/models/available}）。
      * 按四级解析逻辑标注当前场景的激活模型 {@code active = true}。
+     *
+     * <p>管理员可见 SYSTEM + 本人 USER；普通用户仅可见本人 USER 模型（EMBEDDING 一律由平台托管）。</p>
      */
     @Transactional(readOnly = true)
     public List<AvailableProviderModelsDTO> listAvailableModels(AiModelType modelType, String scene) {
         AiModelType targetType = modelType != null ? modelType : AiModelType.CHAT;
         String targetScene = StringUtils.hasText(scene) ? scene.trim() : UserAiPreference.DEFAULT_SCENE;
         Long userId = currentUserContext.currentUserId();
+        boolean isAdmin = currentUserContext.isAdmin();
 
-        List<AiModel> availableModels = modelRepository.findAvailableModelsForUser(userId, targetType);
+        if (!isAdmin && targetType == AiModelType.EMBEDDING) {
+            return List.of();
+        }
+
+        List<AiModel> availableModels = isAdmin
+                ? modelRepository.findAvailableModelsForUser(userId, targetType)
+                : modelRepository.findAvailableUserModels(userId, targetType);
         if (availableModels.isEmpty()) {
             return List.of();
         }
 
-        Map<Long, AiProviderConfig> providerMap = providerConfigRepository.findEnabledVisibleForUser(userId).stream()
+        List<AiProviderConfig> visibleProviders = isAdmin
+                ? providerConfigRepository.findEnabledVisibleForUser(userId)
+                : providerConfigRepository.findByScopeAndOwnerKeyAndEnabledTrueOrderByPriorityAscIdAsc(AiScope.USER, userId);
+        Map<Long, AiProviderConfig> providerMap = visibleProviders.stream()
                 .collect(Collectors.toMap(AiProviderConfig::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
 
         Set<Long> availableModelIds = availableModels.stream()
                 .map(AiModel::getId)
                 .collect(Collectors.toSet());
 
-        Long activeModelId = resolveActiveModelId(userId, targetType, targetScene, availableModelIds);
+        Long activeModelId = resolveActiveModelId(userId, isAdmin, targetType, targetScene, availableModelIds);
 
         Map<Long, List<AiModel>> grouped = availableModels.stream()
                 .filter(m -> providerMap.containsKey(m.getProviderId()))
@@ -276,6 +292,7 @@ public class AiModelConfigService {
 
     private Long resolveActiveModelId(
             Long userId,
+            boolean isAdmin,
             AiModelType modelType,
             String scene,
             Set<Long> availableModelIds) {
@@ -295,6 +312,9 @@ public class AiModelConfigService {
                     return defaultPref.get();
                 }
             }
+        }
+        if (!isAdmin) {
+            return null;
         }
         return modelRepository.findActiveSystemDefaultModel(modelType)
                 .map(AiModel::getId)

@@ -58,7 +58,8 @@ public class UserAiPreferenceService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PROVIDER_NOT_FOUND,
                         "目标模型所属供应商不存在: " + model.getProviderId()));
 
-        validator.validatePreferenceSwitch(userId, request.modelType(), provider, model);
+        validator.validatePreferenceSwitch(
+                userId, currentUserContext.isAdmin(), request.modelType(), provider, model);
 
         UserAiPreference entity = preferenceRepository
                 .findByUserIdAndModelTypeAndScene(userId, request.modelType(), scene)

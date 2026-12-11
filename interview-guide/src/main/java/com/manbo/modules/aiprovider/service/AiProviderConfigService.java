@@ -2,6 +2,10 @@ package com.manbo.modules.aiprovider.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
+import com.manbo.infrastructure.ai.model.ProviderTestStatus;
 import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
 import com.manbo.infrastructure.ai.runtime.AiClientFactory;
 import com.manbo.infrastructure.ai.runtime.AiConfigResolver;
@@ -9,13 +13,9 @@ import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
 import com.manbo.modules.aiprovider.dto.CreateProviderConfigRequest;
 import com.manbo.modules.aiprovider.dto.ProviderConfigDTO;
-import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.modules.aiprovider.dto.UpdateProviderConfigRequest;
 import com.manbo.modules.aiprovider.model.AiModel;
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
-import com.manbo.infrastructure.ai.model.AiScope;
-import com.manbo.infrastructure.ai.model.ProviderTestStatus;
-import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
 import lombok.RequiredArgsConstructor;
@@ -59,7 +59,10 @@ public class AiProviderConfigService {
     @Transactional(readOnly = true)
     public List<ProviderConfigDTO> listVisibleProviders() {
         Long userId = currentUserContext.currentUserId();
-        return providerConfigRepository.findAllVisibleForUser(userId).stream()
+        List<AiProviderConfig> providers = currentUserContext.isAdmin()
+                ? providerConfigRepository.findAllVisibleForUser(userId)
+                : providerConfigRepository.findByScopeAndOwnerKeyOrderByPriorityAscIdAsc(AiScope.USER, userId);
+        return providers.stream()
                 .map(this::toDTO)
                 .toList();
     }
@@ -67,6 +70,9 @@ public class AiProviderConfigService {
     @Transactional(readOnly = true)
     public List<ProviderConfigDTO> listProvidersByScope(AiScope scope) {
         AiScope targetScope = scope == null ? AiScope.SYSTEM : scope;
+        if (targetScope == AiScope.SYSTEM && !currentUserContext.isAdmin()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "仅管理员可查看系统级 AI 供应商配置");
+        }
         Long ownerKey = resolveOwnerKeyForScope(targetScope);
         return providerConfigRepository.findByScopeAndOwnerKeyOrderByPriorityAscIdAsc(targetScope, ownerKey).stream()
                 .map(this::toDTO)
@@ -76,7 +82,8 @@ public class AiProviderConfigService {
     @Transactional(readOnly = true)
     public ProviderConfigDTO getProvider(Long id) {
         AiProviderConfig entity = getProviderOrThrow(id);
-        validator.validateReadable(entity.getScope(), entity.getOwnerUserId(), currentUserContext.currentUserId());
+        validator.validateReadable(entity.getScope(), entity.getOwnerUserId(),
+                currentUserContext.currentUserId(), currentUserContext.isAdmin());
         return toDTO(entity);
     }
 

@@ -203,6 +203,7 @@ public class AiConfigValidator {
 
     public void validatePreferenceSwitch(
             Long currentUserId,
+            boolean isAdmin,
             AiModelType targetModelType,
             AiProviderConfig provider,
             AiModel model) {
@@ -227,8 +228,8 @@ public class AiConfigValidator {
                     "模型类型不匹配：期望 " + targetModelType + "，实际 " + model.getModelType());
         }
 
-        validateReadable(provider.getScope(), provider.getOwnerUserId(), currentUserId);
-        validateReadable(model.getScope(), model.getOwnerUserId(), currentUserId);
+        validateReadable(provider.getScope(), provider.getOwnerUserId(), currentUserId, isAdmin);
+        validateReadable(model.getScope(), model.getOwnerUserId(), currentUserId, isAdmin);
 
         if (!provider.isEnabled()) {
             throw new BusinessException(ErrorCode.AI_MODEL_DISABLED,
@@ -242,8 +243,11 @@ public class AiConfigValidator {
 
     // ==================== 4. RBAC 读写隔离与防 IDOR ====================
 
-    public void validateReadable(AiScope scope, Long ownerUserId, Long currentUserId) {
+    public void validateReadable(AiScope scope, Long ownerUserId, Long currentUserId, boolean isAdmin) {
         if (scope == AiScope.SYSTEM) {
+            if (!isAdmin) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "无权访问系统级 AI 配置");
+            }
             return;
         }
         if (currentUserId == null || !Objects.equals(ownerUserId, currentUserId)) {

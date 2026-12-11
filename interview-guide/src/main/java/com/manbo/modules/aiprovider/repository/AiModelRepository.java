@@ -68,6 +68,28 @@ public interface AiModelRepository extends JpaRepository<AiModel, Long> {
         return findAvailableModelsForUserWithScopes(userId, modelType, AiScope.SYSTEM, AiScope.USER);
     }
 
+    /**
+     * 仅查询当前用户自己 USER 作用域下已启用的模型（普通用户不可见 SYSTEM 模型）。
+     */
+    @Query("""
+            SELECT m FROM AiModel m
+            JOIN AiProviderConfig p ON m.providerId = p.id
+            WHERE m.modelType = :modelType
+              AND m.enabled = true
+              AND p.enabled = true
+              AND m.scope = :userScope
+              AND m.ownerKey = :userId
+            ORDER BY p.priority ASC, m.priority ASC, m.id ASC
+            """)
+    List<AiModel> findAvailableUserModelsWithScope(
+            @Param("userId") Long userId,
+            @Param("modelType") AiModelType modelType,
+            @Param("userScope") AiScope userScope);
+
+    default List<AiModel> findAvailableUserModels(Long userId, AiModelType modelType) {
+        return findAvailableUserModelsWithScope(userId, modelType, AiScope.USER);
+    }
+
     @Query("""
             SELECT m FROM AiModel m
             JOIN AiProviderConfig p ON m.providerId = p.id

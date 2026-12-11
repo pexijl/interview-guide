@@ -117,9 +117,12 @@ export function ProviderWorkspacePanel({
     const [deletingModel, setDeletingModel] = useState<AiModelDTO | null>(null);
     const [deletingModelBusy, setDeletingModelBusy] = useState(false);
 
+    // 普通用户强制只看个人作用域，杜绝系统供应商信息泄露
+    const effectiveScopeFilter: ProviderScopeFilter = isAdmin ? scopeFilter : 'USER';
+
     const filteredProviders = useMemo(
-        () => filterProviders(providers, scopeFilter, providerKeyword),
-        [providers, scopeFilter, providerKeyword],
+        () => filterProviders(providers, effectiveScopeFilter, providerKeyword),
+        [providers, effectiveScopeFilter, providerKeyword],
     );
 
     const activeProvider = useMemo(() => {
@@ -328,9 +331,13 @@ export function ProviderWorkspacePanel({
                     <Server className="w-5 h-5"/>
                 </div>
                 <div className="space-y-1 max-w-md mx-auto">
-                    <h3 className="text-base font-semibold text-(--text)">还没有配置任何模型供应商</h3>
+                    <h3 className="text-base font-semibold text-(--text)">
+                        {isAdmin ? '还没有配置任何模型供应商' : '还没有配置个人模型供应商'}
+                    </h3>
                     <p className="text-xs text-(--text-muted) leading-relaxed">
-                        支持 OpenAI、Anthropic、DeepSeek、阿里云百炼、Ollama 及自定义兼容端点，接入后即可配置专属模型目录。
+                        {isAdmin
+                            ? '支持 OpenAI、Anthropic、DeepSeek、阿里云百炼、Ollama 及自定义兼容端点，接入后即可配置专属模型目录。'
+                            : '当前将自动使用平台默认模型；如需使用自己的 API Key，可新增个人供应商并配置专属模型。'}
                     </p>
                 </div>
                 <Button variant="ai" onClick={onAddProvider}>
@@ -377,29 +384,31 @@ export function ProviderWorkspacePanel({
                         )}
                     </div>
 
-                    <div className="flex items-center gap-1">
-                        {SCOPE_TABS.map((tab) => {
-                            const selected = scopeFilter === tab.value;
-                            return (
-                                <button
-                                    key={tab.value}
-                                    type="button"
-                                    onClick={() => setScopeFilter(tab.value)}
-                                    className={[
-                                        'flex-1 h-7 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap',
-                                        selected
-                                            ? 'bg-(--surface-sunken) text-(--text) font-semibold'
-                                            : 'text-(--text-muted) hover:text-(--text) hover:bg-(--state-hover-overlay)',
-                                    ].join(' ')}
-                                >
-                                    <span>{tab.label}</span>
-                                    <span className="font-mono text-[11px] tabular-nums opacity-70">
-                                        {scopeCounts[tab.value]}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
+                    {isAdmin && (
+                        <div className="flex items-center gap-1">
+                            {SCOPE_TABS.map((tab) => {
+                                const selected = scopeFilter === tab.value;
+                                return (
+                                    <button
+                                        key={tab.value}
+                                        type="button"
+                                        onClick={() => setScopeFilter(tab.value)}
+                                        className={[
+                                            'flex-1 h-7 px-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap',
+                                            selected
+                                                ? 'bg-(--surface-sunken) text-(--text) font-semibold'
+                                                : 'text-(--text-muted) hover:text-(--text) hover:bg-(--state-hover-overlay)',
+                                        ].join(' ')}
+                                    >
+                                        <span>{tab.label}</span>
+                                        <span className="font-mono text-[11px] tabular-nums opacity-70">
+                                            {scopeCounts[tab.value]}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
 
                 {filteredProviders.length === 0 ? (
@@ -409,7 +418,7 @@ export function ProviderWorkspacePanel({
                             size="sm"
                             variant="ghost"
                             onClick={() => {
-                                setScopeFilter('ALL');
+                                setScopeFilter(isAdmin ? 'ALL' : 'USER');
                                 setProviderKeyword('');
                             }}
                         >
@@ -417,7 +426,7 @@ export function ProviderWorkspacePanel({
                         </Button>
                     </div>
                 ) : (
-                    <div className="p-2 space-y-1 max-h-[540px] overflow-y-auto scrollbar-thin">
+                    <div className="p-2 space-y-1 max-h-135 overflow-y-auto scrollbar-thin">
                         {filteredProviders.map((provider) => {
                             const isSelected = activeProvider?.id === provider.id;
                             const statusMeta = TEST_STATUS_META[provider.lastTestStatus ?? 'UNTESTED'];
@@ -817,7 +826,7 @@ export function ProviderWorkspacePanel({
                                                     <div
                                                         className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] font-mono text-(--text-muted)">
                                                         <span
-                                                            className="truncate max-w-[220px]">{model.modelName}</span>
+                                                            className="truncate max-w-55">{model.modelName}</span>
                                                         <span>·</span>
                                                         <span
                                                             className="whitespace-nowrap">{formatProtocolShortLabel(model.effectiveProtocol)}</span>

@@ -71,16 +71,21 @@ export default function SettingsPage() {
                 myPrefs,
             ] = await Promise.all([
                 aiConfigApi.listProtocols(),
-                aiConfigApi.listProviders(),
+                aiConfigApi.listProviders(isAdmin ? undefined : 'USER'),
                 aiConfigApi.listAvailableModels('CHAT', 'DEFAULT'),
-                aiConfigApi.listAvailableModels('EMBEDDING', 'DEFAULT'),
+                isAdmin ? aiConfigApi.listAvailableModels('EMBEDDING', 'DEFAULT') : Promise.resolve([]),
                 aiConfigApi.listAvailableModels('ASR', 'DEFAULT'),
                 aiConfigApi.listAvailableModels('TTS', 'DEFAULT'),
                 aiConfigApi.listMyPreferences(),
             ]);
 
+            // 普通用户仅可见个人 USER 供应商，避免健康统计与告警误含系统供应商
+            const scopedProviders = isAdmin
+                ? providerList
+                : providerList.filter((p) => p.scope === 'USER');
+
             setProtocols(protocolList);
-            setProviders(providerList);
+            setProviders(scopedProviders);
             setAvailableByType({
                 ...EMPTY_AVAILABLE_MAP,
                 CHAT: chatGroups,
@@ -90,15 +95,15 @@ export default function SettingsPage() {
             });
             setPreferences(myPrefs);
             setSelectedProviderId((prev) => {
-                if (prev != null && providerList.some((p) => p.id === prev)) return prev;
-                return providerList[0]?.id ?? null;
+                if (prev != null && scopedProviders.some((p) => p.id === prev)) return prev;
+                return scopedProviders[0]?.id ?? null;
             });
         } catch (error) {
             toast.error(getErrorMessage(error));
         } finally {
             if (isInitial) setInitialLoading(false);
         }
-    }, [toast]);
+    }, [isAdmin, toast]);
 
     useEffect(() => {
         void loadAllData(true);
@@ -270,6 +275,12 @@ export default function SettingsPage() {
                             const route = routesByType[cap.type as keyof typeof routesByType];
                             const isResetting = busyKey === `reset-${cap.type}`;
                             const interactive = !cap.readOnly;
+                            // 隐藏系统模型具体名称：普通用户未选择个人模型时以「平台默认模型」占位
+                            const primaryTitle = route.activeModel
+                                ? route.activeModel.displayName
+                                : !isAdmin
+                                    ? (cap.readOnly ? '平台统一托管' : '平台默认模型')
+                                    : '未配置生效模型';
 
                             return (
                                 <div
@@ -311,7 +322,7 @@ export default function SettingsPage() {
                                                 <Lock className="w-2.5 h-2.5"/>
                                                 系统统一
                                             </Badge>
-                                        ) : route.isPersonalOverride ? (
+                                        ) : route.isPersonalOverride && route.activeModel ? (
                                             <Badge variant="ai">个人优选</Badge>
                                         ) : (
                                             <Badge variant="neutral">系统默认</Badge>
@@ -322,9 +333,9 @@ export default function SettingsPage() {
                                     <div className="min-w-0 space-y-1">
                                         <p
                                             className="text-base font-bold tracking-tight text-(--text) truncate"
-                                            title={route.activeModel?.displayName ?? '未配置'}
+                                            title={primaryTitle}
                                         >
-                                            {route.activeModel?.displayName ?? '未配置生效模型'}
+                                            {primaryTitle}
                                         </p>
                                         <p className="text-xs text-(--text-muted) truncate">
                                             {route.activeModel ? (
@@ -335,6 +346,14 @@ export default function SettingsPage() {
                                                         {route.activeModel.modelName}
                                                     </span>
                                                 </>
+                                            ) : !isAdmin ? (
+                                                <span>
+                                                    {cap.readOnly
+                                                        ? cap.usage
+                                                        : route.isPersonalOverride
+                                                            ? '所选个人模型暂不可用，已自动回退平台默认'
+                                                            : '当前跟随平台默认配置，点击可切换个人模型'}
+                                                </span>
                                             ) : (
                                                 <span>{cap.usage}</span>
                                             )}
@@ -421,6 +440,7 @@ export default function SettingsPage() {
                 open={pickerCapability !== null}
                 capability={pickerCapability}
                 groups={pickerCapability ? availableByType[pickerCapability.type] ?? [] : []}
+                isAdmin={isAdmin}
                 isPersonalOverride={pickerRoute?.isPersonalOverride ?? false}
                 busyKey={busyKey}
                 onClose={() => setPickerCapability(null)}

@@ -14,6 +14,7 @@ interface CapabilityPickerModalProps {
     open: boolean;
     capability: CapabilityDescriptor | null;
     groups: AvailableProviderModelsDTO[];
+    isAdmin: boolean;
     isPersonalOverride: boolean;
     busyKey: string | null;
     onClose: () => void;
@@ -26,6 +27,7 @@ export function CapabilityPickerModal({
                                           open,
                                           capability,
                                           groups,
+                                          isAdmin,
                                           isPersonalOverride,
                                           busyKey,
                                           onClose,
@@ -127,10 +129,14 @@ export function CapabilityPickerModal({
                         <Sparkles className="w-6 h-6 mx-auto text-(--text-muted)"/>
                         <div className="space-y-1">
                             <p className="text-sm font-medium text-(--text)">
-                                暂无可用的 {capability.shortTitle}
+                                {isAdmin
+                                    ? `暂无可用的 ${capability.shortTitle}`
+                                    : `当前使用平台默认${capability.shortTitle}`}
                             </p>
                             <p className="text-xs text-(--text-muted)">
-                                请先在下方新增或启用支持 {capability.type} 协议的供应商并添加模型
+                                {isAdmin
+                                    ? `请先在下方新增或启用支持 ${capability.type} 协议的供应商并添加模型`
+                                    : `暂未配置个人 ${capability.shortTitle}，如需自定义请先新增个人供应商并添加对应模型`}
                             </p>
                         </div>
                         <Button
@@ -168,9 +174,11 @@ export function CapabilityPickerModal({
                                             {group.providerCode}
                                         </span>
                                     </div>
-                                    <Badge variant={group.scope === 'USER' ? 'ai' : 'neutral'}>
-                                        {group.scope === 'USER' ? '个人 BYOK' : '系统全局'}
-                                    </Badge>
+                                    {isAdmin && (
+                                        <Badge variant={group.scope === 'USER' ? 'ai' : 'neutral'}>
+                                            {group.scope === 'USER' ? '个人 BYOK' : '系统全局'}
+                                        </Badge>
+                                    )}
                                 </div>
 
                                 <div className="space-y-1.5">
