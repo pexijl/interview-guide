@@ -89,10 +89,21 @@ public class EvaluateStreamConsumer extends AbstractStreamConsumer<EvaluateStrea
     }
 
     @Override
+    protected int workerConcurrency() {
+        return 3;
+    }
+
+    @Override
     protected boolean shouldSkip(EvaluatePayload payload) {
         return sessionRepository.findBySessionId(payload.sessionId())
-                .map(session -> session.getEvaluateStatus() == AsyncTaskStatus.COMPLETED)
+                .map(session -> session.getEvaluateStatus() == AsyncTaskStatus.COMPLETED
+                        || session.getEvaluateStatus() == AsyncTaskStatus.PROCESSING)
                 .orElse(true);
+    }
+
+    @Override
+    protected boolean tryMarkProcessing(EvaluatePayload payload) {
+        return sessionRepository.claimForEvaluation(payload.sessionId()) > 0;
     }
 
     @Override
@@ -147,6 +158,8 @@ public class EvaluateStreamConsumer extends AbstractStreamConsumer<EvaluateStrea
     protected void retryMessage(EvaluatePayload payload, int retryCount) {
         String sessionId = payload.sessionId();
         try {
+            // 必须先将状态从 PROCESSING 复位为 PENDING，确保重试消息能再次通过原子抢占
+            updateEvaluateStatus(sessionId, AsyncTaskStatus.PENDING, null);
             Map<String, String> message = Map.of(
                     AsyncTaskStreamConstants.FIELD_SESSION_ID, sessionId,
                     AsyncTaskStreamConstants.FIELD_RETRY_COUNT, String.valueOf(retryCount)

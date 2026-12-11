@@ -67,6 +67,13 @@ app:
   knowledge-base:
     max-concurrent-uploads: 4
 
+  interview:
+    evaluation:
+      batch-size: 4
+      max-concurrency: 3
+      max-resume-chars: 1500
+      max-batch-reference-chars: 3000
+
   ai:
     default-provider: ${APP_AI_DEFAULT_PROVIDER:}
     default-embedding-provider: ${APP_AI_DEFAULT_EMBEDDING_PROVIDER:}

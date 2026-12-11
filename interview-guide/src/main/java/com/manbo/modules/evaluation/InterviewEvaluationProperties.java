@@ -9,7 +9,19 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app.interview.evaluation")
 public class InterviewEvaluationProperties {
 
-    private int batchSize = 8;
+    private int batchSize = 4;
+    /**
+     * 单次评估内部多批次并行度上限（虚拟线程 + 信号量限流，避免触发上游 429）。
+     */
+    private int maxConcurrency = 3;
+    /**
+     * 评估 Prompt 中简历最大保留字符数。
+     */
+    private int maxResumeChars = 1500;
+    /**
+     * 单个批次中参考上下文最大保留字符数。
+     */
+    private int maxBatchReferenceChars = 3000;
     /**
      * 批次失败后按问答组二分重试的总开关；关闭即恢复整批降级行为。
      */

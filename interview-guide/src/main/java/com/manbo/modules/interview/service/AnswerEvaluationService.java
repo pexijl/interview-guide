@@ -45,25 +45,45 @@ public class AnswerEvaluationService {
         log.info("开始评估面试: {}, 共{}题", sessionId, questions.size());
 
         try {
-            // 转为通用问答记录
+            // 转为通用问答记录（透传单题参考答案/评分要点/评分规则，供按批精准注入与免重复生成）
             List<QaRecord> qaRecords = questions.stream()
-                    .map(q -> new QaRecord(q.questionIndex(), q.question(), q.category(), q.userAnswer(),
-                            q.isFollowUp(), q.parentQuestionIndex()))
+                    .map(q -> new QaRecord(
+                            q.questionIndex(), q.question(), q.category(), q.userAnswer(),
+                            q.isFollowUp(), q.parentQuestionIndex(),
+                            q.referenceAnswer(),
+                            q.keyPoints() != null ? q.keyPoints() : List.of(),
+                            q.scoringRubric()))
                     .toList();
 
-            String referenceContext = buildQuestionReferenceContext(questions);
-            if (referenceContext.isBlank()) {
-                referenceContext = skillService.buildEvaluationReferenceSectionSafe(
-                        persistenceService.findBySessionId(sessionId)
-                                .map(InterviewSession::getSkillId)
-                                .orElse(null)
+            boolean hasQuestionReferences = qaRecords.stream().anyMatch(QaRecord::hasOwnReference);
+            String effectiveResume = hasQuestionReferences ? "" : resumeText;
+
+            EvaluationReport report;
+            if (hasQuestionReferences) {
+                // 知识库/带题库参考模式：由 UnifiedEvaluationService 按当前批次内联该批题目的参考基线
+                report = unifiedEvaluationService.evaluate(
+                        provider, sessionId, qaRecords, effectiveResume, "", null
+                );
+            } else {
+                String skillId = persistenceService.findBySessionId(sessionId)
+                        .map(InterviewSession::getSkillId)
+                        .orElse(null);
+                // 普通面试：按每个批次实际涉及的 category 集合动态加载对应 Skill 参考，不再全量 6000 字符重复塞入
+                report = unifiedEvaluationService.evaluate(
+                        provider,
+                        sessionId,
+                        qaRecords,
+                        effectiveResume,
+                        "",
+                        (batch, maxChars) -> {
+                            List<String> categories = batch.stream()
+                                    .map(QaRecord::category)
+                                    .distinct()
+                                    .toList();
+                            return skillService.buildEvaluationReferenceSectionSafe(skillId, categories, maxChars);
+                        }
                 );
             }
-
-            // 调用通用评估服务
-            EvaluationReport report = unifiedEvaluationService.evaluate(
-                    provider, sessionId, qaRecords, resumeText, referenceContext
-            );
 
             // 转为文字面试专用 DTO
             return withQuestionReferences(toInterviewReportDTO(report), questions);
@@ -129,39 +149,5 @@ public class AnswerEvaluationService {
                 report.improvements(),
                 references
         );
-    }
-
-    private String buildQuestionReferenceContext(List<InterviewQuestionDTO> questions) {
-        StringBuilder sb = new StringBuilder();
-        for (InterviewQuestionDTO question : questions) {
-            if (!hasQuestionReference(question)) {
-                continue;
-            }
-            sb.append("问题").append(question.questionIndex() + 1).append(": ")
-                    .append(question.question()).append('\n');
-            appendIfPresent(sb, "参考答案", question.referenceAnswer());
-            if (question.keyPoints() != null && !question.keyPoints().isEmpty()) {
-                sb.append("评分要点: ").append(String.join("；", question.keyPoints())).append('\n');
-            }
-            appendIfPresent(sb, "评分规则", question.scoringRubric());
-            sb.append('\n');
-        }
-        return sb.toString();
-    }
-
-    private boolean hasQuestionReference(InterviewQuestionDTO question) {
-        return hasText(question.referenceAnswer())
-                || hasText(question.scoringRubric())
-                || (question.keyPoints() != null && !question.keyPoints().isEmpty());
-    }
-
-    private void appendIfPresent(StringBuilder sb, String label, String value) {
-        if (hasText(value)) {
-            sb.append(label).append(": ").append(value.trim()).append('\n');
-        }
-    }
-
-    private boolean hasText(String value) {
-        return value != null && !value.isBlank();
     }
 }

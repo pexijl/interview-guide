@@ -66,8 +66,21 @@ public class VoiceInterviewEvaluationService {
             String provider = session.getAiProvider();
 
             String sessionIdStr = String.valueOf(sessionId);
-            String referenceContext = skillService.buildEvaluationReferenceSectionSafe(session.getSkillId());
-            EvaluationReport report = unifiedEvaluationService.evaluate(provider, sessionIdStr, qaRecords, null, referenceContext);
+            String skillId = session.getSkillId();
+            EvaluationReport report = unifiedEvaluationService.evaluate(
+                    provider,
+                    sessionIdStr,
+                    qaRecords,
+                    null,
+                    "",
+                    (batch, maxChars) -> {
+                        List<String> categories = batch.stream()
+                                .map(QaRecord::category)
+                                .distinct()
+                                .toList();
+                        return skillService.buildEvaluationReferenceSectionSafe(skillId, categories, maxChars);
+                    }
+            );
 
             saveEvaluationTransactional(sessionId, session, report);
 
@@ -161,17 +174,17 @@ public class VoiceInterviewEvaluationService {
             List<EvaluationReport.QuestionEvaluation> questionItems = report.questionDetails();
             List<EvaluationReport.ReferenceAnswer> refAnswerItems = report.referenceAnswers();
 
-            VoiceInterviewEvaluation entity = VoiceInterviewEvaluation.builder()
-                    .sessionId(sessionId)
-                    .overallScore(report.overallScore())
-                    .overallFeedback(report.overallFeedback())
-                    .questionEvaluationsJson(objectMapper.writeValueAsString(questionItems))
-                    .strengthsJson(objectMapper.writeValueAsString(report.strengths()))
-                    .improvementsJson(objectMapper.writeValueAsString(report.improvements()))
-                    .referenceAnswersJson(objectMapper.writeValueAsString(refAnswerItems))
-                    .interviewerRole(session.getRoleType())
-                    .interviewDate(session.getStartTime())
-                    .build();
+            VoiceInterviewEvaluation entity = evaluationRepository.findBySessionId(sessionId)
+                    .orElseGet(() -> VoiceInterviewEvaluation.builder().sessionId(sessionId).build());
+
+            entity.setOverallScore(report.overallScore());
+            entity.setOverallFeedback(report.overallFeedback());
+            entity.setQuestionEvaluationsJson(objectMapper.writeValueAsString(questionItems));
+            entity.setStrengthsJson(objectMapper.writeValueAsString(report.strengths()));
+            entity.setImprovementsJson(objectMapper.writeValueAsString(report.improvements()));
+            entity.setReferenceAnswersJson(objectMapper.writeValueAsString(refAnswerItems));
+            entity.setInterviewerRole(session.getRoleType());
+            entity.setInterviewDate(session.getStartTime());
 
             evaluationRepository.save(entity);
             log.info("评估结果已保存: sessionId={}, score={}", sessionId, entity.getOverallScore());

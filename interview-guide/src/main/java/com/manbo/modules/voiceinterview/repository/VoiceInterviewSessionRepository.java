@@ -2,13 +2,14 @@ package com.manbo.modules.voiceinterview.repository;
 
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
 import com.manbo.modules.voiceinterview.model.VoiceInterviewSessionStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-
-import jakarta.persistence.LockModeType;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -34,8 +35,8 @@ public interface VoiceInterviewSessionRepository extends JpaRepository<VoiceInte
      * Note: Queries the AsyncTaskStatus field, not InterviewPhase
      */
     Optional<VoiceInterviewSession> findByStatusAndEndTimeBefore(
-        com.manbo.common.model.AsyncTaskStatus status,
-        LocalDateTime time
+            com.manbo.common.model.AsyncTaskStatus status,
+            LocalDateTime time
     );
 
     /**
@@ -47,17 +48,31 @@ public interface VoiceInterviewSessionRepository extends JpaRepository<VoiceInte
      * Find sessions by user and status, ordered by update time
      */
     List<VoiceInterviewSession> findByUserIdAndStatusOrderByUpdatedAtDesc(
-        String userId,
-        VoiceInterviewSessionStatus status
+            String userId,
+            VoiceInterviewSessionStatus status
     );
 
     List<VoiceInterviewSession> findByStatusAndStartTimeBefore(
-        VoiceInterviewSessionStatus status,
-        LocalDateTime time
+            VoiceInterviewSessionStatus status,
+            LocalDateTime time
     );
 
     List<VoiceInterviewSession> findByEvaluateStatusAndUpdatedAtBefore(
-        com.manbo.common.model.AsyncTaskStatus evaluateStatus,
-        LocalDateTime time
+            com.manbo.common.model.AsyncTaskStatus evaluateStatus,
+            LocalDateTime time
     );
+
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE VoiceInterviewSession s
+            SET s.evaluateStatus = com.manbo.common.model.AsyncTaskStatus.PROCESSING,
+                s.evaluateError = null,
+                s.updatedAt = CURRENT_TIMESTAMP
+            WHERE s.id = :sessionId
+              AND (s.evaluateStatus IS NULL
+                   OR s.evaluateStatus = com.manbo.common.model.AsyncTaskStatus.PENDING
+                   OR s.evaluateStatus = com.manbo.common.model.AsyncTaskStatus.FAILED)
+            """)
+    int claimForEvaluation(@Param("sessionId") Long sessionId);
 }

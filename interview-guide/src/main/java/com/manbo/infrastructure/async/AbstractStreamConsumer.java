@@ -10,10 +10,7 @@ import org.redisson.api.stream.StreamMessageId;
 
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
@@ -22,6 +19,8 @@ public abstract class AbstractStreamConsumer<T> {
     private final RedisService redisService;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private ExecutorService executorService;
+    private ExecutorService workerExecutor;
+    private Semaphore workerSemaphore;
     private String consumerName;
 
     protected AbstractStreamConsumer(RedisService redisService) {
@@ -44,10 +43,16 @@ public abstract class AbstractStreamConsumer<T> {
                 },
                 new ThreadPoolExecutor.AbortPolicy()
         );
+        int concurrency = Math.max(1, workerConcurrency());
+        if (concurrency > 1) {
+            this.workerSemaphore = new Semaphore(concurrency);
+            this.workerExecutor = Executors.newVirtualThreadPerTaskExecutor();
+        }
 
         running.set(true);
         executorService.submit(this::startConsumer);
-        log.info("{} consumer started: consumerName={}", taskDisplayName(), consumerName);
+        log.info("{} consumer started: consumerName={}, concurrency={}",
+                taskDisplayName(), consumerName, concurrency);
     }
 
     @PreDestroy
@@ -55,6 +60,9 @@ public abstract class AbstractStreamConsumer<T> {
         running.set(false);
         if (executorService != null) {
             executorService.shutdown();
+        }
+        if (workerExecutor != null) {
+            workerExecutor.shutdown();
         }
         log.info("{} consumer stopped: consumerName={}", taskDisplayName(), consumerName);
     }
@@ -71,17 +79,20 @@ public abstract class AbstractStreamConsumer<T> {
     }
 
     private void consumeLoop() {
+        int batchCount = workerExecutor != null
+                ? Math.clamp(workerConcurrency(), 1, AsyncTaskStreamConstants.BATCH_SIZE)
+                : AsyncTaskStreamConstants.BATCH_SIZE;
         while (running.get()) {
             try {
                 redisService.streamConsumeMessages(
                         streamKey(),
                         groupName(),
                         consumerName,
-                        AsyncTaskStreamConstants.BATCH_SIZE,
+                        batchCount,
                         AsyncTaskStreamConstants.POLL_INTERVAL_MS,
                         AsyncTaskStreamConstants.PENDING_IDLE_TIMEOUT_MS,
                         AsyncTaskStreamConstants.PENDING_CLAIM_BATCH_SIZE,
-                        this::processMessage
+                        this::dispatchMessage
                 );
             } catch (Exception e) {
                 if (Thread.currentThread().isInterrupted()) {
@@ -90,6 +101,31 @@ public abstract class AbstractStreamConsumer<T> {
                 }
                 log.error("Failed to consume message", e);
             }
+        }
+    }
+
+    private void dispatchMessage(StreamMessageId messageId, Map<String, String> data) {
+        if (workerExecutor == null) {
+            processMessage(messageId, data);
+            return;
+        }
+        try {
+            workerSemaphore.acquire();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        try {
+            workerExecutor.submit(() -> {
+                try {
+                    processMessage(messageId, data);
+                } finally {
+                    workerSemaphore.release();
+                }
+            });
+        } catch (RuntimeException e) {
+            workerSemaphore.release();
+            throw e;
         }
     }
 
@@ -213,6 +249,13 @@ public abstract class AbstractStreamConsumer<T> {
 
     protected boolean shouldSkip(T payload) {
         return false;
+    }
+
+    /**
+     * 子类可覆写以开启有界并发消费（默认 1 保持单线程串行）。
+     */
+    protected int workerConcurrency() {
+        return 1;
     }
 
     protected abstract void markProcessing(T payload);

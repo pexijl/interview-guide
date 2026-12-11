@@ -25,18 +25,16 @@ public class VoiceEvaluateStreamConsumer extends AbstractStreamConsumer<VoiceEva
     private final VoiceInterviewSessionRepository sessionRepository;
 
     public VoiceEvaluateStreamConsumer(
-        RedisService redisService,
-        VoiceInterviewService voiceInterviewService,
-        VoiceInterviewEvaluationService evaluationService,
-        VoiceInterviewSessionRepository sessionRepository
+            RedisService redisService,
+            VoiceInterviewService voiceInterviewService,
+            VoiceInterviewEvaluationService evaluationService,
+            VoiceInterviewSessionRepository sessionRepository
     ) {
         super(redisService);
         this.voiceInterviewService = voiceInterviewService;
         this.evaluationService = evaluationService;
         this.sessionRepository = sessionRepository;
     }
-
-    record VoiceEvaluatePayload(Long sessionId) {}
 
     @Override
     protected String taskDisplayName() {
@@ -79,10 +77,21 @@ public class VoiceEvaluateStreamConsumer extends AbstractStreamConsumer<VoiceEva
     }
 
     @Override
+    protected int workerConcurrency() {
+        return 3;
+    }
+
+    @Override
     protected boolean shouldSkip(VoiceEvaluatePayload payload) {
         return sessionRepository.findById(payload.sessionId())
-            .map(session -> session.getEvaluateStatus() == AsyncTaskStatus.COMPLETED)
-            .orElse(true);
+                .map(session -> session.getEvaluateStatus() == AsyncTaskStatus.COMPLETED
+                        || session.getEvaluateStatus() == AsyncTaskStatus.PROCESSING)
+                .orElse(true);
+    }
+
+    @Override
+    protected boolean tryMarkProcessing(VoiceEvaluatePayload payload) {
+        return sessionRepository.claimForEvaluation(payload.sessionId()) > 0;
     }
 
     @Override
@@ -118,14 +127,15 @@ public class VoiceEvaluateStreamConsumer extends AbstractStreamConsumer<VoiceEva
     protected void retryMessage(VoiceEvaluatePayload payload, int retryCount) {
         Long sessionId = payload.sessionId();
         try {
+            voiceInterviewService.updateEvaluateStatus(sessionId, AsyncTaskStatus.PENDING, null);
             Map<String, String> message = Map.of(
-                AsyncTaskStreamConstants.FIELD_VOICE_SESSION_ID, sessionId.toString(),
-                AsyncTaskStreamConstants.FIELD_RETRY_COUNT, String.valueOf(retryCount)
+                    AsyncTaskStreamConstants.FIELD_VOICE_SESSION_ID, sessionId.toString(),
+                    AsyncTaskStreamConstants.FIELD_RETRY_COUNT, String.valueOf(retryCount)
             );
 
             streamAddWithCurrentUser(
-                AsyncTaskStreamConstants.VOICE_EVALUATE_STREAM_KEY,
-                message
+                    AsyncTaskStreamConstants.VOICE_EVALUATE_STREAM_KEY,
+                    message
             );
             log.info("语音面试评估任务已重新入队: sessionId={}, retryCount={}", sessionId, retryCount);
         } catch (Exception e) {
@@ -133,5 +143,8 @@ public class VoiceEvaluateStreamConsumer extends AbstractStreamConsumer<VoiceEva
             voiceInterviewService.updateEvaluateStatus(
                     sessionId, AsyncTaskStatus.FAILED, truncateError("重试入队失败: " + e.getMessage()));
         }
+    }
+
+    record VoiceEvaluatePayload(Long sessionId) {
     }
 }

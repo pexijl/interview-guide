@@ -4,9 +4,11 @@ import com.manbo.common.model.SessionStatus;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.resume.model.Resume;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -90,4 +92,17 @@ public interface InterviewSessionRepository extends JpaRepository<InterviewSessi
 
     List<InterviewSession> findTop10ByUserIdAndResumeIdAndSkillIdOrderByCreatedAtDesc(
             Long userId, Long resumeId, String skillId);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE InterviewSession s
+            SET s.evaluateStatus = com.manbo.common.model.AsyncTaskStatus.PROCESSING,
+                s.evaluateError = null
+            WHERE s.sessionId = :sessionId
+              AND (s.evaluateStatus IS NULL
+                   OR s.evaluateStatus = com.manbo.common.model.AsyncTaskStatus.PENDING
+                   OR s.evaluateStatus = com.manbo.common.model.AsyncTaskStatus.FAILED)
+            """)
+    int claimForEvaluation(@Param("sessionId") String sessionId);
 }

@@ -22,6 +22,7 @@ import org.mockito.quality.Strictness;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiFunction;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -31,6 +32,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class AnswerEvaluationServiceTest {
+
+    private static final int MAX_BATCH_REFERENCE_CHARS = 3000;
 
     @Mock
     private UnifiedEvaluationService unifiedEvaluationService;
@@ -47,8 +50,6 @@ class AnswerEvaluationServiceTest {
         session.setSkillId(skillId);
         return session;
     }
-
-    // ==================== P0 成功路径 ====================
 
     private static EvaluationReport report(String sessionId,
                                            List<EvaluationReport.CategoryScore> categoryScores,
@@ -70,8 +71,6 @@ class AnswerEvaluationServiceTest {
                 null, null, true, parentIndex, null, null, null, null);
     }
 
-    // ==================== 参考上下文构建 ====================
-
     private static InterviewQuestionDTO questionWithReference(int index, String answer,
                                                               String referenceAnswer,
                                                               List<String> keyPoints,
@@ -83,13 +82,13 @@ class AnswerEvaluationServiceTest {
     @BeforeEach
     void setUp() {
         service = new AnswerEvaluationService(unifiedEvaluationService, persistenceService, skillService);
-        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any()))
+        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any(), any()))
                 .thenReturn(report("s1", List.of(), List.of(), "评语", List.of(), List.of(), List.of()));
     }
 
     @Test
-    @DisplayName("UT-01 正常多题含参考信息：evaluate 调用 1 次、QaRecord 映射正确、不触发回退")
-    void ut01_qaRecordMappingWithoutFallback() {
+    @DisplayName("UT-01 含参考信息：QaRecord 透传参考字段、简历置空、不触发 Skill 回退")
+    void ut01_qaRecordMappingWithReferences() {
         List<InterviewQuestionDTO> questions = List.of(
                 questionWithReference(0, "回答0", "参考答案0", List.of("要点0"), "规则0"),
                 followUpQuestion(1, 0, "追问回答"));
@@ -98,15 +97,18 @@ class AnswerEvaluationServiceTest {
 
         ArgumentCaptor<List<QaRecord>> qaCaptor = ArgumentCaptor.forClass(List.class);
         verify(unifiedEvaluationService).evaluate(eq("openai"), eq("s1"), qaCaptor.capture(),
-                eq("简历"), any());
+                eq(""), eq(""), isNull());
         assertThat(qaCaptor.getValue())
                 .extracting(QaRecord::questionIndex, QaRecord::question, QaRecord::category,
-                        QaRecord::userAnswer, QaRecord::followUp, QaRecord::parentQuestionIndex)
+                        QaRecord::userAnswer, QaRecord::followUp, QaRecord::parentQuestionIndex,
+                        QaRecord::referenceAnswer, QaRecord::keyPoints, QaRecord::scoringRubric)
                 .containsExactly(
-                        tuple(0, "问题0", "Java", "回答0", false, null),
-                        tuple(1, "追问1", "Java", "追问回答", true, 0));
+                        tuple(0, "问题0", "Java", "回答0", false, null,
+                                "参考答案0", List.of("要点0"), "规则0"),
+                        tuple(1, "追问1", "Java", "追问回答", true, 0,
+                                null, List.of(), null));
         verify(persistenceService, never()).findBySessionId(any());
-        verify(skillService, never()).buildEvaluationReferenceSectionSafe(any());
+        verify(skillService, never()).buildEvaluationReferenceSectionSafe(any(), any(), anyInt());
     }
 
     @Test
@@ -118,7 +120,7 @@ class AnswerEvaluationServiceTest {
                 "总评", List.of("优势1"), List.of("改进1"),
                 List.of(new EvaluationReport.ReferenceAnswer(0, "问题0", "报告参考答案", List.of("报告要点"))));
         EvaluationReport empty = report("s2", List.of(), List.of(), "", List.of(), List.of(), List.of());
-        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any()))
+        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any(), any()))
                 .thenReturn(full, empty);
 
         InterviewReportDTO mapped = service.evaluateInterview("openai", "s1", "简历",
@@ -161,96 +163,83 @@ class AnswerEvaluationServiceTest {
     }
 
     @Test
-    @DisplayName("UT-03 provider/sessionId/resumeText 原样透传（含 null）")
-    void ut03_argumentsPassedThroughIncludingNull() {
+    @DisplayName("UT-03 provider/sessionId 原样透传；含参考时简历置空，无参考时保留简历")
+    void ut03_argumentsPassedThrough() {
         service.evaluateInterview("openai", "s1", "简历",
                 List.of(questionWithReference(0, "回答0", "参考答案0", null, null)));
         service.evaluateInterview(null, null, null,
-                List.of(questionWithReference(0, "回答0", "参考答案0", null, null)));
+                List.of(question(0, "回答0")));
 
-        verify(unifiedEvaluationService).evaluate(eq("openai"), eq("s1"), anyList(), eq("简历"), any());
-        verify(unifiedEvaluationService).evaluate(eq(null), eq(null), anyList(), eq(null), any());
+        verify(unifiedEvaluationService).evaluate(eq("openai"), eq("s1"), anyList(), eq(""), eq(""), isNull());
+        verify(unifiedEvaluationService).evaluate(eq(null), eq(null), anyList(), eq(null), eq(""), any());
     }
 
     @Test
-    @DisplayName("UT-04 参考上下文格式：题号 index+1、仅三类标签、空白跳过、无参考题跳过")
-    void ut04_referenceContextFormat() {
-        List<InterviewQuestionDTO> questions = List.of(
-                questionWithReference(0, "回答0", "参考答案内容", List.of("要点1", "要点2"), "  规则A  "),
-                questionWithReference(1, "回答1", "   ", null, "规则B"),
-                question(2, "回答2"));
-
-        service.evaluateInterview("openai", "s1", "简历", questions);
-
-        assertThat(capturedContext()).isEqualTo("""
-                问题1: 问题0
-                参考答案: 参考答案内容
-                评分要点: 要点1；要点2
-                评分规则: 规则A
-                
-                问题2: 问题1
-                评分规则: 规则B
-                
-                """);
-    }
-
-    // ==================== 参考答案覆盖 ====================
-
-    @Test
-    @DisplayName("UT-05 部分题有参考：不触发回退，context 只含有参考题")
-    void ut05_partialReferencesNoFallback() {
-        List<InterviewQuestionDTO> questions = List.of(
-                questionWithReference(0, "回答0", "参考答案0", null, null),
-                question(1, "回答1"));
-
-        service.evaluateInterview("openai", "s1", "简历", questions);
-
-        String context = capturedContext();
-        assertThat(context).contains("问题1: 问题0").contains("参考答案: 参考答案0");
-        assertThat(context).doesNotContain("问题2");
-        verify(persistenceService, never()).findBySessionId(any());
-        verify(skillService, never()).buildEvaluationReferenceSectionSafe(any());
-    }
-
-    @Test
-    @DisplayName("UT-06 context 空白时回退到技能参考基线")
-    void ut06_fallbackToSkillReferenceSection() {
+    @DisplayName("UT-04 无参考：按批类别动态加载 Skill 参考基线")
+    void ut04_batchReferenceProviderUsesBatchCategories() {
         when(persistenceService.findBySessionId("s1")).thenReturn(Optional.of(session("mysql")));
-        when(skillService.buildEvaluationReferenceSectionSafe("mysql")).thenReturn("技能参考基线");
+        when(skillService.buildEvaluationReferenceSectionSafe(eq("mysql"), any(), eq(MAX_BATCH_REFERENCE_CHARS)))
+                .thenReturn("技能参考基线");
 
         service.evaluateInterview("openai", "s1", "简历", List.of(question(0, "回答0")));
 
-        verify(persistenceService).findBySessionId("s1");
-        verify(skillService).buildEvaluationReferenceSectionSafe("mysql");
-        assertThat(capturedContext()).isEqualTo("技能参考基线");
+        BiFunction<List<QaRecord>, Integer, String> provider = capturedProvider();
+        String resolved = provider.apply(List.of(qa(0, "回答0")), MAX_BATCH_REFERENCE_CHARS);
+
+        assertThat(resolved).isEqualTo("技能参考基线");
+        verify(skillService).buildEvaluationReferenceSectionSafe("mysql", List.of("Java"), MAX_BATCH_REFERENCE_CHARS);
     }
 
     @Test
-    @DisplayName("UT-07 session 不存在 / skillId 为 null：skillService 收到 null，evaluate 正常调用")
+    @DisplayName("UT-05 含参考：不查询会话、不加载 Skill 基线")
+    void ut05_withReferencesSkipsSkillBaseline() {
+        service.evaluateInterview("openai", "s1", "简历",
+                List.of(questionWithReference(0, "回答0", "参考答案0", null, null)));
+
+        verify(persistenceService, never()).findBySessionId(any());
+        verify(skillService, never()).buildEvaluationReferenceSectionSafe(any(), any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("UT-06 无参考：provider 回退基线由 Skill 注入，允许返回空")
+    void ut06_fallbackBaselineThroughProvider() {
+        when(persistenceService.findBySessionId("s1")).thenReturn(Optional.of(session("mysql")));
+        when(skillService.buildEvaluationReferenceSectionSafe(eq("mysql"), any(), anyInt()))
+                .thenReturn("");
+
+        service.evaluateInterview("openai", "s1", "简历", List.of(question(0, "回答0")));
+
+        String resolved = capturedProvider().apply(List.of(qa(0, "回答0")), MAX_BATCH_REFERENCE_CHARS);
+        assertThat(resolved).isEmpty();
+    }
+
+    @Test
+    @DisplayName("UT-07 session 不存在 / skillId 为 null：provider 收到 null SkillId")
     void ut07_missingSessionOrNullSkillId() {
         when(persistenceService.findBySessionId("missing")).thenReturn(Optional.empty());
         when(persistenceService.findBySessionId("no-skill")).thenReturn(Optional.of(session(null)));
-        when(skillService.buildEvaluationReferenceSectionSafe(null)).thenReturn("");
+        when(skillService.buildEvaluationReferenceSectionSafe(isNull(), any(), anyInt())).thenReturn("");
 
         service.evaluateInterview("openai", "missing", "简历", List.of(question(0, "回答0")));
         service.evaluateInterview("openai", "no-skill", "简历", List.of(question(0, "回答0")));
 
-        verify(skillService, times(2)).buildEvaluationReferenceSectionSafe(null);
+        ArgumentCaptor<BiFunction> captor = ArgumentCaptor.forClass(BiFunction.class);
         verify(unifiedEvaluationService, times(2))
-                .evaluate(eq("openai"), any(), anyList(), eq("简历"), eq(""));
+                .evaluate(eq("openai"), any(), anyList(), eq("简历"), eq(""), captor.capture());
+        captor.getAllValues().forEach(provider -> assertThat((String) invokeProvider(provider)).isEmpty());
+        verify(skillService, times(2)).buildEvaluationReferenceSectionSafe(isNull(), any(), anyInt());
     }
 
     @Test
-    @DisplayName("UT-08 空题目列表：qaRecords 为空、触发回退、返回空报告 DTO")
+    @DisplayName("UT-08 空题目列表：qaRecords 为空、回退 Skill 路径、返回空报告 DTO")
     void ut08_emptyQuestionList() {
         when(persistenceService.findBySessionId("s1")).thenReturn(Optional.empty());
-        when(skillService.buildEvaluationReferenceSectionSafe(null)).thenReturn("");
 
         InterviewReportDTO result = service.evaluateInterview("openai", "s1", "简历", List.of());
 
         ArgumentCaptor<List<QaRecord>> qaCaptor = ArgumentCaptor.forClass(List.class);
         verify(unifiedEvaluationService).evaluate(eq("openai"), eq("s1"), qaCaptor.capture(),
-                eq("简历"), eq(""));
+                eq("简历"), eq(""), any(BiFunction.class));
         assertThat(qaCaptor.getValue()).isEmpty();
         verify(persistenceService).findBySessionId("s1");
         assertThat(result.totalQuestions()).isZero();
@@ -259,19 +248,20 @@ class AnswerEvaluationServiceTest {
         assertThat(result.referenceAnswers()).isEmpty();
     }
 
-    // ==================== 异常路径 ====================
-
     @Test
-    @DisplayName("UT-09 技能上下文 null/空白：原样传给 evaluate，不在本地抛 NPE")
+    @DisplayName("UT-09 Skill 基线 null/空白：provider 原样返回，不在本地抛 NPE")
     void ut09_nullOrBlankSkillContextPassedThrough() {
         when(persistenceService.findBySessionId("s1")).thenReturn(Optional.empty());
-        when(skillService.buildEvaluationReferenceSectionSafe(null)).thenReturn(null, "   ");
+        when(skillService.buildEvaluationReferenceSectionSafe(isNull(), any(), anyInt())).thenReturn(null, "   ");
 
         service.evaluateInterview("openai", "s1", "简历", List.of(question(0, "回答0")));
         service.evaluateInterview("openai", "s1", "简历", List.of(question(0, "回答0")));
 
-        verify(unifiedEvaluationService).evaluate(eq("openai"), eq("s1"), anyList(), eq("简历"), eq(null));
-        verify(unifiedEvaluationService).evaluate(eq("openai"), eq("s1"), anyList(), eq("简历"), eq("   "));
+        ArgumentCaptor<BiFunction> captor = ArgumentCaptor.forClass(BiFunction.class);
+        verify(unifiedEvaluationService, times(2))
+                .evaluate(eq("openai"), eq("s1"), anyList(), eq("简历"), eq(""), captor.capture());
+        assertThat((String) invokeProvider(captor.getAllValues().get(0))).isNull();
+        assertThat((String) invokeProvider(captor.getAllValues().get(1))).isEqualTo("   ");
     }
 
     @Test
@@ -319,8 +309,6 @@ class AnswerEvaluationServiceTest {
         assertThat(result.referenceAnswers().get(1).referenceAnswer()).isEqualTo("第一个参考答案");
     }
 
-    // ==================== keyPoints 边界 ====================
-
     @Test
     @DisplayName("UT-13 keyPoints 为 null 转 List.of()；非空使用题目 keyPoints")
     void ut13_keyPointsNullOrPresent() {
@@ -336,13 +324,11 @@ class AnswerEvaluationServiceTest {
         assertThat(result.referenceAnswers().get(1).keyPoints()).containsExactly("题目要点1");
     }
 
-    // ==================== 辅助方法 ====================
-
     @Test
     @DisplayName("UT-14 下游抛 BusinessException：原样透传，不包装")
     void ut14_businessExceptionPropagates() {
         BusinessException original = new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND, "会话不存在");
-        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any())).thenThrow(original);
+        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any(), any())).thenThrow(original);
 
         assertThatThrownBy(() -> service.evaluateInterview("openai", "s1", "简历",
                 List.of(question(0, "回答0"))))
@@ -352,18 +338,13 @@ class AnswerEvaluationServiceTest {
     @Test
     @DisplayName("UT-15 下游/持久化/技能抛 RuntimeException：包装为 INTERVIEW_EVALUATION_FAILED")
     void ut15_runtimeExceptionWrapped() {
-        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any()))
+        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("downstream boom"));
         when(persistenceService.findBySessionId("db-boom")).thenThrow(new IllegalStateException("db boom"));
-        when(persistenceService.findBySessionId("skill-boom")).thenReturn(Optional.empty());
-        when(skillService.buildEvaluationReferenceSectionSafe(null))
-                .thenThrow(new IllegalStateException("skill boom"));
 
         assertEvaluationFailed(() -> service.evaluateInterview("openai", "s1", "简历",
-                List.of(questionWithReference(0, "回答0", "参考答案0", null, null))));
-        assertEvaluationFailed(() -> service.evaluateInterview("openai", "db-boom", "简历",
                 List.of(question(0, "回答0"))));
-        assertEvaluationFailed(() -> service.evaluateInterview("openai", "skill-boom", "简历",
+        assertEvaluationFailed(() -> service.evaluateInterview("openai", "db-boom", "简历",
                 List.of(question(0, "回答0"))));
     }
 
@@ -373,32 +354,35 @@ class AnswerEvaluationServiceTest {
         assertEvaluationFailed(() -> service.evaluateInterview("openai", "s1", "简历",
                 Arrays.asList(question(0, "回答0"), null)));
 
-        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any())).thenReturn(null);
+        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any(), any())).thenReturn(null);
         assertEvaluationFailed(() -> service.evaluateInterview("openai", "s1", "简历",
                 List.of(question(0, "回答0"))));
     }
 
     @Test
-    @DisplayName("UT-17 questions 为 null：日志在 try 外，直接 NPE，不包装（P0 风险）")
+    @DisplayName("UT-17 questions 为 null：日志在 try 外，直接 NPE，不包装")
     void ut17_nullQuestionsThrowsNpeDirectly() {
         assertThatThrownBy(() -> service.evaluateInterview("openai", "s1", "简历", null))
                 .isInstanceOf(NullPointerException.class);
-        verify(unifiedEvaluationService, never()).evaluate(any(), any(), anyList(), any(), any());
+        verify(unifiedEvaluationService, never()).evaluate(any(), any(), anyList(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("UT-18 keyPoints 空列表不视为参考；含空白元素会输出空要点行")
-    void ut18_keyPointsEmptyListAndBlankElement() {
-        List<InterviewQuestionDTO> questions = List.of(
-                questionWithReference(0, "回答0", null, List.of(), null),
-                questionWithReference(1, "回答1", null, List.of("要点", "  "), null));
+    @DisplayName("UT-18 keyPoints 空列表不视为参考：走 Skill 回退路径而非内联参考")
+    void ut18_emptyKeyPointsNotTreatedAsReference() {
+        when(persistenceService.findBySessionId("s1")).thenReturn(Optional.of(session("mysql")));
+        when(skillService.buildEvaluationReferenceSectionSafe(eq("mysql"), any(), anyInt()))
+                .thenReturn("技能参考基线");
 
-        service.evaluateInterview("openai", "s1", "简历", questions);
+        service.evaluateInterview("openai", "s1", "简历", List.of(
+                questionWithReference(0, "回答0", null, List.of(), null)));
 
-        String context = capturedContext();
-        // index=0 的 keyPoints 为空列表，不算参考信息，整题被跳过（不输出「问题1: 」题头）
-        assertThat(context).doesNotContain("问题1: ");
-        assertThat(context).isEqualTo("问题2: 问题1\n评分要点: 要点；  \n\n");
+        verify(persistenceService).findBySessionId("s1");
+        assertThat(capturedProvider()).isNotNull();
+    }
+
+    private QaRecord qa(int index, String answer) {
+        return new QaRecord(index, "问题" + index, "Java", answer);
     }
 
     private void assertEvaluationFailed(org.assertj.core.api.ThrowableAssert.ThrowingCallable callable) {
@@ -412,15 +396,19 @@ class AnswerEvaluationServiceTest {
                 });
     }
 
-    private String capturedContext() {
-        ArgumentCaptor<String> contextCaptor = ArgumentCaptor.forClass(String.class);
-        verify(unifiedEvaluationService).evaluate(any(), any(), anyList(), any(),
-                contextCaptor.capture());
-        return contextCaptor.getValue();
+    @SuppressWarnings("unchecked")
+    private BiFunction<List<QaRecord>, Integer, String> capturedProvider() {
+        ArgumentCaptor<BiFunction> captor = ArgumentCaptor.forClass(BiFunction.class);
+        verify(unifiedEvaluationService).evaluate(any(), any(), anyList(), any(), any(), captor.capture());
+        return captor.getValue();
+    }
+
+    private Object invokeProvider(BiFunction provider) {
+        return provider.apply(List.of(qa(0, "回答0")), MAX_BATCH_REFERENCE_CHARS);
     }
 
     private void stubReportReferences(List<EvaluationReport.ReferenceAnswer> references) {
-        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any()))
+        when(unifiedEvaluationService.evaluate(any(), any(), anyList(), any(), any(), any()))
                 .thenReturn(report("s1", List.of(), List.of(), "评语", List.of(), List.of(), references));
     }
 }

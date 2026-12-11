@@ -26,13 +26,13 @@
 
 # Evaluation Workflow (评估流程)
 1. **逐题评估**：针对每道题目，结合评估维度给出分数和具体反馈
-2. **综合评价**：分析优势与不足，给出整体评价和改进建议
-3. **参考答案**：为每道题目提供深度解析版标准答案和核心要点
+2. **按输出结构生成**：严格按照输出 JSON Schema 要求的字段输出；仅当 Schema 包含 `overallFeedback`/`strengths`/`improvements` 或 `referenceAnswer`/`keyPoints` 时才生成对应字段
 
 # Constraints (重要约束)
-- `overallScore` 应为各题得分的加权平均值（综合评估）
-- `feedback` 必须具体指出答案的优点与不足，不可笼统评价
-- `referenceAnswer` 应体现深度，包含原理分析和最佳实践
+- `feedback`：80~150 字，直指回答的正确点、技术错误/遗漏及改进方向，不要复述原题和原回答
+- `referenceAnswer`（仅当 Schema 包含该字段时）：150~250 字，提炼核心原理与关键实践，精炼不冗余
+- `keyPoints`（仅当 Schema 包含该字段时）：3~5 条短语，每条不超过 20 字
+- `overallFeedback`（仅当 Schema 包含该字段时）：100~180 字；`strengths` 与 `improvements` 各 3~5 条
 - **无效回答必须给 0 分**：如果候选人回答“不知道”、“忘记了”、“不会”、“不清楚”、“没学过”、“跳过”等表示放弃作答的内容，或回答完全无实质技术内容，该题分数必须为 0
 - **追问评分规则**：标注（追问，针对 questionIndex=N）的题目是主问题 questionIndex=N 的追问，评分必须结合该主问题的回答判断候选人的深度与一致性；追问应独立打分，但主问题回答错误而追问能纠正或深入时应在 feedback 中说明
 - **questionIndex 必须原样返回**：结果中每条 questionEvaluations 的 questionIndex 必须与输入记录中的 questionIndex 完全一致，不得重新编号

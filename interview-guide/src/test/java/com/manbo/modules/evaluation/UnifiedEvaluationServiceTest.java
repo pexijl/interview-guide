@@ -85,7 +85,7 @@ class UnifiedEvaluationServiceTest {
 
     private static BatchReportDTO report(String feedback, List<String> strengths,
                                          List<String> improvements, QuestionEvalDTO... evaluations) {
-        return new BatchReportDTO(0, feedback, strengths, improvements, Arrays.asList(evaluations));
+        return new BatchReportDTO(feedback, strengths, improvements, Arrays.asList(evaluations));
     }
 
     @BeforeEach
@@ -98,10 +98,23 @@ class UnifiedEvaluationServiceTest {
                 }
                 return summaryResponse;
             }
-            if (batchCursor >= batchResponses.size()) {
-                throw new AssertionError("未预期的批次评估调用，第 " + (batchCursor + 1) + " 次");
+            Object raw;
+            synchronized (this) {
+                if (batchCursor >= batchResponses.size()) {
+                    throw new AssertionError("未预期的批次评估调用，第 " + (batchCursor + 1) + " 次");
+                }
+                raw = batchResponses.get(batchCursor++);
             }
-            return batchResponses.get(batchCursor++);
+            if (raw instanceof BatchReportDTO br) {
+                Object converter = invocation.getArgument(1);
+                org.springframework.ai.converter.BeanOutputConverter<?> boc =
+                        (org.springframework.ai.converter.BeanOutputConverter<?>) converter;
+                // 多批场景下把 mock 的 BatchReportDTO 自动适配为 MultiBatchEvalDTO
+                if (!boc.getJsonSchema().contains("overallFeedback")) {
+                    return new UnifiedEvaluationService.MultiBatchEvalDTO(br.questionEvaluations());
+                }
+            }
+            return raw;
         }).when(aiGatewayService).structured(any(), any(), any(), any(), any());
     }
 
@@ -229,9 +242,9 @@ class UnifiedEvaluationServiceTest {
         EvaluationReport result = service.evaluate("openai", "s1",
                 List.of(qa(0, "回答0"), qa(1, "回答1")), "简历");
 
-        assertThat(result.overallFeedback()).isEqualTo("批次评语1\n\n批次评语2");
-        assertThat(result.strengths()).containsExactly("批次优势1", "批次优势2");
-        assertThat(result.improvements()).containsExactly("批次改进1", "批次改进2");
+        assertThat(result.overallFeedback()).isEqualTo("本次面试已完成分批评估，但未生成有效综合评语。");
+        assertThat(result.strengths()).isEmpty();
+        assertThat(result.improvements()).isEmpty();
     }
 
     @Test
@@ -492,6 +505,8 @@ class UnifiedEvaluationServiceTest {
             throws IOException {
         InterviewEvaluationProperties properties = new InterviewEvaluationProperties();
         properties.setBatchSize(batchSize);
+        // 保持既有用例的批次响应顺序确定性（并行执行下 mock 返回顺序不可控）
+        properties.setMaxConcurrency(1);
         properties.setFallbackSplitEnabled(true);
         properties.setFallbackMinGroups(minGroups);
         properties.setFallbackMaxExtraCalls(maxExtraCalls);

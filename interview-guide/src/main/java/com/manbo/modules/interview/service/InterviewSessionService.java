@@ -601,7 +601,7 @@ public class InterviewSessionService {
     }
 
     /**
-     * 生成评估报告
+     * 生成评估报告（幂等：已完成直接返回持久化报告，进行中拒绝重入）
      */
     public InterviewReportDTO generateReport(String sessionId) {
         CachedSession session = getOrRestoreSession(sessionId);
@@ -610,16 +610,22 @@ public class InterviewSessionService {
             throw new BusinessException(ErrorCode.INTERVIEW_NOT_COMPLETED, "面试尚未完成，无法生成报告");
         }
 
+        Optional<InterviewSession> entityOpt = persistenceService.findBySessionId(sessionId);
+        if (entityOpt.isPresent()) {
+            InterviewSession entity = entityOpt.get();
+            if (entity.getEvaluateStatus() == AsyncTaskStatus.PROCESSING) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "评估正在进行中，请稍后刷新查看");
+            }
+            if (entity.getEvaluateStatus() == AsyncTaskStatus.COMPLETED && entity.getOverallFeedback() != null) {
+                log.info("命中已持久化面试报告，跳过重复 AI 评估: sessionId={}", sessionId);
+                return buildSavedReportDTO(entity, session.getQuestions(jsonMapper));
+            }
+        }
+
         log.info("生成面试报告: {}", sessionId);
 
         List<InterviewQuestionDTO> questions = session.getQuestions(jsonMapper);
-
-        // 获取 LLM 客户端
-        String provider = null;
-        Optional<InterviewSession> entityOpt = persistenceService.findBySessionId(sessionId);
-        if (entityOpt.isPresent()) {
-            provider = entityOpt.get().getAiProvider();
-        }
+        String provider = entityOpt.map(InterviewSession::getAiProvider).orElse(null);
 
         InterviewReportDTO report = evaluationService.evaluateInterview(
                 provider,
@@ -628,14 +634,75 @@ public class InterviewSessionService {
                 questions
         );
 
-        // 保存报告到数据库
+        // 保存报告到数据库并标记 COMPLETED
         try {
             persistenceService.saveReport(sessionId, report);
+            persistenceService.updateEvaluateStatus(sessionId, AsyncTaskStatus.COMPLETED, null);
         } catch (Exception e) {
             log.warn("保存报告到数据库失败: {}", e.getMessage());
         }
 
         return report;
+    }
+
+    private InterviewReportDTO buildSavedReportDTO(InterviewSession entity, List<InterviewQuestionDTO> questions) {
+        List<InterviewAnswer> savedAnswers = persistenceService.findAnswersBySessionId(entity.getSessionId());
+        Map<Integer, InterviewAnswer> answerMap = savedAnswers.stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        InterviewAnswer::getQuestionIndex, a -> a, (a1, a2) -> a1));
+
+        List<InterviewReportDTO.QuestionEvaluation> questionDetails = new java.util.ArrayList<>();
+        Map<String, List<Integer>> categoryScoresMap = new java.util.LinkedHashMap<>();
+
+        for (InterviewQuestionDTO q : questions) {
+            InterviewAnswer ans = answerMap.get(q.questionIndex());
+            int score = ans != null && ans.getScore() != null ? ans.getScore() : 0;
+            String userAnswer = ans != null ? ans.getUserAnswer() : q.userAnswer();
+            String feedback = ans != null ? ans.getFeedback() : q.feedback();
+            questionDetails.add(new InterviewReportDTO.QuestionEvaluation(
+                    q.questionIndex(), q.question(), q.category(), userAnswer, score, feedback));
+            categoryScoresMap.computeIfAbsent(q.category(), k -> new java.util.ArrayList<>()).add(score);
+        }
+
+        List<InterviewReportDTO.CategoryScore> categoryScores = categoryScoresMap.entrySet().stream()
+                .map(e -> new InterviewReportDTO.CategoryScore(
+                        e.getKey(),
+                        (int) e.getValue().stream().mapToInt(Integer::intValue).average().orElse(0),
+                        e.getValue().size()))
+                .toList();
+
+        List<String> strengths = readJsonList(entity.getStrengthsJson(), new TypeReference<>() {
+        });
+        List<String> improvements = readJsonList(entity.getImprovementsJson(), new TypeReference<>() {
+        });
+        List<InterviewReportDTO.ReferenceAnswer> references =
+                readJsonList(entity.getReferenceAnswersJson(), new TypeReference<>() {
+                });
+
+        return new InterviewReportDTO(
+                entity.getSessionId(),
+                questions.size(),
+                entity.getOverallScore() != null ? entity.getOverallScore() : 0,
+                categoryScores,
+                questionDetails,
+                entity.getOverallFeedback(),
+                strengths,
+                improvements,
+                references
+        );
+    }
+
+    private <T> List<T> readJsonList(String json, TypeReference<List<T>> typeRef) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<T> parsed = jsonMapper.readValue(json, typeRef);
+            return parsed != null ? parsed : List.of();
+        } catch (Exception e) {
+            log.warn("反序列化已保存报告字段失败: {}", e.getMessage());
+            return List.of();
+        }
     }
 
     /**

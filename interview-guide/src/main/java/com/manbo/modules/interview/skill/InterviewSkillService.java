@@ -55,19 +55,25 @@ public class InterviewSkillService {
     private final ResourceLoader resourceLoader;
     private final PromptSanitizer promptSanitizer;
 
-    /** 预设 Skill 注册表，启动时从 classpath:skills/{skillId}/SKILL.md 加载 */
+    /**
+     * 预设 Skill 注册表，启动时从 classpath:skills/{skillId}/SKILL.md 加载
+     */
     private final Map<String, InterviewSkillProperties.SkillDefinition> presetRegistry = new TreeMap<>();
 
-    /** 参考内容缓存（classpath 资源不可变，加载一次后复用） */
+    /**
+     * 参考内容缓存（classpath 资源不可变，加载一次后复用）
+     */
     private final Map<String, String> referenceCache = new ConcurrentHashMap<>();
 
-    /** 全局 category key → (ref文件名, 是否shared) 映射，启动时构建，之后只读 */
+    /**
+     * 全局 category key → (ref文件名, 是否shared) 映射，启动时构建，之后只读
+     */
     private final Map<String, RefMapping> categoryRefIndex = new HashMap<>();
 
-    /** JD 解析用的参考文件清单 Markdown 表格，启动时生成一次 */
+    /**
+     * JD 解析用的参考文件清单 Markdown 表格，启动时生成一次
+     */
     private String cachedReferenceFileList;
-
-    record RefMapping(String ref, boolean shared, String sourceSkillId) {}
 
     public InterviewSkillService(AiGatewayService aiGatewayService,
                                  ResourceLoader resourceLoader,
@@ -75,7 +81,8 @@ public class InterviewSkillService {
         this.aiGatewayService = aiGatewayService;
         this.resourceLoader = resourceLoader;
         this.promptSanitizer = promptSanitizer;
-        this.jdOutputConverter = new BeanOutputConverter<>(CategoryListDTO.class) {};
+        this.jdOutputConverter = new BeanOutputConverter<>(CategoryListDTO.class) {
+        };
         this.jdSystemPromptTemplate = new PromptTemplate(loadClasspathPrompt(JD_PARSE_SYSTEM_PROMPT_PATH));
     }
 
@@ -115,7 +122,7 @@ public class InterviewSkillService {
             for (InterviewSkillProperties.CategoryDef cat : def.getCategories()) {
                 if (cat.getRef() != null && !cat.getRef().isBlank() && cat.getKey() != null) {
                     categoryRefIndex.putIfAbsent(cat.getKey(),
-                        new RefMapping(cat.getRef(), Boolean.TRUE.equals(cat.getShared()), entry.getKey()));
+                            new RefMapping(cat.getRef(), Boolean.TRUE.equals(cat.getShared()), entry.getKey()));
                 }
             }
         }
@@ -124,8 +131,8 @@ public class InterviewSkillService {
 
     public List<SkillDTO> getAllSkills() {
         return presetRegistry.entrySet().stream()
-            .map(e -> toSkillDTO(e.getKey(), e.getValue()))
-            .toList();
+                .map(e -> toSkillDTO(e.getKey(), e.getValue()))
+                .toList();
     }
 
     public SkillDTO getSkill(String skillId) {
@@ -142,31 +149,31 @@ public class InterviewSkillService {
      */
     public SkillDTO buildCustomSkill(List<CategoryDTO> customCategories, String jdText) {
         List<SkillCategoryDTO> categories = customCategories.stream()
-            .filter(cat -> cat.key() != null && cat.label() != null)
-            .map(cat -> {
-                String safeKey = sanitizeCategoryKey(cat.key());
-                String safeLabel = sanitizeCategoryLabel(cat.label());
-                RefMapping refMapping = categoryRefIndex.get(safeKey);
-                if (refMapping != null) {
-                    if (!refMapping.ref().equals(cat.ref())
-                        || refMapping.shared() != Boolean.TRUE.equals(cat.shared())) {
-                        log.info("JD 分类 reference 已按本地映射纠正: key={}, modelRef={}, modelShared={}, mappedRef={}, mappedShared={}",
-                            safeKey, cat.ref(), cat.shared(), refMapping.ref(), refMapping.shared());
+                .filter(cat -> cat.key() != null && cat.label() != null)
+                .map(cat -> {
+                    String safeKey = sanitizeCategoryKey(cat.key());
+                    String safeLabel = sanitizeCategoryLabel(cat.label());
+                    RefMapping refMapping = categoryRefIndex.get(safeKey);
+                    if (refMapping != null) {
+                        if (!refMapping.ref().equals(cat.ref())
+                                || refMapping.shared() != Boolean.TRUE.equals(cat.shared())) {
+                            log.info("JD 分类 reference 已按本地映射纠正: key={}, modelRef={}, modelShared={}, mappedRef={}, mappedShared={}",
+                                    safeKey, cat.ref(), cat.shared(), refMapping.ref(), refMapping.shared());
+                        }
+                        return new SkillCategoryDTO(safeKey, safeLabel, cat.priority(),
+                                refMapping.ref(), refMapping.shared());
                     }
                     return new SkillCategoryDTO(safeKey, safeLabel, cat.priority(),
-                        refMapping.ref(), refMapping.shared());
-                }
-                return new SkillCategoryDTO(safeKey, safeLabel, cat.priority(),
-                    cat.ref(), Boolean.TRUE.equals(cat.shared()));
-            })
-            .toList();
+                            cat.ref(), Boolean.TRUE.equals(cat.shared()));
+                })
+                .toList();
 
         long matchedCount = categories.stream().filter(c -> c.ref() != null && !c.ref().isBlank()).count();
         log.info("构建自定义 Skill: {} 个分类, {} 个匹配到参考文件", categories.size(), matchedCount);
 
         return new SkillDTO(CUSTOM_SKILL_ID, "自定义面试（JD 解析）",
-            "基于职位描述提取的面试方向", categories,
-            false, jdText, null, null);
+                "基于职位描述提取的面试方向", categories,
+                false, jdText, null, null);
     }
 
     public List<CategoryDTO> parseJd(String jdText) {
@@ -177,11 +184,11 @@ public class InterviewSkillService {
         log.info("开始解析 JD，长度: {}", jdText.length());
 
         String systemPrompt = jdSystemPromptTemplate.render(Map.of(
-            "referenceFileList", cachedReferenceFileList
+                "referenceFileList", cachedReferenceFileList
         )) + "\n\n" + jdOutputConverter.getFormat();
         String userPrompt = PromptSecurityConstants.DATA_BOUNDARY_INSTRUCTION + "\n" +
-            "职位描述：\n" +
-            promptSanitizer.wrapWithDelimiters("jd", promptSanitizer.sanitize(jdText));
+                "职位描述：\n" +
+                promptSanitizer.wrapWithDelimiters("jd", promptSanitizer.sanitize(jdText));
 
         try {
             CategoryListDTO result = aiGatewayService.structured(
@@ -216,15 +223,15 @@ public class InterviewSkillService {
         Map<String, String> refDescriptions = new LinkedHashMap<>();
         for (var entry : presetRegistry.entrySet()) {
             String skillName = entry.getValue().getDisplayName() != null
-                ? entry.getValue().getDisplayName() : entry.getValue().getName();
+                    ? entry.getValue().getDisplayName() : entry.getValue().getName();
             if (entry.getValue().getCategories() == null) continue;
             for (InterviewSkillProperties.CategoryDef cat : entry.getValue().getCategories()) {
                 if (cat.getRef() != null && !cat.getRef().isBlank()) {
                     refDescriptions.putIfAbsent(cat.getRef(),
-                        "| " + cat.getRef()
-                            + " | " + (Boolean.TRUE.equals(cat.getShared()) ? "shared" : "skill-local")
-                            + " | " + skillName
-                            + " | " + cat.getLabel() + " |\n");
+                            "| " + cat.getRef()
+                                    + " | " + (Boolean.TRUE.equals(cat.getShared()) ? "shared" : "skill-local")
+                                    + " | " + skillName
+                                    + " | " + cat.getLabel() + " |\n");
                 }
             }
         }
@@ -319,9 +326,9 @@ public class InterviewSkillService {
 
     public String buildReferenceSection(SkillDTO skill, Map<String, Integer> allocation) {
         return buildReferenceSectionInternal(
-            skill,
-            category -> allocation.getOrDefault(category.key(), 0) > 0,
-            MAX_REFERENCE_SECTION_CHARS
+                skill,
+                category -> allocation.getOrDefault(category.key(), 0) > 0,
+                MAX_REFERENCE_SECTION_CHARS
         );
     }
 
@@ -331,9 +338,9 @@ public class InterviewSkillService {
     public String buildEvaluationReferenceSection(String skillId) {
         SkillDTO skill = getSkill(skillId);
         return buildReferenceSectionInternal(
-            skill,
-            category -> true,
-            MAX_EVALUATION_REFERENCE_SECTION_CHARS
+                skill,
+                category -> true,
+                MAX_EVALUATION_REFERENCE_SECTION_CHARS
         );
     }
 
@@ -350,6 +357,61 @@ public class InterviewSkillService {
             log.warn("加载评估参考基线失败，降级为无参考: skillId={}, error={}", skillId, e.getMessage());
             return "";
         }
+    }
+
+    /**
+     * 按当前批次实际涉及的题目类别过滤参考基线，避免把整个 Skill 下无关类别全量注入每一批。
+     * 若未命中任何具体分类（如语音面试泛化类别“技术问题”），则回退为截断后的精简基线。
+     */
+    public String buildEvaluationReferenceSectionSafe(String skillId,
+                                                      Collection<String> targetCategories,
+                                                      int maxChars) {
+        if (skillId == null || skillId.isBlank()) {
+            return "";
+        }
+        int effectiveMaxChars = Math.max(500, maxChars);
+        try {
+            SkillDTO skill = getSkill(skillId);
+            if (targetCategories == null || targetCategories.isEmpty()) {
+                return buildReferenceSectionInternal(skill, category -> true, effectiveMaxChars);
+            }
+            Set<String> normalizedTargets = targetCategories.stream()
+                    .filter(Objects::nonNull)
+                    .map(s -> s.trim().toLowerCase(Locale.ROOT))
+                    .filter(s -> !s.isBlank())
+                    .collect(java.util.stream.Collectors.toSet());
+            if (normalizedTargets.isEmpty()) {
+                return buildReferenceSectionInternal(skill, category -> true, effectiveMaxChars);
+            }
+
+            String matched = buildReferenceSectionInternal(
+                    skill,
+                    cat -> matchesAnyCategory(cat, normalizedTargets),
+                    effectiveMaxChars
+            );
+            if (!"未配置 references。".equals(matched)) {
+                return matched;
+            }
+            // 未命中精确分类时（例如语音面试），回退为较小上限的通用基线
+            int fallbackCap = Math.min(effectiveMaxChars, 2000);
+            String fallback = buildReferenceSectionInternal(skill, category -> true, fallbackCap);
+            return "未配置 references。".equals(fallback) ? "" : fallback;
+        } catch (Exception e) {
+            log.warn("加载按批过滤的评估参考基线失败，降级为无参考: skillId={}, error={}", skillId, e.getMessage());
+            return "";
+        }
+    }
+
+    private boolean matchesAnyCategory(SkillCategoryDTO category, Set<String> normalizedTargets) {
+        String key = category.key() != null ? category.key().trim().toLowerCase(Locale.ROOT) : "";
+        String label = category.label() != null ? category.label().trim().toLowerCase(Locale.ROOT) : "";
+        for (String target : normalizedTargets) {
+            if ((!key.isBlank() && (target.equals(key) || target.contains(key) || key.contains(target)))
+                    || (!label.isBlank() && (target.equals(label) || target.contains(label) || label.contains(target)))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String buildReferenceSectionInternal(SkillDTO skill,
@@ -405,14 +467,14 @@ public class InterviewSkillService {
             Matcher matcher = FRONT_MATTER_PATTERN.matcher(markdown);
             if (!matcher.matches()) {
                 throw new BusinessException(ErrorCode.BAD_REQUEST,
-                    "Skill 文件格式错误（缺少 front matter）: " + resource.getDescription());
+                        "Skill 文件格式错误（缺少 front matter）: " + resource.getDescription());
             }
 
             String frontMatter = matcher.group(1);
             String body = matcher.group(2) != null ? matcher.group(2).trim() : "";
 
             InterviewSkillProperties.SkillFrontMatterDefinition frontMatterDef =
-                yaml.loadAs(frontMatter, InterviewSkillProperties.SkillFrontMatterDefinition.class);
+                    yaml.loadAs(frontMatter, InterviewSkillProperties.SkillFrontMatterDefinition.class);
 
             InterviewSkillProperties.SkillDefinition definition = new InterviewSkillProperties.SkillDefinition();
             if (frontMatterDef != null) {
@@ -436,7 +498,7 @@ public class InterviewSkillService {
             return definition;
         } catch (IOException e) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR,
-                "读取 Skill 文件失败: " + resource.getDescription());
+                    "读取 Skill 文件失败: " + resource.getDescription());
         }
     }
 
@@ -485,7 +547,7 @@ public class InterviewSkillService {
         }
 
         log.warn("未找到 reference: skillId={}, ref={}, shared={}, locations={}",
-            skillId, referenceFile, shared, candidateLocations);
+                skillId, referenceFile, shared, candidateLocations);
         return "";
     }
 
@@ -542,9 +604,9 @@ public class InterviewSkillService {
 
     private boolean isSafeReferencePath(String referenceFile) {
         return !referenceFile.contains("..")
-            && !referenceFile.startsWith("/")
-            && !referenceFile.startsWith("\\")
-            && referenceFile.matches("[a-zA-Z0-9._/-]+");
+                && !referenceFile.startsWith("/")
+                && !referenceFile.startsWith("\\")
+                && referenceFile.matches("[a-zA-Z0-9._/-]+");
     }
 
     /**
@@ -586,54 +648,62 @@ public class InterviewSkillService {
 
     private SkillDTO toSkillDTO(String id, InterviewSkillProperties.SkillDefinition def) {
         String skillDisplayName = (def.getDisplayName() != null && !def.getDisplayName().isBlank())
-            ? def.getDisplayName()
-            : def.getName();
+                ? def.getDisplayName()
+                : def.getName();
 
         InterviewSkillProperties.DisplayDef disp = def.getDisplay();
         DisplayDTO displayDTO = disp != null
-            ? new DisplayDTO(disp.getIcon(), disp.getGradient(), disp.getIconBg(), disp.getIconColor())
-            : null;
+                ? new DisplayDTO(disp.getIcon(), disp.getGradient(), disp.getIconBg(), disp.getIconColor())
+                : null;
 
         List<SkillCategoryDTO> categories = def.getCategories() == null
-            ? List.of()
-            : def.getCategories().stream()
+                ? List.of()
+                : def.getCategories().stream()
                 .map(c -> new SkillCategoryDTO(
-                    c.getKey(),
-                    c.getLabel(),
-                    c.getPriority(),
-                    c.getRef(),
-                    Boolean.TRUE.equals(c.getShared())
+                        c.getKey(),
+                        c.getLabel(),
+                        c.getPriority(),
+                        c.getRef(),
+                        Boolean.TRUE.equals(c.getShared())
                 ))
                 .toList();
 
         return new SkillDTO(
-            id,
-            skillDisplayName,
-            def.getDescription(),
-            categories,
-            true,
-            null,
-            def.getPersona(),
-            displayDTO
+                id,
+                skillDisplayName,
+                def.getDescription(),
+                categories,
+                true,
+                null,
+                def.getPersona(),
+                displayDTO
         );
+    }
+
+    record RefMapping(String ref, boolean shared, String sourceSkillId) {
     }
 
     public record SkillDTO(String id, String name, String description,
                            List<SkillCategoryDTO> categories,
-                           boolean isPreset, String sourceJd, String persona, DisplayDTO display) {}
+                           boolean isPreset, String sourceJd, String persona, DisplayDTO display) {
+    }
 
-    public record DisplayDTO(String icon, String gradient, String iconBg, String iconColor) {}
+    public record DisplayDTO(String icon, String gradient, String iconBg, String iconColor) {
+    }
 
     /**
      * 预设 Skill 分类（可携带 references 绑定信息）
      */
-    public record SkillCategoryDTO(String key, String label, String priority, String ref, boolean shared) {}
+    public record SkillCategoryDTO(String key, String label, String priority, String ref, boolean shared) {
+    }
 
     /**
      * JD 解析返回分类（可携带 LLM 匹配的 ref/shared 信息，后端会按本地 categoryRefIndex 纠正）
      */
     public record CategoryDTO(String key, String label, String priority,
-                               String ref, Boolean shared) {}
+                              String ref, Boolean shared) {
+    }
 
-    private record CategoryListDTO(List<CategoryDTO> categories) {}
+    private record CategoryListDTO(List<CategoryDTO> categories) {
+    }
 }
