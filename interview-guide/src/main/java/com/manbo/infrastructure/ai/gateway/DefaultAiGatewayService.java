@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.converter.BeanOutputConverter;
@@ -20,6 +21,7 @@ import reactor.core.publisher.Flux;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -83,23 +85,34 @@ public class DefaultAiGatewayService implements AiGatewayService {
         String protocol = resolved.effectiveProtocol();
         AtomicBoolean firstTokenSeen = new AtomicBoolean(false);
         AtomicBoolean terminalRecorded = new AtomicBoolean(false);
+        AtomicReference<Usage> lastUsage = new AtomicReference<>();
 
         return buildPromptSpec(chatClient, request)
                 .stream()
-                .content()
+                .chatResponse()
+                .doOnNext(chatResponse -> {
+                    Usage usage = chatResponse.getMetadata().getUsage();
+                    if (usage.getPromptTokens() > 0 || usage.getCompletionTokens() > 0) {
+                        lastUsage.set(usage);
+                    }
+                })
+                .map(this::extractText)
+                .filter(StringUtils::hasLength)
                 .doOnNext(token -> {
-                    if (StringUtils.hasLength(token) && firstTokenSeen.compareAndSet(false, true)) {
+                    if (firstTokenSeen.compareAndSet(false, true)) {
                         metrics.recordTtft(protocol, request.scene(), startNanos);
                     }
                 })
                 .onErrorMap(exceptionTranslator::translate)
                 .doOnComplete(() -> {
                     if (terminalRecorded.compareAndSet(false, true)) {
+                        metrics.recordUsage(protocol, request.scene(), lastUsage.get());
                         metrics.recordSuccess("stream", protocol, request.scene(), startNanos);
                     }
                 })
                 .doOnCancel(() -> {
                     if (terminalRecorded.compareAndSet(false, true)) {
+                        metrics.recordUsage(protocol, request.scene(), lastUsage.get());
                         metrics.recordSuccess("stream", protocol, request.scene(), startNanos);
                     }
                 })

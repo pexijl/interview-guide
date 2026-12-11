@@ -21,6 +21,9 @@ import org.springframework.util.DigestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 /**
@@ -35,6 +38,8 @@ public class KnowledgeBaseVectorService {
      * 阿里云 DashScope Embedding API 批量大小限制
      */
     private static final int MAX_BATCH_SIZE = 10;
+    private static final int RRF_K = 60;
+    private static final ExecutorService HYBRID_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
     private static final String TEMP_KB_ID_PREFIX = "pending:";
     private static final String METADATA_KB_ID = "kb_id";
     private static final String METADATA_TARGET_KB_ID = "kb_target_id";
@@ -230,67 +235,104 @@ public class KnowledgeBaseVectorService {
      * @return 相关文档列表
      */
     public List<Document> similaritySearch(String query, List<Long> knowledgeBaseIds, int topK, double minScore) {
-        log.info("向量相似度搜索: queryLength={}, kbIds={}, topK={}, minScore={}",
-                query.length(), knowledgeBaseIds, topK, minScore);
-
-        // 跨模型校验必须在 try 之前执行，禁止被前置过滤失败的 catch 吞进 fallback
         Long targetEmbeddingModelId = resolveSearchEmbeddingModelId(knowledgeBaseIds);
-
-        return EmbeddingModelScope.callWithModelId(targetEmbeddingModelId, () -> {
-            try {
-                SearchRequest.Builder builder = SearchRequest.builder()
-                        .query(query)
-                        .topK(Math.max(topK, 1));
-
-                if (minScore > 0) {
-                    builder.similarityThreshold(minScore);
-                }
-
-                if (knowledgeBaseIds != null && !knowledgeBaseIds.isEmpty()) {
-                    builder.filterExpression(buildKbFilterExpression(knowledgeBaseIds));
-                }
-
-                List<Document> results = vectorStore.similaritySearch(builder.build());
-
-                List<Document> limitedResults = results.stream()
-                        .limit(topK)
-                        .collect(Collectors.toList());
-
-                log.info("搜索完成: 找到 {} 个相关文档, embeddingModelId={}",
-                        limitedResults.size(), targetEmbeddingModelId);
-                return limitedResults;
-
-            } catch (BusinessException e) {
-                // 模型未配置/已禁用/无权限等明确业务异常直接上抛，不走本地过滤回退
-                throw e;
-            } catch (Exception e) {
-                log.warn("向量搜索前置过滤失败，回退到本地过滤", e);
-                return similaritySearchFallback(query, knowledgeBaseIds, topK, minScore);
-            }
-        });
+        return executeHybridSearch(query, knowledgeBaseIds, targetEmbeddingModelId, topK, minScore);
     }
 
     /**
-     * 解析并校验所选知识库应使用的 Embedding 模型 ID。
+     * P1-6 免重复查库入口：调用方已加载并校验归属的 KnowledgeBase 列表。
      */
-    private Long resolveSearchEmbeddingModelId(List<Long> knowledgeBaseIds) {
-        if (knowledgeBaseRepository == null || knowledgeBaseIds == null || knowledgeBaseIds.isEmpty()) {
-            return null;
+    public List<Document> similaritySearchWithEntities(
+            String query, List<KnowledgeBase> knowledgeBases, int topK, double minScore) {
+        List<Long> kbIds = knowledgeBases.stream().map(KnowledgeBase::getId).toList();
+        Long targetEmbeddingModelId = validateAndResolveEmbeddingModelId(knowledgeBases);
+        return executeHybridSearch(query, kbIds, targetEmbeddingModelId, topK, minScore);
+    }
+
+    private List<Document> executeHybridSearch(
+            String query, List<Long> knowledgeBaseIds, Long targetEmbeddingModelId, int topK, double minScore) {
+        log.info("混合检索开始: queryLength={}, kbIds={}, topK={}, minScore={}",
+                query.length(), knowledgeBaseIds, topK, minScore);
+
+        int recallK = Math.max(topK * 2, 16);
+
+        // 1. 并发启动词法检索（不依赖 Embedding API，延迟通常 < 20ms）
+        CompletableFuture<List<Document>> lexicalFuture = (vectorRepository != null
+                && knowledgeBaseIds != null && !knowledgeBaseIds.isEmpty())
+                ? CompletableFuture.supplyAsync(() -> {
+            try {
+                return vectorRepository.keywordSearchByKnowledgeBases(query, knowledgeBaseIds, recallK);
+            } catch (Exception e) {
+                log.warn("词法检索降级跳过，仅使用向量检索: {}", e.getMessage());
+                return List.of();
+            }
+        }, HYBRID_EXECUTOR)
+                : CompletableFuture.completedFuture(List.of());
+
+        // 2. 当前线程在 ScopedValue 作用域内执行向量检索（绝不再回退无 kb_id 过滤的全库扫描）
+        List<Document> vectorDocs = EmbeddingModelScope.callWithModelId(targetEmbeddingModelId, () -> {
+            SearchRequest.Builder builder = SearchRequest.builder()
+                    .query(query)
+                    .topK(recallK);
+            if (minScore > 0) {
+                builder.similarityThreshold(minScore);
+            }
+            if (knowledgeBaseIds != null && !knowledgeBaseIds.isEmpty()) {
+                builder.filterExpression(buildKbFilterExpression(knowledgeBaseIds));
+            }
+            try {
+                return vectorStore.similaritySearch(builder.build());
+            } catch (BusinessException e) {
+                throw e;
+            } catch (Exception e) {
+                log.error("向量检索失败: kbIds={}", knowledgeBaseIds, e);
+                throw new BusinessException(ErrorCode.KNOWLEDGE_BASE_QUERY_FAILED, "向量检索失败，请稍后重试", e);
+            }
+        });
+
+        List<Document> lexicalDocs = lexicalFuture.join();
+        List<Document> fused = fuseWithRrf(vectorDocs, lexicalDocs, topK);
+        log.info("混合检索完成: vectorHits={}, lexicalHits={}, fusedHits={}, embeddingModelId={}",
+                vectorDocs.size(), lexicalDocs.size(), fused.size(), targetEmbeddingModelId);
+        return fused;
+    }
+
+    /**
+     * RRF（Reciprocal Rank Fusion）融合排序：
+     * 保留原向量相似度分数作为最终 Document.score（便于后续分数门控），排序按 RRF 分降序。
+     */
+    private List<Document> fuseWithRrf(List<Document> vectorDocs, List<Document> lexicalDocs, int topK) {
+        if (lexicalDocs.isEmpty()) {
+            return vectorDocs.stream().limit(topK).collect(Collectors.toList());
+        }
+        Map<String, Document> docById = new LinkedHashMap<>();
+        Map<String, Double> rrfScore = new HashMap<>();
+
+        for (int i = 0; i < vectorDocs.size(); i++) {
+            Document d = vectorDocs.get(i);
+            docById.put(d.getId(), d);
+            rrfScore.merge(d.getId(), 1.0 / (RRF_K + i + 1), Double::sum);
+        }
+        for (int i = 0; i < lexicalDocs.size(); i++) {
+            Document d = lexicalDocs.get(i);
+            // 若该块仅由词法命中，给一个略高于兜底的权重，不覆盖已有向量分
+            docById.putIfAbsent(d.getId(), d);
+            rrfScore.merge(d.getId(), 0.8 / (RRF_K + i + 1), Double::sum);
         }
 
-        List<Long> distinctIds = knowledgeBaseIds.stream()
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (distinctIds.isEmpty()) {
+        return docById.values().stream()
+                .sorted(Comparator.comparingDouble((Document d) -> rrfScore.getOrDefault(d.getId(), 0.0)).reversed())
+                .limit(topK)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * P1-4 / P1-6 公共入口：校验一批已加载的知识库是否属于同一向量空间，返回应使用的 embeddingModelId（可为 null 表示历史默认）。
+     */
+    public Long validateAndResolveEmbeddingModelId(List<KnowledgeBase> kbs) {
+        if (kbs == null || kbs.isEmpty()) {
             return null;
         }
-
-        List<KnowledgeBase> kbs = knowledgeBaseRepository.findAllById(distinctIds);
-        if (kbs.isEmpty()) {
-            return null;
-        }
-
         Set<Long> boundModelIds = new LinkedHashSet<>();
         boolean hasUnbound = false;
         for (KnowledgeBase kb : kbs) {
@@ -300,12 +342,10 @@ public class KnowledgeBaseVectorService {
                 hasUnbound = true;
             }
         }
-
         if (boundModelIds.size() > 1) {
             throw new BusinessException(ErrorCode.KNOWLEDGE_BASE_QUERY_FAILED,
                     "所选知识库使用不同向量模型，请先统一重向量化后再联合检索");
         }
-
         if (boundModelIds.size() == 1) {
             Long boundModelId = boundModelIds.iterator().next();
             if (hasUnbound && aiConfigResolver != null) {
@@ -317,60 +357,19 @@ public class KnowledgeBaseVectorService {
             }
             return boundModelId;
         }
-
-        // 全部为历史未绑定记录：兼容走第 4 级 SYSTEM 默认
         return null;
     }
 
-    private List<Document> similaritySearchFallback(String query, List<Long> knowledgeBaseIds, int topK, double minScore) {
-        try {
-            // 回退检索仍保留 topK/minScore，避免兜底路径引入过多弱相关命中
-            SearchRequest.Builder builder = SearchRequest.builder()
-                    .query(query)
-                    .topK(Math.max(topK * 3, topK));
-            if (minScore > 0) {
-                builder.similarityThreshold(minScore);
-            }
-
-            List<Document> allResults = vectorStore.similaritySearch(builder.build());
-            if (allResults.isEmpty()) {
-                return List.of();
-            }
-
-            if (knowledgeBaseIds != null && !knowledgeBaseIds.isEmpty()) {
-                allResults = allResults.stream()
-                        .filter(doc -> isDocInKnowledgeBases(doc, knowledgeBaseIds))
-                        .toList();
-            }
-
-            List<Document> results = allResults.stream()
-                    .limit(topK)
-                    .collect(Collectors.toList());
-
-            log.info("回退检索完成: 找到 {} 个相关文档", results.size());
-            return results;
-        } catch (BusinessException e) {
-            throw e;
-        } catch (Exception e) {
-            log.error("向量搜索失败", e);
-            throw new BusinessException(ErrorCode.KNOWLEDGE_BASE_QUERY_FAILED,
-                    "向量搜索失败");
+    /**
+     * 解析并校验所选知识库应使用的 Embedding 模型 ID。
+     */
+    private Long resolveSearchEmbeddingModelId(List<Long> knowledgeBaseIds) {
+        if (knowledgeBaseRepository == null || knowledgeBaseIds == null || knowledgeBaseIds.isEmpty()) {
+            return null;
         }
-    }
-
-    private boolean isDocInKnowledgeBases(Document doc, List<Long> knowledgeBaseIds) {
-        Object kbId = doc.getMetadata().get("kb_id");
-        if (kbId == null) {
-            return false;
-        }
-        try {
-            Long kbIdLong = kbId instanceof Long
-                    ? (Long) kbId
-                    : Long.parseLong(kbId.toString());
-            return knowledgeBaseIds.contains(kbIdLong);
-        } catch (NumberFormatException e) {
-            return false;
-        }
+        List<Long> distinctIds = knowledgeBaseIds.stream().filter(Objects::nonNull).distinct().toList();
+        return distinctIds.isEmpty() ? null
+                : validateAndResolveEmbeddingModelId(knowledgeBaseRepository.findAllById(distinctIds));
     }
 
     private String buildKbFilterExpression(List<Long> knowledgeBaseIds) {

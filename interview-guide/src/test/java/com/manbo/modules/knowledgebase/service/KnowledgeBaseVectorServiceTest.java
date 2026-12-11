@@ -2,13 +2,13 @@ package com.manbo.modules.knowledgebase.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.model.AiModelType;
+import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.AiVendorType;
 import com.manbo.infrastructure.ai.runtime.AiConfigResolver;
 import com.manbo.infrastructure.ai.runtime.AiRouteRequest;
 import com.manbo.infrastructure.ai.runtime.EmbeddingModelScope;
 import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
-import com.manbo.infrastructure.ai.model.AiModelType;
-import com.manbo.infrastructure.ai.model.AiScope;
-import com.manbo.infrastructure.ai.model.AiVendorType;
 import com.manbo.modules.knowledgebase.config.KnowledgeBaseVectorProperties;
 import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
@@ -65,14 +65,45 @@ class KnowledgeBaseVectorServiceTest {
     @Mock
     private KnowledgeBasePersistenceService persistenceService;
 
+    /**
+     * 创建一个支持过滤的 Mock Answer
+     * 简化版本：仅用于测试，手动过滤结果
+     *
+     * @param allDocuments 所有文档
+     * @param allowedKbIds 允许的 kb_id 列表（如果为 null，则返回所有文档）
+     */
+    private static List<Document> filterDocuments(List<Document> allDocuments, List<Long> allowedKbIds) {
+        if (allowedKbIds == null || allowedKbIds.isEmpty()) {
+            return allDocuments;
+        }
+
+        return allDocuments.stream()
+                .filter(doc -> {
+                    Object kbId = doc.getMetadata().get("kb_id");
+                    if (kbId == null) {
+                        return false;
+                    }
+                    String kbIdStr = kbId.toString();
+                    // 处理 Long 类型 kb_id
+                    try {
+                        Long kbIdLong = Long.parseLong(kbIdStr);
+                        return allowedKbIds.contains(kbIdLong);
+                    } catch (NumberFormatException e) {
+                        // String 类型 kb_id，尝试匹配
+                        return allowedKbIds.stream().anyMatch(id -> id.toString().equals(kbIdStr));
+                    }
+                })
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    // ==================== 共享辅助方法 ====================
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         vectorService = new KnowledgeBaseVectorService(vectorStore, vectorRepository, null,
-            new KnowledgeBaseVectorProperties(), persistenceService);
+                new KnowledgeBaseVectorProperties(), persistenceService);
     }
-
-    // ==================== 共享辅助方法 ====================
 
     @Test
     @DisplayName("模拟按 ID upsert：重新向量化写入中和失败清理后，旧正式向量仍在")
@@ -86,10 +117,10 @@ class KnowledgeBaseVectorServiceTest {
         doAnswer(invocation -> {
             String job = invocation.getArgument(1);
             rows.values().stream().filter(doc -> job.equals(doc.getMetadata().get("kb_vector_job_id")))
-                .forEach(doc -> {
-                    doc.getMetadata().put("kb_id", "1");
-                    doc.getMetadata().remove("kb_vector_job_id");
-                });
+                    .forEach(doc -> {
+                        doc.getMetadata().put("kb_id", "1");
+                        doc.getMetadata().remove("kb_vector_job_id");
+                    });
             return 0;
         }).when(vectorRepository).promoteVectorJob(eq(1L), anyString());
         doAnswer(invocation -> {
@@ -99,7 +130,8 @@ class KnowledgeBaseVectorServiceTest {
         }).when(vectorRepository).deleteByVectorJobId(anyString());
         String content = generateLongContent(10);
         var source = new KnowledgeBaseVectorService.SourceInfo("手册", "guide.md", "same-hash");
-        vectorService.vectorizeAndStore(1L, content, null, () -> {}, source);
+        vectorService.vectorizeAndStore(1L, content, null, () -> {
+        }, source);
         Map<String, Document> activeRows = Map.copyOf(rows);
         assertThat(activeRows).isNotEmpty();
         clearInvocations(vectorRepository);
@@ -111,8 +143,9 @@ class KnowledgeBaseVectorServiceTest {
             throw new IllegalStateException("模拟部分批次写入后失败");
         }).when(vectorStore).add(anyList());
 
-        assertThatThrownBy(() -> vectorService.vectorizeAndStore(1L, content, null, () -> {}, source))
-            .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> vectorService.vectorizeAndStore(1L, content, null, () -> {
+        }, source))
+                .isInstanceOf(BusinessException.class);
         assertThat(rows).containsExactlyInAnyOrderEntriesOf(activeRows);
         verify(vectorRepository, never()).deleteByKnowledgeBaseId(1L);
         verify(vectorRepository, never()).promoteVectorJob(eq(1L), anyString());
@@ -122,28 +155,34 @@ class KnowledgeBaseVectorServiceTest {
     @DisplayName("相同文件配置的来源标识稳定，跨知识库和任务的向量 ID 不复用")
     void stableSourcesWithoutStableDocumentIds() {
         List<Document> added = new ArrayList<>();
-        doAnswer(invocation -> { added.addAll(invocation.getArgument(0)); return null; })
-            .when(vectorStore).add(anyList());
+        doAnswer(invocation -> {
+            added.addAll(invocation.getArgument(0));
+            return null;
+        })
+                .when(vectorStore).add(anyList());
         String content = generateLongContent(2);
         var source = new KnowledgeBaseVectorService.SourceInfo("手册", "guide.md", "same-file-hash");
-        vectorService.vectorizeAndStore(1L, content, null, () -> {}, source);
+        vectorService.vectorizeAndStore(1L, content, null, () -> {
+        }, source);
         List<Document> first = List.copyOf(added);
         added.clear();
-        vectorService.vectorizeAndStore(2L, content, null, () -> {}, source);
+        vectorService.vectorizeAndStore(2L, content, null, () -> {
+        }, source);
         assertThat(added).hasSameSizeAs(first);
         for (int i = 0; i < added.size(); i++) {
             assertThat(added.get(i).getId()).isNotEqualTo(first.get(i).getId());
             assertThat(added.get(i).getMetadata()).containsEntry("source_name", "手册")
-                .containsEntry("source_filename", "guide.md").containsEntry("chunk_index", i)
-                .containsEntry("total_chunks", added.size())
-                .containsEntry("source_id", first.get(i).getMetadata().get("source_id"));
+                    .containsEntry("source_filename", "guide.md").containsEntry("chunk_index", i)
+                    .containsEntry("total_chunks", added.size())
+                    .containsEntry("source_id", first.get(i).getMetadata().get("source_id"));
         }
         String originalSource = first.getFirst().getMetadata().get("source_id").toString();
         added.clear();
         var changed = new KnowledgeBaseVectorProperties();
         changed.setChunkSize(400);
         new KnowledgeBaseVectorService(vectorStore, vectorRepository, null, changed, persistenceService)
-            .vectorizeAndStore(1L, content, null, () -> {}, source);
+                .vectorizeAndStore(1L, content, null, () -> {
+                }, source);
         assertThat(added.getFirst().getMetadata().get("source_id")).isNotEqualTo(originalSource);
     }
 
@@ -155,21 +194,22 @@ class KnowledgeBaseVectorServiceTest {
         StringBuilder contentBuilder = new StringBuilder();
         for (int i = 0; i < paragraphs; i++) {
             contentBuilder.append("这是第 ").append(i).append(" 段内容。")
-                .append("Spring Boot 是一个优秀的 Java 框架，它简化了 Spring 应用的开发。")
-                .append("通过自动配置和起步依赖，开发者可以快速构建生产级别的应用。")
-                .append("Spring AI 提供了与各种 AI 模型交互的能力，包括 embedding 和 chat 功能。")
-                .append("PostgreSQL 是一个强大的开源关系数据库，支持向量存储和相似度搜索。")
-                .append("通过 pgvector 扩展，可以实现高效的向量索引和检索功能。")
-                .append("知识库系统可以将文档内容向量化，然后进行语义搜索，提高检索的准确性。")
-                .append("\n\n");
+                    .append("Spring Boot 是一个优秀的 Java 框架，它简化了 Spring 应用的开发。")
+                    .append("通过自动配置和起步依赖，开发者可以快速构建生产级别的应用。")
+                    .append("Spring AI 提供了与各种 AI 模型交互的能力，包括 embedding 和 chat 功能。")
+                    .append("PostgreSQL 是一个强大的开源关系数据库，支持向量存储和相似度搜索。")
+                    .append("通过 pgvector 扩展，可以实现高效的向量索引和检索功能。")
+                    .append("知识库系统可以将文档内容向量化，然后进行语义搜索，提高检索的准确性。")
+                    .append("\n\n");
         }
         return contentBuilder.toString();
     }
 
     /**
      * 创建模拟文档列表
+     *
      * @param count 文档数量
-     * @param kbId 知识库ID（String 类型），null 表示不设置
+     * @param kbId  知识库ID（String 类型），null 表示不设置
      */
     private List<Document> createMockDocuments(int count, String kbId) {
         List<Document> documents = new ArrayList<>();
@@ -208,36 +248,6 @@ class KnowledgeBaseVectorServiceTest {
             metadata.put("kb_id", invalidKbId);
         }
         return new Document("无效 kb_id 文档", metadata);
-    }
-
-    /**
-     * 创建一个支持过滤的 Mock Answer
-     * 简化版本：仅用于测试，手动过滤结果
-     * @param allDocuments 所有文档
-     * @param allowedKbIds 允许的 kb_id 列表（如果为 null，则返回所有文档）
-     */
-    private static List<Document> filterDocuments(List<Document> allDocuments, List<Long> allowedKbIds) {
-        if (allowedKbIds == null || allowedKbIds.isEmpty()) {
-            return allDocuments;
-        }
-
-        return allDocuments.stream()
-            .filter(doc -> {
-                Object kbId = doc.getMetadata().get("kb_id");
-                if (kbId == null) {
-                    return false;
-                }
-                String kbIdStr = kbId.toString();
-                // 处理 Long 类型 kb_id
-                try {
-                    Long kbIdLong = Long.parseLong(kbIdStr);
-                    return allowedKbIds.contains(kbIdLong);
-                } catch (NumberFormatException e) {
-                    // String 类型 kb_id，尝试匹配
-                    return allowedKbIds.stream().anyMatch(id -> id.toString().equals(kbIdStr));
-                }
-            })
-            .collect(java.util.stream.Collectors.toList());
     }
 
     // ==================== 测试类 ====================
@@ -285,7 +295,7 @@ class KnowledgeBaseVectorServiceTest {
             List<List<Document>> allBatches = captor.getAllValues();
             for (List<Document> batch : allBatches) {
                 assertTrue(batch.size() <= 10,
-                    "每批次不应超过 10 个文档，实际: " + batch.size());
+                        "每批次不应超过 10 个文档，实际: " + batch.size());
             }
         }
 
@@ -310,12 +320,12 @@ class KnowledgeBaseVectorServiceTest {
             for (List<Document> batch : allBatches) {
                 for (Document doc : batch) {
                     assertTrue(doc.getMetadata().get("kb_id").toString()
-                            .startsWith("pending:" + knowledgeBaseId + ":"),
-                        "metadata 中的 kb_id 应该先写入临时值，避免失败时污染正式检索");
+                                    .startsWith("pending:" + knowledgeBaseId + ":"),
+                            "metadata 中的 kb_id 应该先写入临时值，避免失败时污染正式检索");
                     assertEquals(knowledgeBaseId.toString(), doc.getMetadata().get("kb_target_id"),
-                        "metadata 中的 kb_target_id 应该等于目标知识库ID");
+                            "metadata 中的 kb_target_id 应该等于目标知识库ID");
                     assertTrue(doc.getMetadata().get("kb_vector_job_id").toString().length() > 10,
-                        "metadata 中应包含向量化任务ID");
+                            "metadata 中应包含向量化任务ID");
                 }
             }
         }
@@ -345,12 +355,12 @@ class KnowledgeBaseVectorServiceTest {
             String content = generateLongContent(10);
 
             doThrow(new RuntimeException("VectorStore 连接失败"))
-                .when(vectorStore).add(anyList());
+                    .when(vectorStore).add(anyList());
 
             // When & Then
             BusinessException exception = assertThrows(
-                BusinessException.class,
-                () -> vectorService.vectorizeAndStore(knowledgeBaseId, content)
+                    BusinessException.class,
+                    () -> vectorService.vectorizeAndStore(knowledgeBaseId, content)
             );
 
             assertTrue(exception.getMessage().contains("向量化知识库失败"));
@@ -414,10 +424,10 @@ class KnowledgeBaseVectorServiceTest {
             allMockResults.addAll(createMockDocuments(4, "3"));  // kb_id = "3" (应被过滤)
 
             when(vectorStore.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class)))
-                .thenAnswer(invocation -> {
-                    // 模拟：根据 knowledge base IDs 过滤结果
-                    return filterDocuments(allMockResults, knowledgeBaseIds);
-                });
+                    .thenAnswer(invocation -> {
+                        // 模拟：根据 knowledge base IDs 过滤结果
+                        return filterDocuments(allMockResults, knowledgeBaseIds);
+                    });
 
             // When
             List<Document> results = vectorService.similaritySearch(query, knowledgeBaseIds, topK, 0.0);
@@ -428,7 +438,7 @@ class KnowledgeBaseVectorServiceTest {
             for (Document doc : results) {
                 String kbId = (String) doc.getMetadata().get("kb_id");
                 assertTrue(kbId.equals("1") || kbId.equals("2"),
-                    "结果应该只包含指定知识库的文档");
+                        "结果应该只包含指定知识库的文档");
             }
         }
 
@@ -447,7 +457,7 @@ class KnowledgeBaseVectorServiceTest {
             allMockResults.add(createDocumentWithLongKbId(200L)); // 应被过滤
 
             when(vectorStore.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class)))
-                .thenAnswer(invocation -> filterDocuments(allMockResults, knowledgeBaseIds));
+                    .thenAnswer(invocation -> filterDocuments(allMockResults, knowledgeBaseIds));
 
             // When
             List<Document> results = vectorService.similaritySearch(query, knowledgeBaseIds, topK, 0.0);
@@ -479,15 +489,15 @@ class KnowledgeBaseVectorServiceTest {
             // Given
             String query = "测试";
             when(vectorStore.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class)))
-                .thenThrow(new RuntimeException("搜索服务不可用"));
+                    .thenThrow(new RuntimeException("搜索服务不可用"));
 
             // When & Then
             RuntimeException exception = assertThrows(
-                RuntimeException.class,
-                () -> vectorService.similaritySearch(query, null, 5, 0.0)
+                    RuntimeException.class,
+                    () -> vectorService.similaritySearch(query, null, 5, 0.0)
             );
 
-            assertTrue(exception.getMessage().contains("向量搜索失败"));
+            assertTrue(exception.getMessage().contains("向量检索失败"));
         }
 
         @Test
@@ -531,7 +541,7 @@ class KnowledgeBaseVectorServiceTest {
 
             List<Document> allMockResults = createMockDocuments(5, "1");
             when(vectorStore.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class)))
-                .thenAnswer(invocation -> filterDocuments(allMockResults, knowledgeBaseIds));
+                    .thenAnswer(invocation -> filterDocuments(allMockResults, knowledgeBaseIds));
 
             // When
             List<Document> results = vectorService.similaritySearch(query, knowledgeBaseIds, 10, 0.0);
@@ -554,7 +564,7 @@ class KnowledgeBaseVectorServiceTest {
             allMockResults.addAll(createMockDocuments(2, "1")); // 有效的文档
 
             when(vectorStore.similaritySearch(any(org.springframework.ai.vectorstore.SearchRequest.class)))
-                .thenAnswer(invocation -> filterDocuments(allMockResults, knowledgeBaseIds));
+                    .thenAnswer(invocation -> filterDocuments(allMockResults, knowledgeBaseIds));
 
             // When
             List<Document> results = vectorService.similaritySearch(query, knowledgeBaseIds, 10, 0.0);
@@ -588,7 +598,7 @@ class KnowledgeBaseVectorServiceTest {
             // Given
             Long knowledgeBaseId = 1L;
             doThrow(new RuntimeException("数据库错误"))
-                .when(vectorRepository).deleteByKnowledgeBaseId(knowledgeBaseId);
+                    .when(vectorRepository).deleteByKnowledgeBaseId(knowledgeBaseId);
 
             // When & Then: 不应该抛出异常
             assertDoesNotThrow(() -> vectorService.deleteByKnowledgeBaseId(knowledgeBaseId));
@@ -623,12 +633,12 @@ class KnowledgeBaseVectorServiceTest {
             // 因为 content.length() 调用在 knowledgeBaseId.toString() 之前，
             // 实际会在设置 metadata 时抛出 NullPointerException，被包装为 RuntimeException
             RuntimeException exception = assertThrows(
-                RuntimeException.class,
-                () -> vectorService.vectorizeAndStore(null, content)
+                    RuntimeException.class,
+                    () -> vectorService.vectorizeAndStore(null, content)
             );
 
             assertTrue(exception.getMessage().contains("向量化知识库失败"),
-                "异常消息应包含'向量化知识库失败'");
+                    "异常消息应包含'向量化知识库失败'");
         }
 
         @Test
@@ -639,8 +649,8 @@ class KnowledgeBaseVectorServiceTest {
 
             // When & Then: null content 应被统一包装为向量化业务异常
             BusinessException exception = assertThrows(
-                BusinessException.class,
-                () -> vectorService.vectorizeAndStore(knowledgeBaseId, null)
+                    BusinessException.class,
+                    () -> vectorService.vectorizeAndStore(knowledgeBaseId, null)
             );
             assertTrue(exception.getMessage().contains("向量化知识库失败"));
         }
@@ -697,7 +707,7 @@ class KnowledgeBaseVectorServiceTest {
 
         private KnowledgeBaseVectorService buildService(KnowledgeBaseVectorProperties properties) {
             return new KnowledgeBaseVectorService(vectorStore, vectorRepository, null,
-                properties, persistenceService);
+                    properties, persistenceService);
         }
 
         @Test
@@ -709,15 +719,16 @@ class KnowledgeBaseVectorServiceTest {
                 VectorStore freshStore = org.mockito.Mockito.mock(VectorStore.class);
                 doNothing().when(freshStore).add(anyList());
                 KnowledgeBaseVectorProperties properties = new KnowledgeBaseVectorProperties();
+                properties.setSplitter("token");
                 properties.setChunkSize(chunkSize);
                 KnowledgeBaseVectorService service = new KnowledgeBaseVectorService(
-                    freshStore, vectorRepository, null, properties, persistenceService);
+                        freshStore, vectorRepository, null, properties, persistenceService);
                 service.vectorizeAndStore(1L, longText);
                 @SuppressWarnings("unchecked")
                 ArgumentCaptor<List<Document>> captor = ArgumentCaptor.forClass(List.class);
                 verify(freshStore, atLeastOnce()).add(captor.capture());
                 List<Document> all = captor.getAllValues().stream()
-                    .flatMap(List::stream).toList();
+                        .flatMap(List::stream).toList();
                 byConfig.put(chunkSize, all);
             }
             int count400 = byConfig.get(400).size();
@@ -742,7 +753,7 @@ class KnowledgeBaseVectorServiceTest {
 
             ArgumentCaptor<List<Document>> captor = captureAddedDocuments();
             assertThat(captor.getValue())
-                .allSatisfy(d -> assertThat(d.getMetadata()).containsEntry("chunk_strategy", "token-v1"));
+                    .allSatisfy(d -> assertThat(d.getMetadata()).containsEntry("chunk_strategy", "token-v1"));
         }
 
         @Test
@@ -758,11 +769,11 @@ class KnowledgeBaseVectorServiceTest {
             ArgumentCaptor<Integer> countCaptor = ArgumentCaptor.forClass(Integer.class);
             ArgumentCaptor<String> configCaptor = ArgumentCaptor.forClass(String.class);
             verify(persistenceService).updateVectorizationSnapshot(eq(1L), countCaptor.capture(),
-                configCaptor.capture());
+                    configCaptor.capture());
             assertThat(countCaptor.getValue()).isGreaterThan(0);
             assertThat(configCaptor.getValue())
-                .contains("\"chunkSize\":400")
-                .contains("\"strategyVersion\":\"token-v1\"");
+                    .contains("\"chunkSize\":400")
+                    .contains("\"strategyVersion\":\"structured-overlap-v2\"");
         }
 
         @Test
@@ -772,10 +783,10 @@ class KnowledgeBaseVectorServiceTest {
             doThrow(new RuntimeException("embedding down")).when(vectorStore).add(anyList());
 
             assertThatThrownBy(() -> service.vectorizeAndStore(1L, "正常文本。".repeat(50)))
-                .isInstanceOf(com.manbo.common.exception.BusinessException.class);
+                    .isInstanceOf(com.manbo.common.exception.BusinessException.class);
 
             verify(persistenceService, never())
-                .updateVectorizationSnapshot(anyLong(), anyInt(), anyString());
+                    .updateVectorizationSnapshot(anyLong(), anyInt(), anyString());
         }
 
         @Test
@@ -793,7 +804,7 @@ class KnowledgeBaseVectorServiceTest {
         @DisplayName("配置校验：chunkSize 与 minChunkSizeChars 非法值被拒绝")
         void configValidation() {
             jakarta.validation.Validator validator = jakarta.validation.Validation
-                .buildDefaultValidatorFactory().getValidator();
+                    .buildDefaultValidatorFactory().getValidator();
             KnowledgeBaseVectorProperties properties = new KnowledgeBaseVectorProperties();
             properties.setChunkSize(0);
             properties.setMinChunkSizeChars(0);
@@ -870,7 +881,8 @@ class KnowledgeBaseVectorServiceTest {
                     .thenReturn(resolvedEmbeddingConfig(101L));
             doNothing().when(vectorStore).add(anyList());
 
-            boundService.vectorizeAndStore(1L, generateLongContent(3), "attempt-1", () -> {});
+            boundService.vectorizeAndStore(1L, generateLongContent(3), "attempt-1", () -> {
+            });
 
             verify(persistenceService).activateVectorJobAndUpdateSnapshot(
                     eq(1L), eq("attempt-1"), anyString(), anyInt(), anyString(), eq(101L));

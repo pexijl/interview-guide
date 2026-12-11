@@ -22,10 +22,35 @@ export interface RagChatSessionListItem {
     isPinned: boolean;
 }
 
+export interface RagSourceCitation {
+    ref: string;
+    knowledgeBaseId?: number | null;
+    knowledgeBaseName: string;
+    filename?: string;
+    chunkIndex?: number | null;
+    totalChunks?: number | null;
+    score?: number | null;
+    excerpt: string;
+}
+
+export type RagStreamStage = 'rewriting' | 'retrieving' | 'generating';
+
+export interface RagStreamHandlers {
+    onStage?: (stage: RagStreamStage, hitCount?: number) => void;
+    onSources?: (sources: RagSourceCitation[]) => void;
+    onDelta: (chunk: string) => void;
+    onDone?: (meta: { messageId?: number; rejected?: boolean; sessionTitle?: string }) => void;
+    onComplete: () => void;
+    onError: (error: Error) => void;
+    signal?: AbortSignal;
+}
+
 export interface RagChatMessage {
     id: number;
     type: 'user' | 'assistant';
     content: string;
+    status?: 'STREAMING' | 'COMPLETED' | 'CANCELLED' | 'FAILED';
+    sources?: RagSourceCitation[];
     createdAt: string;
 }
 
@@ -96,42 +121,36 @@ export const ragChatApi = {
     },
 
     /**
-     * 发送消息（流式SSE）
+     * 发送消息（流式SSE，支持结构化具名事件）
      */
-    async sendMessageStream(
-        sessionId: number,
-        question: string,
-        onMessage: (chunk: string) => void,
-        onComplete: () => void,
-        onError: (error: Error) => void,
-        signal?: AbortSignal
-    ): Promise<void> {
+    async sendMessageStream(sessionId: number, question: string, handlers: RagStreamHandlers): Promise<void> {
         return streamSse({
             url: `/api/rag-chat/sessions/${sessionId}/messages/stream`,
             init: {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({question}),
-                signal,
+                signal: handlers.signal,
             },
-            onMessage: (raw) => {
-                // 兼容新 JSON 载荷 {"text":"..."} 与历史纯文本格式
-                const trimmed = raw.trim();
-                if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-                    try {
-                        const parsed = JSON.parse(trimmed) as { text?: unknown };
-                        if (typeof parsed.text === 'string') {
-                            onMessage(parsed.text);
-                            return;
-                        }
-                    } catch {
-                        // 非合法 JSON 时按纯文本透传
+            onEvent: (eventName, raw) => {
+                try {
+                    const data = JSON.parse(raw);
+                    if (eventName === 'stage' && data.stage) {
+                        handlers.onStage?.(data.stage as RagStreamStage, data.hitCount);
+                    } else if (eventName === 'sources' && Array.isArray(data.items)) {
+                        handlers.onSources?.(data.items as RagSourceCitation[]);
+                    } else if (eventName === 'delta' && typeof data.text === 'string') {
+                        handlers.onDelta(data.text);
+                    } else if (eventName === 'done') {
+                        handlers.onDone?.(data);
                     }
+                } catch {
+                    if (eventName === 'delta') handlers.onDelta(raw);
                 }
-                onMessage(raw);
             },
-            onComplete,
-            onError,
+            onMessage: (raw) => handlers.onDelta(raw),
+            onComplete: handlers.onComplete,
+            onError: handlers.onError,
             parseMode: 'event',
             trimDataPrefixSpace: true,
             unescapeEscapedNewlines: false,

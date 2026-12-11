@@ -6,22 +6,26 @@ import {
     ArrowUp,
     BookOpen,
     Check,
+    ChevronDown,
     Copy,
     Database,
     Edit3,
+    FileText,
     History,
     Layers,
     Loader2,
     Pin,
     Plus,
+    RotateCcw,
     Search,
     SlidersHorizontal,
     Sparkles,
+    Square,
     Upload,
     X,
 } from 'lucide-react';
 import {knowledgeBaseApi, type KnowledgeBaseItem, type SortOption} from '../api/knowledgebase';
-import {ragChatApi, type RagChatSessionListItem} from '../api/ragChat';
+import {ragChatApi, type RagChatSessionListItem, type RagSourceCitation, type RagStreamStage,} from '../api/ragChat';
 import {useKnowledgeQaSidebar} from '../context/KnowledgeQaSidebarContext';
 import DeleteConfirmDialog from '../components/DeleteConfirmDialog';
 import CodeBlock from '../components/CodeBlock';
@@ -45,6 +49,9 @@ interface Message {
     type: 'user' | 'assistant';
     content: string;
     timestamp: Date;
+    sources?: RagSourceCitation[];
+    failed?: boolean;
+    retryQuestion?: string;
 }
 
 const FORMAT_TONE_CLASS: Record<string, string> = {
@@ -92,11 +99,14 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
     const [question, setQuestion] = useState('');
     const [messages, setMessages] = useState<Message[]>([]);
     const [streaming, setStreaming] = useState(false);
+    const [streamStage, setStreamStage] = useState<{ stage: RagStreamStage; hitCount?: number } | null>(null);
+    const [expandedSourcesMsg, setExpandedSourcesMsg] = useState<Set<number>>(new Set());
     const [copiedMsgIndex, setCopiedMsgIndex] = useState<number | null>(null);
 
     const virtuosoRef = useRef<VirtuosoHandle>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const rafRef = useRef<number | undefined>(undefined);
+    const abortControllerRef = useRef<AbortController | null>(null);
     const [, startTransition] = useTransition();
 
     const loadKnowledgeBases = useCallback(async () => {
@@ -134,6 +144,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         void loadSessions();
         return () => {
             if (rafRef.current) cancelAnimationFrame(rafRef.current);
+            abortControllerRef.current?.abort();
         };
     }, [loadKnowledgeBases, loadSessions]);
 
@@ -184,19 +195,32 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         [selectedKbs]
     );
 
+    // 已选知识库绑定的向量模型 ID（若存在）
+    const activeEmbeddingModelId = useMemo(() => {
+        for (const kb of selectedKbs) {
+            if (kb.embeddingModelId != null) return kb.embeddingModelId;
+        }
+        return null;
+    }, [selectedKbs]);
+
+    const isKbModelCompatible = useCallback(
+        (kb: KnowledgeBaseItem) => {
+            if (activeEmbeddingModelId == null || kb.embeddingModelId == null) return true;
+            return kb.embeddingModelId === activeEmbeddingModelId;
+        },
+        [activeEmbeddingModelId]
+    );
+
     const syncSessionKbs = useCallback(
-        async (nextIds: Set<number>) => {
+        async (nextIds: Set<number>, prevIds: Set<number>) => {
             if (!currentSessionId) return;
-            if (nextIds.size === 0) {
-                toast.info('至少需要保留 1 份知识库才能继续当前对话');
-                return;
-            }
             try {
                 await ragChatApi.updateKnowledgeBases(currentSessionId, Array.from(nextIds));
                 await loadSessions();
             } catch (err) {
                 console.error('更新会话知识库失败', err);
-                toast.error('同步知识来源失败');
+                setSelectedKbIds(prevIds); // 失败回滚，保证前后端一致
+                toast.error(err instanceof Error ? err.message : '同步知识来源失败');
             }
         },
         [currentSessionId, loadSessions, toast]
@@ -204,36 +228,65 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
 
     const handleToggleKb = (kbId: number) => {
         if (streaming) return;
+        const target = kbById.get(kbId);
+        const prevSet = new Set(selectedKbIds);
         const nextSet = new Set(selectedKbIds);
+
         if (nextSet.has(kbId)) {
+            if (currentSessionId && nextSet.size <= 1) {
+                toast.info('至少需要保留 1 份知识库才能继续当前对话');
+                return;
+            }
             nextSet.delete(kbId);
         } else {
+            if (target && !isKbModelCompatible(target)) {
+                toast.warning('该知识库使用不同的向量模型，请先重向量化后再联合检索');
+                return;
+            }
             nextSet.add(kbId);
         }
         setSelectedKbIds(nextSet);
-        void syncSessionKbs(nextSet);
+        void syncSessionKbs(nextSet, prevSet);
     };
 
     const handleToggleCategoryAll = (items: KnowledgeBaseItem[]) => {
         if (streaming || items.length === 0) return;
         const allChecked = items.every((item) => selectedKbIds.has(item.id));
+        const prevSet = new Set(selectedKbIds);
         const nextSet = new Set(selectedKbIds);
         items.forEach((item) => {
-            if (allChecked) nextSet.delete(item.id);
-            else nextSet.add(item.id);
+            if (allChecked) {
+                nextSet.delete(item.id);
+                return;
+            }
+            if (isKbModelCompatible(item)) nextSet.add(item.id);
+            else toast.warning(`「${item.name}」使用不同的向量模型，请先重向量化后再联合检索`);
         });
+        if (currentSessionId && nextSet.size === 0) {
+            toast.info('至少需要保留 1 份知识库才能继续当前对话');
+            return;
+        }
         setSelectedKbIds(nextSet);
-        void syncSessionKbs(nextSet);
+        void syncSessionKbs(nextSet, prevSet);
     };
 
     const handleSelectAllKbs = () => {
         if (streaming || knowledgeBases.length === 0) return;
         const allSelected = selectedKbIds.size === knowledgeBases.length;
+        const prevSet = new Set(selectedKbIds);
         const nextSet = allSelected
             ? new Set<number>()
-            : new Set(knowledgeBases.map((kb) => kb.id));
+            : new Set(
+                knowledgeBases
+                    .filter((kb) => isKbModelCompatible(kb))
+                    .map((kb) => kb.id)
+            );
+        if (currentSessionId && nextSet.size === 0) {
+            toast.info('至少需要保留 1 份知识库才能继续当前对话');
+            return;
+        }
         setSelectedKbIds(nextSet);
-        void syncSessionKbs(nextSet);
+        void syncSessionKbs(nextSet, prevSet);
     };
 
     const handleNewSession = useCallback(() => {
@@ -257,6 +310,8 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                     id: m.id,
                     type: m.type,
                     content: m.content,
+                    sources: m.sources,
+                    failed: m.status === 'FAILED',
                     timestamp: new Date(m.createdAt),
                 }))
             );
@@ -383,6 +438,15 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         }
     };
 
+    const handleStopGeneration = () => {
+        abortControllerRef.current?.abort();
+        abortControllerRef.current = null;
+        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        setStreaming(false);
+        setStreamStage(null);
+        toast.info('已停止生成');
+    };
+
     const handleSubmitQuestion = async (overrideText?: string) => {
         const textToSend = (overrideText ?? question).trim();
         if (!textToSend || streaming) return;
@@ -424,55 +488,76 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
         setMessages((prev) => [...prev, userMessage, assistantPlaceholder]);
 
         let fullContent = '';
-        const updateAssistantMessage = (content: string) => {
+        const patchLastAssistant = (patch: Partial<Message>) => {
             setMessages((prev) => {
                 const next = [...prev];
                 const lastIdx = next.length - 1;
                 if (lastIdx >= 0 && next[lastIdx].type === 'assistant') {
-                    next[lastIdx] = {...next[lastIdx], content};
+                    next[lastIdx] = {...next[lastIdx], ...patch};
                 }
                 return next;
             });
         };
 
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+        setStreamStage({stage: 'retrieving'});
+
         try {
-            await ragChatApi.sendMessageStream(
-                sessionId,
-                textToSend,
-                (chunk: string) => {
+            await ragChatApi.sendMessageStream(sessionId, textToSend, {
+                signal: controller.signal,
+                onStage: (stage, hitCount) => setStreamStage({stage, hitCount}),
+                onSources: (sources) => patchLastAssistant({sources}),
+                onDelta: (chunk) => {
                     fullContent += chunk;
                     if (rafRef.current) cancelAnimationFrame(rafRef.current);
                     rafRef.current = requestAnimationFrame(() => {
                         startTransition(() => {
-                            updateAssistantMessage(fullContent);
+                            patchLastAssistant({content: fullContent});
                         });
                     });
                 },
-                () => {
+                onDone: (meta) => {
+                    if (meta.rejected) {
+                        patchLastAssistant({sources: []});
+                    }
+                    if (meta.sessionTitle) {
+                        setCurrentSessionTitle(meta.sessionTitle);
+                    }
+                },
+                onComplete: () => {
                     if (rafRef.current) cancelAnimationFrame(rafRef.current);
-                    updateAssistantMessage(fullContent);
+                    patchLastAssistant({content: fullContent});
+                    abortControllerRef.current = null;
+                    setStreamStage(null);
                     setStreaming(false);
                     void loadSessions();
                 },
-                (error: Error) => {
+                onError: (error) => {
+                    if (controller.signal.aborted) {
+                        return; // 用户主动点击停止生成，不视为错误
+                    }
                     console.error('流式查询失败:', error);
                     if (rafRef.current) cancelAnimationFrame(rafRef.current);
                     const errMsg = error.message || '回答失败，请稍后重试';
                     toast.error(errMsg);
-                    updateAssistantMessage(
-                        fullContent
-                            ? `${fullContent}\n\n> ⚠️ 生成中断：${errMsg}`
-                            : `> ⚠️ ${errMsg}`
-                    );
+                    patchLastAssistant({
+                        content: fullContent || `⚠️ ${errMsg}`,
+                        failed: true,
+                        retryQuestion: textToSend,
+                    });
+                    abortControllerRef.current = null;
+                    setStreamStage(null);
                     setStreaming(false);
-                }
-            );
+                },
+            });
         } catch (err) {
-            console.error('发起流式查询失败:', err);
-            if (rafRef.current) cancelAnimationFrame(rafRef.current);
+            if (controller.signal.aborted) return;
             const errMsg = err instanceof Error ? err.message : '回答失败，请稍后重试';
             toast.error(errMsg);
-            updateAssistantMessage(`> ⚠️ ${errMsg}`);
+            patchLastAssistant({content: `⚠️ ${errMsg}`, failed: true, retryQuestion: textToSend});
+            abortControllerRef.current = null;
+            setStreamStage(null);
             setStreaming(false);
         }
     };
@@ -576,16 +661,22 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                 {selectedTotalChunks.toLocaleString()} 切片
                             </span>
                         )}
-                        <Button
-                            variant={question.trim() && selectedKbIds.size > 0 ? 'ai' : 'primary'}
-                            size="sm"
-                            loading={streaming}
-                            disabled={!question.trim() || streaming}
-                            onClick={() => void handleSubmitQuestion()}
-                        >
-                            {!streaming && <ArrowUp className="w-3.5 h-3.5"/>}
-                            {streaming ? '回答中' : '发送'}
-                        </Button>
+                        {streaming ? (
+                            <Button variant="secondary" size="sm" onClick={handleStopGeneration}>
+                                <Square className="w-3 h-3 fill-current"/>
+                                停止生成
+                            </Button>
+                        ) : (
+                            <Button
+                                variant={question.trim() && selectedKbIds.size > 0 ? 'ai' : 'primary'}
+                                size="sm"
+                                disabled={!question.trim()}
+                                onClick={() => void handleSubmitQuestion()}
+                            >
+                                <ArrowUp className="w-3.5 h-3.5"/>
+                                发送
+                            </Button>
+                        )}
                     </div>
                 </div>
             </div>
@@ -962,7 +1053,70 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                                             <div
                                                                 className="inline-flex items-center gap-2 py-1 text-xs text-(--text-muted)">
                                                                 <Loader2 className="w-3.5 h-3.5 animate-spin"/>
-                                                                正在检索知识库切片并生成回答...
+                                                                {streamStage?.stage === 'rewriting'
+                                                                    ? '正在结合上下文理解问题...'
+                                                                    : streamStage?.stage === 'generating'
+                                                                        ? `已命中 ${streamStage.hitCount ?? 0} 个相关片段，正在组织回答...`
+                                                                        : '正在混合检索知识库片段...'}
+                                                            </div>
+                                                        )}
+
+                                                        {/* P1-1: 可折叠结构化参考来源卡片 */}
+                                                        {!isStreamingLast && msg.sources && msg.sources.length > 0 && (
+                                                            <div
+                                                                className="mt-2 rounded-xl border border-(--border) bg-(--surface-sunken)/60 p-2.5 space-y-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        setExpandedSourcesMsg((prev) => {
+                                                                            const next = new Set(prev);
+                                                                            if (next.has(index)) next.delete(index);
+                                                                            else next.add(index);
+                                                                            return next;
+                                                                        })
+                                                                    }
+                                                                    className="w-full flex items-center justify-between text-xs font-medium text-(--text-subtle) hover:text-(--text) cursor-pointer"
+                                                                >
+                                                                    <span className="inline-flex items-center gap-1.5">
+                                                                        <FileText className="w-3.5 h-3.5"/>
+                                                                        参考来源（{msg.sources.length} 个片段）
+                                                                    </span>
+                                                                    <ChevronDown
+                                                                        className={`w-3.5 h-3.5 transition-transform ${
+                                                                            expandedSourcesMsg.has(index) ? 'rotate-180' : ''
+                                                                        }`}
+                                                                    />
+                                                                </button>
+                                                                {expandedSourcesMsg.has(index) && (
+                                                                    <div className="space-y-2 pt-1">
+                                                                        {msg.sources.map((src) => (
+                                                                            <div
+                                                                                key={src.ref}
+                                                                                className="rounded-lg border border-(--border) bg-(--surface) p-2.5 text-xs space-y-1"
+                                                                            >
+                                                                                <div
+                                                                                    className="flex items-center justify-between gap-2 text-(--text)">
+                                                                                    <span
+                                                                                        className="font-semibold truncate">
+                                                                                        [{src.ref}] {src.knowledgeBaseName}
+                                                                                        {src.chunkIndex != null && src.totalChunks != null
+                                                                                            ? ` · 片段 ${src.chunkIndex + 1}/${src.totalChunks}`
+                                                                                            : ''}
+                                                                                    </span>
+                                                                                    {src.score != null && (
+                                                                                        <span
+                                                                                            className="font-mono text-[11px] text-(--text-muted) shrink-0">
+                                                                                            相关度 {(src.score * 100).toFixed(0)}%
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
+                                                                                <p className="text-(--text-subtle) leading-relaxed whitespace-pre-wrap line-clamp-4">
+                                                                                    {src.excerpt}
+                                                                                </p>
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
                                                             </div>
                                                         )}
 
@@ -986,6 +1140,16 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                                                         </>
                                                                     )}
                                                                 </button>
+                                                                {msg.failed && msg.retryQuestion && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => void handleSubmitQuestion(msg.retryQuestion)}
+                                                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-(--danger) hover:bg-(--danger-soft) transition-colors cursor-pointer"
+                                                                    >
+                                                                        <RotateCcw className="w-3.5 h-3.5"/>
+                                                                        重试
+                                                                    </button>
+                                                                )}
                                                                 <span
                                                                     className="font-mono text-[11px] text-(--text-muted) tabular-nums">
                                                                     {formatMessageTime(msg.timestamp)}
@@ -1129,6 +1293,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                             {group.items.map((kb) => {
                                                 const checked = selectedKbIds.has(kb.id);
+                                                const compatible = checked || isKbModelCompatible(kb);
                                                 const formatInfo = getFileFormatInfo(
                                                     kb.originalFilename,
                                                     kb.contentType
@@ -1142,7 +1307,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                                             checked
                                                                 ? 'border-(--text) bg-(--surface-sunken)'
                                                                 : 'border-(--border) bg-(--surface) hover:border-(--border-color-strong) hover:bg-(--surface-sunken)'
-                                                        }`}
+                                                        } ${compatible ? '' : 'opacity-50'}`}
                                                     >
                                                         <span
                                                             className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center shrink-0 border transition-colors ${
@@ -1170,6 +1335,9 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                                                 <span>{kb.chunkCount > 0 ? `${kb.chunkCount} 切片` : '已索引'}</span>
                                                                 <span>·</span>
                                                                 <span>{formatBytes(kb.fileSize)}</span>
+                                                                {!compatible && (
+                                                                    <span className="text-(--warning)">模型不同</span>
+                                                                )}
                                                             </div>
                                                         </div>
                                                     </button>

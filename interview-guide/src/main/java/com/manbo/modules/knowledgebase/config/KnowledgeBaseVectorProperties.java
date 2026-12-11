@@ -17,8 +17,8 @@ import java.util.List;
 /**
  * 知识库向量化 Chunk 策略配置。
  *
- * <p>只暴露 Spring AI 2.0 TokenTextSplitter 原生支持的参数，不虚构 overlap 能力；
- * 是否开发自定义重叠分块器由边界题测评结果决定（P1-03 记录结论）。
+ * <p>默认使用结构感知 + 滑动重叠分块器（structured-overlap），
+ * 可通过 {@code splitter=token} 回退到 Spring AI 原生 TokenTextSplitter。
  */
 @Data
 @Component
@@ -27,11 +27,11 @@ import java.util.List;
 public class KnowledgeBaseVectorProperties {
 
     /**
-     * 分块器类型，当前仅支持 token。
+     * 分块器类型，支持 token 与 structured-overlap。
      */
     @NotBlank(message = "splitter 不能为空")
-    @Pattern(regexp = "token", message = "splitter 当前仅支持 token")
-    private String splitter = "token";
+    @Pattern(regexp = "token|structured-overlap", message = "splitter 仅支持 token 或 structured-overlap")
+    private String splitter = "structured-overlap";
 
     /**
      * 每块目标 token 数。
@@ -40,10 +40,22 @@ public class KnowledgeBaseVectorProperties {
     private int chunkSize = 800;
 
     /**
+     * structured-overlap 模式下每块目标字符数（约等于 500~600 中文 token）。
+     */
+    @Min(value = 200, message = "maxChunkChars 必须 >= 200")
+    private int maxChunkChars = 900;
+
+    /**
+     * structured-overlap 模式下相邻块重叠字符数（约 12%~15%）。
+     */
+    @Min(value = 0, message = "overlapChars 不能为负数")
+    private int overlapChars = 120;
+
+    /**
      * 单块最小字符数，低于该长度的片段并入相邻块。
      */
     @Min(value = 1, message = "minChunkSizeChars 必须大于 0")
-    private int minChunkSizeChars = 350;
+    private int minChunkSizeChars = 200;
 
     /**
      * 低于该字符长度的块不参与 Embedding。
@@ -72,20 +84,24 @@ public class KnowledgeBaseVectorProperties {
      * 策略版本标识，写入向量 metadata 与知识库配置快照，排查混用问题。
      */
     @NotBlank(message = "strategyVersion 不能为空")
-    private String strategyVersion = "token-v1";
+    private String strategyVersion = "structured-overlap-v2";
 
     /**
      * 按当前配置构造生产使用的分块器，测试与运行时必须复用该入口。
      */
     public TextSplitter createTextSplitter() {
+        if ("structured-overlap".equalsIgnoreCase(splitter)) {
+            return new com.manbo.modules.knowledgebase.service.StructuredOverlapTextSplitter(
+                    maxChunkChars, overlapChars, minChunkSizeChars, maxNumChunks);
+        }
         return TokenTextSplitter.builder()
-            .withChunkSize(chunkSize)
-            .withMinChunkSizeChars(minChunkSizeChars)
-            .withMinChunkLengthToEmbed(minChunkLengthToEmbed)
-            .withMaxNumChunks(maxNumChunks)
-            .withKeepSeparator(keepSeparator)
-            .withPunctuationMarks(toPunctuationCharacters())
-            .build();
+                .withChunkSize(chunkSize)
+                .withMinChunkSizeChars(minChunkSizeChars)
+                .withMinChunkLengthToEmbed(minChunkLengthToEmbed)
+                .withMaxNumChunks(maxNumChunks)
+                .withKeepSeparator(keepSeparator)
+                .withPunctuationMarks(toPunctuationCharacters())
+                .build();
     }
 
     /**

@@ -26,7 +26,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import reactor.core.publisher.Flux;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.HashSet;
@@ -47,13 +47,14 @@ public class RagChatSessionService {
     private final RagChatSessionRepository sessionRepository;
     private final RagChatMessageRepository messageRepository;
     private final KnowledgeBaseRepository knowledgeBaseRepository;
-    private final KnowledgeBaseQueryService queryService;
     private final RagChatMapper ragChatMapper;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final KnowledgeBaseQueryProperties queryProperties;
     private final ResourceOwnershipGuard ownershipGuard;
     private final KnowledgeBaseListService kbListService;
     private final RedisService redisService;
+    private final KnowledgeBaseVectorService vectorService;
+    private final ObjectMapper objectMapper;
 
     /**
      * 创建新会话
@@ -62,6 +63,8 @@ public class RagChatSessionService {
     public SessionDTO createSession(CreateSessionRequest request) {
         // 验证知识库存在
         List<KnowledgeBase> knowledgeBases = kbListService.getOwnedKnowledgeBasesOrThrow(request.knowledgeBaseIds());
+        // P1-4：创建前校验所选知识库处于同一向量空间
+        vectorService.validateAndResolveEmbeddingModelId(knowledgeBases);
 
         // 创建会话
         RagChatSession session = new RagChatSession();
@@ -139,19 +142,34 @@ public class RagChatSessionService {
     }
 
     /**
-     * 准备流式消息（保存用户消息，创建 AI 消息占位）
-     *
-     * @return AI 消息的 ID
+     * 准备流式上下文：一次性加载会话与知识库、写入 USER/ASSISTANT 占位、加载 Token 预算历史。
      */
     @Transactional
-    public Long prepareStreamMessage(Long sessionId, String question) {
+    public PreparedStreamContext prepareStreamContext(Long sessionId, String question) {
         RagChatSession session = getOwnedSessionWithKbs(sessionId);
+        List<KnowledgeBase> kbs = new java.util.ArrayList<>(session.getKnowledgeBases());
+        if (kbs.isEmpty()) {
+            throw new BusinessException(ErrorCode.KNOWLEDGE_BASE_QUERY_FAILED, "当前会话未关联知识库，请先选择知识来源");
+        }
+        // 前置校验所有知识库处于同一向量空间
+        vectorService.validateAndResolveEmbeddingModelId(kbs);
 
         int nextOrder = messageRepository.findTopBySessionIdOrderByMessageOrderDesc(sessionId)
                 .map(last -> last.getMessageOrder() + 1)
                 .orElse(0);
 
-        // 保存用户消息
+        // 先读取历史（此时当前轮尚未入库，无需 subList(1) 脆弱截断）
+        List<Message> history = queryProperties.getHistory().isEnabled()
+                ? loadHistoryWithTokenBudget(sessionId, 1800)
+                : List.of();
+
+        // 首轮提问且当前为默认标题时，自动以首问前 24 字命名
+        String updatedTitle = null;
+        if (nextOrder == 0 && isDefaultTitle(session.getTitle(), kbs)) {
+            updatedTitle = buildTitleFromQuestion(question);
+            session.setTitle(updatedTitle);
+        }
+
         RagChatMessage userMessage = new RagChatMessage();
         userMessage.setSession(session);
         userMessage.setType(RagChatMessage.MessageType.USER);
@@ -161,7 +179,6 @@ public class RagChatSessionService {
         userMessage.setStatus(RagChatMessage.MessageStatus.COMPLETED);
         messageRepository.save(userMessage);
 
-        // 创建 AI 消息占位（流式生成中）
         RagChatMessage assistantMessage = new RagChatMessage();
         assistantMessage.setSession(session);
         assistantMessage.setType(RagChatMessage.MessageType.ASSISTANT);
@@ -171,52 +188,40 @@ public class RagChatSessionService {
         assistantMessage.setStatus(RagChatMessage.MessageStatus.STREAMING);
         assistantMessage = messageRepository.save(assistantMessage);
 
-        // 更新会话消息数量
         session.setMessageCount(nextOrder + 2);
         sessionRepository.save(session);
 
-        log.info("准备流式消息: sessionId={}, messageId={}", sessionId, assistantMessage.getId());
+        log.info("准备流式上下文: sessionId={}, messageId={}", sessionId, assistantMessage.getId());
 
-        return assistantMessage.getId();
+        return new PreparedStreamContext(assistantMessage.getId(), kbs, history, updatedTitle);
     }
 
     /**
-     * 兼容旧入口：默认按 COMPLETED 完成消息
+     * 流式响应终态落库（支持 COMPLETED / CANCELLED / FAILED），并持久化结构化引用来源。
      */
     @Transactional
-    public void completeStreamMessage(Long messageId, String content) {
-        completeStreamMessage(messageId, content, RagChatMessage.MessageStatus.COMPLETED);
-    }
-
-    /**
-     * 流式响应终态落库（支持 COMPLETED / CANCELLED / FAILED）
-     */
-    @Transactional
-    public void completeStreamMessage(Long messageId, String content, RagChatMessage.MessageStatus status) {
+    public void completeStreamMessage(
+            Long messageId,
+            String content,
+            RagChatMessage.MessageStatus status,
+            List<com.manbo.modules.knowledgebase.dto.RagSourceCitation> sources) {
         RagChatMessage message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "消息不存在"));
 
         message.setContent(content != null ? content : "");
         message.setStatus(status != null ? status : RagChatMessage.MessageStatus.COMPLETED);
         message.setCompleted(message.getStatus() == RagChatMessage.MessageStatus.COMPLETED);
+        if (sources != null && !sources.isEmpty()) {
+            try {
+                message.setSourcesJson(objectMapper.writeValueAsString(sources));
+            } catch (Exception e) {
+                log.warn("序列化引用来源失败: messageId={}", messageId, e);
+            }
+        }
         messageRepository.save(message);
 
         log.info("完成流式消息: messageId={}, status={}, contentLength={}",
                 messageId, message.getStatus(), message.getContent().length());
-    }
-
-    /**
-     * 获取流式回答（带多轮上下文）
-     */
-    public Flux<String> getStreamAnswer(Long sessionId, String question) {
-        RagChatSession session = getOwnedSessionWithKbs(sessionId);
-
-        List<Long> kbIds = session.getKnowledgeBaseIds();
-        List<Message> history = queryProperties.getHistory().isEnabled()
-                ? loadHistoryMessages(sessionId) : List.of();
-
-        log.info("加载历史上下文: sessionId={}, historySize={}", sessionId, history.size());
-        return queryService.answerQuestionStream(kbIds, question, history);
     }
 
     /**
@@ -255,6 +260,8 @@ public class RagChatSessionService {
         RagChatSession session = getOwnedSession(sessionId);
 
         List<KnowledgeBase> knowledgeBases = kbListService.getOwnedKnowledgeBasesOrThrow(knowledgeBaseIds);
+        // P1-4：更新前校验所选知识库处于同一向量空间
+        vectorService.validateAndResolveEmbeddingModelId(knowledgeBases);
 
         session.setKnowledgeBases(new HashSet<>(knowledgeBases));
         sessionRepository.save(session);
@@ -273,32 +280,69 @@ public class RagChatSessionService {
         log.info("删除会话: sessionId={}", sessionId);
     }
 
-    // ========== 私有方法 ==========
-
     /**
-     * 加载会话中最近的历史消息作为多轮上下文。
-     * 排除当前轮的 user 消息（prepareStreamMessage 中 completed=true 但尚未回答）。
+     * 加载会话中最近的历史消息作为多轮上下文，按 Token 预算从近到远累加。
      */
-    private List<Message> loadHistoryMessages(Long sessionId) {
-        int limit = queryProperties.getHistory().getMaxMessages() + 1;
-        List<RagChatMessage> recent = messageRepository
-                .findRecentCompletedBySessionId(sessionId, PageRequest.of(0, limit));
-
-        if (recent.isEmpty()) {
+    private List<Message> loadHistoryWithTokenBudget(Long sessionId, int maxTokensBudget) {
+        int maxCount = queryProperties.getHistory().getMaxMessages();
+        List<RagChatMessage> recentDesc = messageRepository.findRecentBySessionIdAndStatus(
+                sessionId, RagChatMessage.MessageStatus.COMPLETED, PageRequest.of(0, maxCount));
+        if (recentDesc.isEmpty()) {
             return List.of();
         }
+        List<Message> selectedDesc = new java.util.ArrayList<>();
+        int usedTokens = 0;
+        for (RagChatMessage m : recentDesc) {
+            String cleaned = stripLegacyFooter(m.getContent());
+            if (cleaned.isBlank()) {
+                continue;
+            }
+            // 中英混合粗估：中文约 1 字 ≈ 1 token，ASCII 约 4 字符 ≈ 1 token
+            int estTokens = estimateTokens(cleaned);
+            if (!selectedDesc.isEmpty() && usedTokens + estTokens > maxTokensBudget) {
+                break;
+            }
+            usedTokens += estTokens;
+            selectedDesc.add(m.getType() == RagChatMessage.MessageType.USER
+                    ? new UserMessage(cleaned)
+                    : new AssistantMessage(cleaned));
+        }
+        return selectedDesc.reversed();
+    }
 
-        // 查询结果按 messageOrder DESC 排列，最后一条（DESC 首条）是当前轮的 user 消息，排除
-        List<RagChatMessage> historyMessages = recent.size() <= 1
-                ? List.of()
-                : recent.subList(1, recent.size());
+    // ========== 私有方法 ==========
 
-        // 反转为正序（时间从早到晚）
-        return historyMessages.reversed().stream()
-                .map(m -> m.getType() == RagChatMessage.MessageType.USER
-                        ? (Message) new UserMessage(m.getContent())
-                        : (Message) new AssistantMessage(m.getContent()))
-                .toList();
+    private String stripLegacyFooter(String content) {
+        if (content == null) return "";
+        int footerIdx = content.indexOf("\n\n---\n\n参考片段（本次检索提供）");
+        return (footerIdx >= 0 ? content.substring(0, footerIdx) : content).trim();
+    }
+
+    private int estimateTokens(String text) {
+        int cjk = 0;
+        int other = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch >= 0x4E00 && ch <= 0x9FFF) cjk++;
+            else other++;
+        }
+        return cjk + (other + 3) / 4;
+    }
+
+    private boolean isDefaultTitle(String title, List<KnowledgeBase> kbs) {
+        if (title == null || title.isBlank() || "新对话".equals(title)) {
+            return true;
+        }
+        if (kbs.size() == 1 && title.equals(kbs.getFirst().getName())) {
+            return true;
+        }
+        return title.equals(kbs.size() + " 个知识库对话");
+    }
+
+    private String buildTitleFromQuestion(String question) {
+        String compact = question == null ? "" : question.replaceAll("[\\r\\n]+", " ").trim();
+        if (compact.isEmpty()) return "新对话";
+        return compact.length() > 24 ? compact.substring(0, 24) + "…" : compact;
     }
 
     private String generateTitle(List<KnowledgeBase> knowledgeBases) {
@@ -323,5 +367,16 @@ public class RagChatSessionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "会话不存在"));
         ownershipGuard.assertOwnerOrAdmin(session.getUserId(), "RAG对话会话");
         return session;
+    }
+
+    /**
+     * P1-6 一次性上下文准备结果：AI 占位消息 ID、已校验的知识库实体、Token 预算历史与自动标题。
+     */
+    public record PreparedStreamContext(
+            Long messageId,
+            List<KnowledgeBase> knowledgeBases,
+            List<Message> history,
+            String updatedTitle
+    ) {
     }
 }

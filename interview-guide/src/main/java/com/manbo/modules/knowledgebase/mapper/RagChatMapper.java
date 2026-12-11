@@ -1,11 +1,11 @@
 package com.manbo.modules.knowledgebase.mapper;
 
-import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseListItemDTO;
 import com.manbo.modules.knowledgebase.dto.RagChatDTO.MessageDTO;
 import com.manbo.modules.knowledgebase.dto.RagChatDTO.SessionDTO;
 import com.manbo.modules.knowledgebase.dto.RagChatDTO.SessionDetailDTO;
 import com.manbo.modules.knowledgebase.dto.RagChatDTO.SessionListItemDTO;
+import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.RagChatMessage;
 import com.manbo.modules.knowledgebase.model.RagChatSession;
 import org.mapstruct.*;
@@ -18,29 +18,31 @@ import java.util.List;
  * 使用MapStruct自动生成转换代码
  */
 @Mapper(
-    componentModel = MappingConstants.ComponentModel.SPRING,
-    unmappedTargetPolicy = ReportingPolicy.IGNORE,
-    uses = KnowledgeBaseMapper.class
+        componentModel = MappingConstants.ComponentModel.SPRING,
+        unmappedTargetPolicy = ReportingPolicy.IGNORE,
+        uses = KnowledgeBaseMapper.class
 )
 public interface RagChatMapper {
-    
+
     /**
      * 将会话实体转换为会话DTO
      */
     @Mapping(target = "knowledgeBaseIds", source = "session", qualifiedByName = "extractKnowledgeBaseIds")
     SessionDTO toSessionDTO(RagChatSession session);
-    
+
     /**
      * 将消息实体转换为消息DTO
      */
     @Mapping(target = "type", source = "message", qualifiedByName = "getTypeString")
+    @Mapping(target = "status", source = "message", qualifiedByName = "getStatusString")
+    @Mapping(target = "sources", source = "message.sourcesJson", qualifiedByName = "parseSources")
     MessageDTO toMessageDTO(RagChatMessage message);
-    
+
     /**
      * 将消息实体列表转换为消息DTO列表
      */
     List<MessageDTO> toMessageDTOList(List<RagChatMessage> messages);
-    
+
     /**
      * 将知识库实体集合转换为知识库名称列表
      * 支持 Set 和 List 类型
@@ -48,10 +50,10 @@ public interface RagChatMapper {
     @Named("extractKnowledgeBaseNames")
     default List<String> extractKnowledgeBaseNames(Collection<KnowledgeBase> knowledgeBases) {
         return knowledgeBases.stream()
-            .map(KnowledgeBase::getName)
-            .toList();
+                .map(KnowledgeBase::getName)
+                .toList();
     }
-    
+
     /**
      * 从会话实体中提取知识库ID列表
      */
@@ -59,7 +61,7 @@ public interface RagChatMapper {
     default List<Long> extractKnowledgeBaseIds(RagChatSession session) {
         return session.getKnowledgeBaseIds();
     }
-    
+
     /**
      * 获取消息类型字符串
      */
@@ -67,7 +69,33 @@ public interface RagChatMapper {
     default String getTypeString(RagChatMessage message) {
         return message.getTypeString();
     }
-    
+
+    /**
+     * 获取消息状态字符串
+     */
+    @Named("getStatusString")
+    default String getStatusString(RagChatMessage message) {
+        return message.getStatus() != null ? message.getStatus().name() : "COMPLETED";
+    }
+
+    /**
+     * 解析持久化的结构化引用来源 JSON
+     */
+    @Named("parseSources")
+    default List<com.manbo.modules.knowledgebase.dto.RagSourceCitation> parseSources(String sourcesJson) {
+        if (sourcesJson == null || sourcesJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            return new tools.jackson.databind.ObjectMapper().readValue(
+                    sourcesJson,
+                    new tools.jackson.core.type.TypeReference<List<com.manbo.modules.knowledgebase.dto.RagSourceCitation>>() {
+                    });
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
     /**
      * 将会话实体转换为会话列表项DTO
      * 需要特殊处理：提取知识库名称列表和处理isPinned的null值
@@ -75,7 +103,7 @@ public interface RagChatMapper {
     @Mapping(target = "knowledgeBaseNames", source = "session.knowledgeBases", qualifiedByName = "extractKnowledgeBaseNames")
     @Mapping(target = "isPinned", source = "session", qualifiedByName = "getIsPinnedWithDefault")
     SessionListItemDTO toSessionListItemDTO(RagChatSession session);
-    
+
     /**
      * 处理isPinned的null值，默认为false
      */
@@ -83,7 +111,7 @@ public interface RagChatMapper {
     default Boolean getIsPinnedWithDefault(RagChatSession session) {
         return session.getIsPinned() != null && session.getIsPinned();
     }
-    
+
     /**
      * 将会话实体和消息列表转换为会话详情DTO
      * 注意：这个方法需要手动实现，因为需要组合多个数据源
@@ -94,14 +122,14 @@ public interface RagChatMapper {
             List<RagChatMessage> messages,
             List<KnowledgeBaseListItemDTO> knowledgeBases) {
         List<MessageDTO> messageDTOs = toMessageDTOList(messages);
-        
+
         return new SessionDetailDTO(
-            session.getId(),
-            session.getTitle(),
-            knowledgeBases,
-            messageDTOs,
-            session.getCreatedAt(),
-            session.getUpdatedAt()
+                session.getId(),
+                session.getTitle(),
+                knowledgeBases,
+                messageDTOs,
+                session.getCreatedAt(),
+                session.getUpdatedAt()
         );
     }
 }

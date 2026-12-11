@@ -1,9 +1,9 @@
 package com.manbo.infrastructure.ai.protocol;
 
-import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
-import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.infrastructure.ai.model.AiProtocol;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
+import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import com.openai.client.OpenAIClient;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.openai.OpenAiChatModel;
@@ -53,7 +53,8 @@ public class OpenAiChatCompletionsAdapter implements AiProtocolAdapter {
 
         OpenAiChatOptions.Builder optionsBuilder = OpenAiChatOptions.builder()
                 .model(config.modelName())
-                .temperature(temperature != null ? temperature : DEFAULT_TEMPERATURE);
+                .temperature(temperature != null ? temperature : DEFAULT_TEMPERATURE)
+                .streamUsage(true);
         if (maxTokens != null && maxTokens > 0) {
             optionsBuilder.maxTokens(maxTokens);
         }

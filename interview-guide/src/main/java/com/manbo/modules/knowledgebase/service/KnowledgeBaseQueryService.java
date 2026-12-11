@@ -443,6 +443,143 @@ public class KnowledgeBaseQueryService {
     }
 
     /**
+     * P1-1 / P1-6 结构化事件流入口：
+     * - 接收已查好的 KnowledgeBase 实体，不再重复查库与前置计数；
+     * - 依次发射 Stage(rewriting) -> Stage(retrieving) -> Sources -> Stage(generating) -> Delta* -> Done；
+     * - 不再向正文末尾硬拼纯文本 RagSources.footer。
+     */
+    public Flux<RagStreamEvent> answerQuestionStreamEvents(
+            List<com.manbo.modules.knowledgebase.model.KnowledgeBase> knowledgeBases,
+            String question,
+            List<Message> history) {
+        return Flux.defer(() -> {
+            long totalStart = System.nanoTime();
+            String normalized = normalizeQuestion(question);
+            if (knowledgeBases == null || knowledgeBases.isEmpty() || normalized.isBlank()) {
+                ragMetrics.recordRequest("stream", "reject");
+                ragMetrics.recordRefusal("invalid_request");
+                return Flux.just(
+                        new RagStreamEvent.Delta(NO_RESULT_RESPONSE),
+                        new RagStreamEvent.Done(true)
+                );
+            }
+
+            List<Message> effectiveHistory = sanitizeHistory(history);
+            boolean needRewrite = rewriteEnabled && shouldRewrite(normalized, effectiveHistory);
+
+            return Flux.concat(
+                    needRewrite ? Flux.just((RagStreamEvent) new RagStreamEvent.Stage("rewriting", null)) : Flux.empty(),
+                    Flux.defer(() -> {
+                        QueryContext queryContext = buildQueryContext(question, effectiveHistory);
+                        return Flux.concat(
+                                Flux.just((RagStreamEvent) new RagStreamEvent.Stage("retrieving", null)),
+                                Flux.defer(() -> {
+                                    List<Document> relevantDocs = retrieveRelevantDocsWithEntities(queryContext, knowledgeBases);
+                                    if (!hasEffectiveHit(relevantDocs)) {
+                                        ragMetrics.recordRequest("stream", "reject");
+                                        ragMetrics.recordRefusal("no_hit");
+                                        return Flux.just(
+                                                new RagStreamEvent.Delta(NO_RESULT_RESPONSE),
+                                                new RagStreamEvent.Done(true)
+                                        );
+                                    }
+
+                                    List<com.manbo.modules.knowledgebase.dto.RagSourceCitation> citations =
+                                            toSourceCitations(relevantDocs);
+                                    String context = RagSources.context(relevantDocs);
+                                    String systemPrompt = buildSystemPrompt();
+                                    String userPrompt = buildUserPrompt(context, question);
+
+                                    Flux<String> rawStream = aiGatewayService.stream(AiChatRequest.builder()
+                                            .scene("RAG_QUERY")
+                                            .chatProfile(ChatProfile.PLAIN)
+                                            .systemPrompt(systemPrompt)
+                                            .historyMessages(effectiveHistory)
+                                            .userPrompt(userPrompt)
+                                            .logContext("kb_rag_stream")
+                                            .build());
+
+                                    StringBuilder collected = new StringBuilder();
+                                    Flux<RagStreamEvent> deltaFlux = normalizeStreamOutput(rawStream)
+                                            .doOnNext(collected::append)
+                                            .map(RagStreamEvent.Delta::new);
+
+                                    return Flux.concat(
+                                            Flux.just(
+                                                    (RagStreamEvent) new RagStreamEvent.Stage("generating", citations.size()),
+                                                    new RagStreamEvent.Sources(citations)
+                                            ),
+                                            deltaFlux,
+                                            Flux.defer(() -> {
+                                                boolean rejected = NO_RESULT_RESPONSE.contentEquals(collected);
+                                                ragMetrics.recordRequest("stream", rejected ? "reject" : "success");
+                                                ragMetrics.recordStageDuration("total",
+                                                        rejected ? "reject" : "success",
+                                                        System.nanoTime() - totalStart);
+                                                return Flux.just(new RagStreamEvent.Done(rejected));
+                                            })
+                                    );
+                                })
+                        );
+                    })
+            ).onErrorMap(e -> e instanceof BusinessException ? e
+                    : new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE, "AI服务暂时不可用，请稍后重试", e));
+        });
+    }
+
+    private List<Document> retrieveRelevantDocsWithEntities(
+            QueryContext queryContext, List<com.manbo.modules.knowledgebase.model.KnowledgeBase> knowledgeBases) {
+        List<String> candidates = queryContext.candidateQueries();
+        int topK = queryContext.searchParams().topK();
+        double minScore = queryContext.searchParams().minScore();
+        for (String candidateQuery : candidates) {
+            if (candidateQuery.isBlank()) continue;
+            List<Document> docs = vectorService.similaritySearchWithEntities(
+                    candidateQuery, knowledgeBases, topK, minScore);
+            List<Document> gated = filterByScoreGate(docs);
+            if (hasEffectiveHit(gated)) {
+                ragMetrics.recordRetrievalHits("single", gated.size());
+                return gated;
+            }
+        }
+        return List.of();
+    }
+
+    private List<com.manbo.modules.knowledgebase.dto.RagSourceCitation> toSourceCitations(List<Document> docs) {
+        List<com.manbo.modules.knowledgebase.dto.RagSourceCitation> list = new ArrayList<>(docs.size());
+        for (int i = 0; i < docs.size(); i++) {
+            Document doc = docs.get(i);
+            Map<String, Object> m = doc.getMetadata();
+            Long kbId = parseLongSafe(m.get("kb_id"));
+            Integer chunkIndex = m.get("chunk_index") instanceof Number n ? n.intValue() : null;
+            Integer totalChunks = m.get("total_chunks") instanceof Number n ? n.intValue() : null;
+            String text = doc.getText() == null ? "" : doc.getText().trim();
+            String excerpt = text.length() > 360 ? text.substring(0, 360) + "…" : text;
+            list.add(new com.manbo.modules.knowledgebase.dto.RagSourceCitation(
+                    "S" + (i + 1),
+                    kbId,
+                    String.valueOf(m.getOrDefault("source_name", "知识库片段")),
+                    String.valueOf(m.getOrDefault("source_filename", "")),
+                    chunkIndex,
+                    totalChunks,
+                    extractScore(doc),
+                    excerpt
+            ));
+        }
+        return list;
+    }
+
+    private Long parseLongSafe(Object val) {
+        if (val instanceof Number n) return n.longValue();
+        if (val == null) return null;
+        try {
+            return Long.parseLong(val.toString());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /**
      * 输出执行轨迹（收集器为 null 时直接返回）。
      */
     private void emitTrace(java.util.function.Consumer<RagQueryExecution> trace,

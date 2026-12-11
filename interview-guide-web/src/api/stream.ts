@@ -16,6 +16,7 @@ interface StreamSseOptions {
     onMessage: (chunk: string) => void;
     onComplete: () => void;
     onError: (error: Error) => void;
+    onEvent?: (eventName: string, data: string) => void;
     parseMode?: SseParseMode;
     trimDataPrefixSpace?: boolean;
     unescapeEscapedNewlines?: boolean;
@@ -232,6 +233,11 @@ function processEventBlock(block: string, options: StreamSseOptions): void {
         const parsed = parseJsonObject(content);
         const businessError = parsed ? getBusinessEventError(parsed) : null;
         throw businessError ?? new Error(content.trim() || '请求失败');
+    }
+
+    if (eventName && options.onEvent) {
+        options.onEvent(eventName, content);
+        return;
     }
 
     emitContent(content, options);

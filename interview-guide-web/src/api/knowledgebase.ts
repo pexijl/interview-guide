@@ -22,6 +22,7 @@ export interface KnowledgeBaseItem {
     chunkCount: number;
     questionGenStatus: QuestionGenStatus;
     questionGenError: string | null;
+    embeddingModelId?: number | null;
 }
 
 // 统计信息

@@ -74,6 +74,18 @@ public class RagChatMessage {
     @Column(nullable = false, length = 20)
     private MessageStatus status = MessageStatus.COMPLETED;
 
+    /**
+     * 结构化引用来源 JSON（P1-1）
+     */
+    @Column(name = "sources_json", columnDefinition = "TEXT")
+    private String sourcesJson;
+
+    @Column(name = "prompt_tokens")
+    private Integer promptTokens;
+
+    @Column(name = "completion_tokens")
+    private Integer completionTokens;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

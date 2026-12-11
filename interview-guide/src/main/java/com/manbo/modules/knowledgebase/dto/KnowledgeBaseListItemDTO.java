@@ -10,21 +10,22 @@ import java.time.LocalDateTime;
  * 使用MapStruct进行转换，见KnowledgeBaseMapper
  */
 public record KnowledgeBaseListItemDTO(
-    Long id,
-    String name,
-    String category,
-    String originalFilename,
-    Long fileSize,
-    String contentType,
-    LocalDateTime uploadedAt,
-    LocalDateTime lastAccessedAt,
-    Integer accessCount,
-    Integer questionCount,
-    VectorStatus vectorStatus,
-    String vectorError,
-    Integer chunkCount,
-    QuestionGenStatus questionGenStatus,
-    String questionGenError
+        Long id,
+        String name,
+        String category,
+        String originalFilename,
+        Long fileSize,
+        String contentType,
+        LocalDateTime uploadedAt,
+        LocalDateTime lastAccessedAt,
+        Integer accessCount,
+        Integer questionCount,
+        VectorStatus vectorStatus,
+        String vectorError,
+        Integer chunkCount,
+        QuestionGenStatus questionGenStatus,
+        String questionGenError,
+        Long embeddingModelId
 ) {
 }
 
