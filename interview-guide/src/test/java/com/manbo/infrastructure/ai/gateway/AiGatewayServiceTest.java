@@ -380,11 +380,17 @@ class AiGatewayServiceTest {
     }
 
     @Test
-    @DisplayName("TC-25 structured(简洁重载)：system prompt 追加输出格式并回退默认错误码")
+    @DisplayName("TC-25 structured(简洁重载)：system prompt 追加输出格式、记录 tokens 并回退默认错误码")
     void tc25_structuredSimpleOverload() {
         Answer answer = new Answer("结构化答案");
-        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(answer);
+        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    @SuppressWarnings("unchecked")
+                    java.util.function.Consumer<org.springframework.ai.chat.metadata.Usage> consumer =
+                            invocation.getArgument(8);
+                    consumer.accept(new DefaultUsage(120, 45));
+                    return answer;
+                });
 
         Answer result = gateway.structured(request().systemPrompt("你是面试官").build(), Answer.class);
 
@@ -392,22 +398,26 @@ class AiGatewayServiceTest {
         String expectedFormat = new BeanOutputConverter<>(Answer.class).getFormat();
         ArgumentCaptor<String> systemCaptor = ArgumentCaptor.forClass(String.class);
         verify(structuredOutputInvoker).invoke(eq(chatClient), systemCaptor.capture(), eq("问题"),
-                any(), eq(ErrorCode.AI_SERVICE_ERROR), eq("结构化输出失败："), eq("kb_rag_sync"), any());
+                any(), eq(ErrorCode.AI_SERVICE_ERROR), eq("结构化输出失败："), eq("kb_rag_sync"), any(), any());
         assertThat(systemCaptor.getValue()).isEqualTo("你是面试官\n\n" + expectedFormat);
         assertThat(counter(METRIC_REQUESTS, "operation", "structured", "protocol", PROTOCOL,
                 "scene", SCENE_TAG, "status", "success", "error_code", "none")).isEqualTo(1.0);
+        assertThat(counter(METRIC_TOKENS, "protocol", PROTOCOL, "scene", SCENE_TAG, "type", "prompt"))
+                .isEqualTo(120.0);
+        assertThat(counter(METRIC_TOKENS, "protocol", PROTOCOL, "scene", SCENE_TAG, "type", "completion"))
+                .isEqualTo(45.0);
     }
 
     @Test
     @DisplayName("TC-26 structured(简洁重载)：system prompt 为空时只发送输出格式")
     void tc26_structuredSimpleOverloadWithoutSystemPrompt() {
-        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new Answer("x"));
 
         gateway.structured(request().systemPrompt(null).build(), Answer.class);
 
         ArgumentCaptor<String> systemCaptor = ArgumentCaptor.forClass(String.class);
-        verify(structuredOutputInvoker).invoke(any(), systemCaptor.capture(), any(), any(), any(), any(), any(), any());
+        verify(structuredOutputInvoker).invoke(any(), systemCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertThat(systemCaptor.getValue()).isEqualTo(new BeanOutputConverter<>(Answer.class).getFormat());
     }
 
@@ -415,7 +425,7 @@ class AiGatewayServiceTest {
     @DisplayName("TC-27 structured(完整重载)：原样透传 system prompt / 错误码 / 前缀 / 日志上下文")
     void tc27_structuredFullOverload() {
         BeanOutputConverter<Answer> converter = new BeanOutputConverter<>(Answer.class);
-        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new Answer("结构化答案"));
 
         Answer result = gateway.structured(request().systemPrompt("你是面试官").build(), converter,
@@ -424,26 +434,26 @@ class AiGatewayServiceTest {
         assertThat(result.text()).isEqualTo("结构化答案");
         verify(structuredOutputInvoker).invoke(eq(chatClient), eq("你是面试官"), eq("问题"), eq(converter),
                 eq(ErrorCode.INTERVIEW_EVALUATION_FAILED), eq("批次评估失败："), eq("kb_rag_sync"),
-                eq(LoggerFactory.getLogger("caller")));
+                eq(LoggerFactory.getLogger("caller")), any());
     }
 
     @Test
     @DisplayName("TC-28 structured(完整重载)：错误码 / 前缀 / 日志为 null 时回退默认值")
     void tc28_structuredFullOverloadNullFallbacks() {
-        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new Answer("x"));
 
         gateway.structured(request().systemPrompt(null).build(), new BeanOutputConverter<>(Answer.class),
                 null, null, null);
 
         verify(structuredOutputInvoker).invoke(eq(chatClient), eq(""), eq("问题"), any(),
-                eq(ErrorCode.AI_SERVICE_ERROR), eq("结构化输出失败："), eq("kb_rag_sync"), any());
+                eq(ErrorCode.AI_SERVICE_ERROR), eq("结构化输出失败："), eq("kb_rag_sync"), any(), any());
     }
 
     @Test
     @DisplayName("TC-29 structured：结构化调用异常归一化并记录 error 指标")
     void tc29_structuredFailure() {
-        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any()))
+        when(structuredOutputInvoker.invoke(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("解析失败"));
 
         assertThatThrownBy(() -> gateway.structured(request().build(),

@@ -71,6 +71,8 @@ app:
     default-provider: ${APP_AI_DEFAULT_PROVIDER:}
     default-embedding-provider: ${APP_AI_DEFAULT_EMBEDDING_PROVIDER:}
     embedding-dimensions: ${APP_AI_EMBEDDING_DIMENSIONS:1024}
+    structured-schema-validation-enabled: false
+    structured-max-attempts: 2
     providers:
       # 阿里云
       aliyun:

@@ -30,8 +30,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class AiConfigResolver {
 
-    private static final int DEFAULT_TIMEOUT_MS = 30_000;
-    private static final int DEFAULT_MAX_RETRIES = 2;
+    private static final int DEFAULT_TIMEOUT_MS = 90_000;
+    private static final int DEFAULT_MAX_RETRIES = 1;
 
     private final AiModelConfigStore aiModelConfigStore;
     private final AesGcmCryptoService cryptoService;

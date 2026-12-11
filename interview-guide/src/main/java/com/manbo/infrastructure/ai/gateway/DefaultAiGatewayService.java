@@ -20,6 +20,7 @@ import reactor.core.publisher.Flux;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.LongAdder;
 
 /**
  * {@link AiGatewayService} 默认实现：
@@ -155,6 +156,9 @@ public class DefaultAiGatewayService implements AiGatewayService {
 
             // StructuredOutputInvoker 内部会追加 ANTI_INJECTION_INSTRUCTION，此处直接透传原始 systemPrompt
             String systemPrompt = request.systemPrompt() == null ? "" : request.systemPrompt();
+            final String finalProtocol = protocol;
+            LongAdder promptTokens = new LongAdder();
+            LongAdder completionTokens = new LongAdder();
             T result = structuredOutputInvoker.invoke(
                     chatClient,
                     systemPrompt,
@@ -163,9 +167,24 @@ public class DefaultAiGatewayService implements AiGatewayService {
                     errorCode != null ? errorCode : ErrorCode.AI_SERVICE_ERROR,
                     errorPrefix != null ? errorPrefix : "结构化输出失败：",
                     request.logContext(),
-                    callerLog != null ? callerLog : log
+                    callerLog != null ? callerLog : log,
+                    usage -> {
+                        metrics.recordUsage(finalProtocol, request.scene(), usage);
+                        int pt = usage.getPromptTokens();
+                        if (pt > 0) {
+                            promptTokens.add(pt);
+                        }
+                        int ct = usage.getCompletionTokens();
+                        if (ct > 0) {
+                            completionTokens.add(ct);
+                        }
+                    }
             );
             metrics.recordSuccess("structured", protocol, request.scene(), startNanos);
+            long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
+            log.info("AI structured完成: scene={}, protocol={}, model={}, profile={}, promptTokens={}, completionTokens={}, elapsedMs={}",
+                    request.scene(), finalProtocol, resolved.modelName(), request.chatProfile(),
+                    promptTokens.sum(), completionTokens.sum(), elapsedMs);
             return result;
         } catch (Throwable t) {
             BusinessException normalized = exceptionTranslator.translate(t);

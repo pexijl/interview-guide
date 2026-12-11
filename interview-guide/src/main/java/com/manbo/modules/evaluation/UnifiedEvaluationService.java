@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 public class UnifiedEvaluationService {
 
     private static final int MAX_REFERENCE_CONTEXT_CHARS = 6000;
+    private static final String DEGRADED_OVERALL_FEEDBACK = "模型评估失败后的系统降级。";
 
     private final PromptTemplate systemPromptTemplate;
     private final PromptTemplate userPromptTemplate;
@@ -75,7 +76,14 @@ public class UnifiedEvaluationService {
                                      List<QaRecord> qaRecords,
                                      String resumeText,
                                      String referenceContext) {
+        long totalStartMs = System.currentTimeMillis();
         log.info("开始评估面试: sessionId={}, 共{}题", sessionId, qaRecords.size());
+
+        if (qaRecords.isEmpty()) {
+            log.info("面试无问答记录，跳过 AI 评估: sessionId={}", sessionId);
+            return buildReport(sessionId, qaRecords, List.of(),
+                    "本次面试暂无可评估的问答记录。", List.of(), List.of());
+        }
 
         String resumeContext = resumeText != null ? resumeText : "";
         // 超长简历截断，保留前 3000 字符（约 1500~2000 tokens），避免极端情况下 token 消耗过大
@@ -89,9 +97,13 @@ public class UnifiedEvaluationService {
         }
 
         // 分批评估
+        long batchStartMs = System.currentTimeMillis();
+        int[] extraBudget = {fallbackMaxExtraCalls};
         List<BatchResult> batchResults = evaluateInBatches(
-                providerCode, sessionId, resumeContext, qaRecords, referenceBaseline
+                providerCode, sessionId, resumeContext, qaRecords, referenceBaseline, extraBudget
         );
+        long batchElapsedMs = System.currentTimeMillis() - batchStartMs;
+        int extraRecoveryCalls = fallbackMaxExtraCalls - extraBudget[0];
 
         // 合并批次结果
         List<QuestionEvalDTO> mergedEvaluations = mergeQuestionEvaluations(batchResults);
@@ -99,14 +111,52 @@ public class UnifiedEvaluationService {
         List<String> fallbackStrengths = mergeListItems(batchResults, true);
         List<String> fallbackImprovements = mergeListItems(batchResults, false);
 
-        // 二次汇总
-        SummaryDTO summary = summarizeBatchResults(
-                providerCode, sessionId, resumeContext, referenceBaseline, qaRecords,
-                mergedEvaluations, fallbackFeedback, fallbackStrengths, fallbackImprovements
-        );
+        // 按需二次汇总（单批正常完成 / 全未答 / 单批降级时跳过，省去一次 LLM 调用）
+        boolean summaryCalled = false;
+        long summaryElapsedMs = 0L;
+        SummaryDTO summary;
+        boolean hasAnswered = qaRecords.stream()
+                .anyMatch(q -> q.userAnswer() != null && !q.userAnswer().isBlank());
+        if (!hasAnswered) {
+            summary = new SummaryDTO(
+                    "候选人未作答任何题目，暂无法形成有效技术能力评估。",
+                    List.of(),
+                    List.of("建议完成面试题目作答后再进行综合评估")
+            );
+        } else if (shouldRunSummary(batchResults)) {
+            summaryCalled = true;
+            long summaryStartMs = System.currentTimeMillis();
+            summary = summarizeBatchResults(
+                    providerCode, sessionId, resumeContext, qaRecords,
+                    mergedEvaluations, fallbackFeedback, fallbackStrengths, fallbackImprovements
+            );
+            summaryElapsedMs = System.currentTimeMillis() - summaryStartMs;
+        } else {
+            summary = new SummaryDTO(fallbackFeedback, fallbackStrengths, fallbackImprovements);
+        }
+
+        long totalElapsedMs = System.currentTimeMillis() - totalStartMs;
+        log.info("评估面试完成: sessionId={}, questions={}, batches={}, extraRecoveryCalls={}, summaryCalled={}, batchElapsedMs={}, summaryElapsedMs={}, totalElapsedMs={}",
+                sessionId, qaRecords.size(), batchResults.size(), extraRecoveryCalls,
+                summaryCalled, batchElapsedMs, summaryElapsedMs, totalElapsedMs);
 
         return buildReport(sessionId, qaRecords, mergedEvaluations,
                 summary.overallFeedback(), summary.strengths(), summary.improvements());
+    }
+
+    private boolean shouldRunSummary(List<BatchResult> batchResults) {
+        if (batchResults.isEmpty()) {
+            return false;
+        }
+        if (batchResults.size() == 1) {
+            BatchReportDTO only = batchResults.getFirst().report();
+            if (only == null || DEGRADED_OVERALL_FEEDBACK.equals(only.overallFeedback())) {
+                return false;
+            }
+            // 仅当单批走 recoverBatch 二分合并（overallFeedback 为空）时补一次汇总
+            return only.overallFeedback() == null || only.overallFeedback().isBlank();
+        }
+        return true;
     }
 
     private String loadPrompt(String path) throws IOException {
@@ -116,9 +166,8 @@ public class UnifiedEvaluationService {
 
     private List<BatchResult> evaluateInBatches(String providerCode, String sessionId,
                                                 String resumeContext, List<QaRecord> qaRecords,
-                                                String referenceContext) {
+                                                String referenceContext, int[] extraBudget) {
         List<BatchResult> results = new ArrayList<>();
-        int[] extraBudget = {fallbackMaxExtraCalls};
         for (List<QaGroup> batchGroups : packBatches(buildGroups(qaRecords))) {
             List<QaRecord> flattened = batchGroups.stream()
                     .flatMap(group -> group.records().stream()).toList();
@@ -204,7 +253,7 @@ public class UnifiedEvaluationService {
                 .map(index -> new QuestionEvalDTO(index, 0,
                         "模型评估失败后的系统降级，该分数不代表真实表现。", "", List.of()))
                 .toList();
-        return new BatchReportDTO(0, "模型评估失败后的系统降级。", List.of(), List.of(), evaluations);
+        return new BatchReportDTO(0, DEGRADED_OVERALL_FEEDBACK, List.of(), List.of(), evaluations);
     }
 
     /**
@@ -264,6 +313,7 @@ public class UnifiedEvaluationService {
     private BatchReportDTO evaluateBatch(String providerCode, String sessionId,
                                          String resumeContext, String referenceContext,
                                          List<QaRecord> batch) {
+        long startMs = System.currentTimeMillis();
         String qaRecords = buildQARecords(batch);
         String systemPrompt = systemPromptTemplate.render();
 
@@ -276,11 +326,11 @@ public class UnifiedEvaluationService {
 
         String systemPromptWithFormat = systemPrompt + "\n\n" + outputConverter.getFormat();
         try {
-            return aiGatewayService.structured(
+            BatchReportDTO result = aiGatewayService.structured(
                     AiChatRequest.builder()
                             .scene("INTERVIEW_EVALUATION")
                             .providerCode(providerCode)
-                            .chatProfile(ChatProfile.DEFAULT)
+                            .chatProfile(ChatProfile.PLAIN)
                             .systemPrompt(systemPromptWithFormat)
                             .userPrompt(userPrompt)
                             .logContext("批次评估")
@@ -288,8 +338,14 @@ public class UnifiedEvaluationService {
                     outputConverter,
                     ErrorCode.INTERVIEW_EVALUATION_FAILED, "批次评估失败：", log
             );
+            log.info("批次评估成功: sessionId={}, batchSize={}, systemChars={}, userChars={}, elapsedMs={}",
+                    sessionId, batch.size(), systemPromptWithFormat.length(), userPrompt.length(),
+                    System.currentTimeMillis() - startMs);
+            return result;
         } catch (Exception e) {
-            log.error("批次评估失败: sessionId={}, batchSize={}", sessionId, batch.size(), e);
+            log.error("批次评估失败: sessionId={}, batchSize={}, systemChars={}, userChars={}, elapsedMs={}",
+                    sessionId, batch.size(), systemPromptWithFormat.length(), userPrompt.length(),
+                    System.currentTimeMillis() - startMs, e);
             // 返回空报告，让合并逻辑用零分兜底
             return null;
         }
@@ -395,15 +451,13 @@ public class UnifiedEvaluationService {
     }
 
     private SummaryDTO summarizeBatchResults(
-            String providerCode, String sessionId, String resumeContext, String referenceContext,
+            String providerCode, String sessionId, String resumeContext,
             List<QaRecord> qaRecords, List<QuestionEvalDTO> evaluations,
             String fallbackFeedback, List<String> fallbackStrengths, List<String> fallbackImprovements) {
         try {
             String summarySystem = summarySystemPromptTemplate.render();
             Map<String, Object> vars = new HashMap<>();
             vars.put("resumeText", resumeContext);
-            vars.put("referenceContext",
-                    (referenceContext != null && !referenceContext.isBlank()) ? referenceContext : "无");
             vars.put("categorySummary", buildCategorySummary(qaRecords, evaluations));
             vars.put("questionHighlights", buildQuestionHighlights(qaRecords, evaluations));
             vars.put("fallbackOverallFeedback", fallbackFeedback);
@@ -417,7 +471,7 @@ public class UnifiedEvaluationService {
                     AiChatRequest.builder()
                             .scene("INTERVIEW_SUMMARY")
                             .providerCode(providerCode)
-                            .chatProfile(ChatProfile.DEFAULT)
+                            .chatProfile(ChatProfile.PLAIN)
                             .systemPrompt(systemWithFormat)
                             .userPrompt(summaryUser)
                             .logContext("二次汇总评估")

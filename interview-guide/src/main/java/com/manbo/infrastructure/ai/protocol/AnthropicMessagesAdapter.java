@@ -29,7 +29,7 @@ public class AnthropicMessagesAdapter implements AiProtocolAdapter {
     private static final String DEFAULT_BASE_URL = "https://api.anthropic.com";
     private static final String DEFAULT_ENDPOINT_PATH = "/v1/messages";
     private static final String DEFAULT_ANTHROPIC_VERSION = "2023-06-01";
-    private static final int DEFAULT_MAX_TOKENS = 4096;
+    private static final int DEFAULT_MAX_TOKENS = 8192;
 
     private static final ProtocolDescriptor DESCRIPTOR = ProtocolDescriptor.builder()
             .protocol(AiProtocol.ANTHROPIC_MESSAGES.name())

@@ -147,7 +147,7 @@ class UnifiedEvaluationServiceTest {
     }
 
     @Test
-    @DisplayName("A3 空 qaRecords：不抛异常、overallScore=0 且不触发批次评估")
+    @DisplayName("A3 空 qaRecords：不抛异常、overallScore=0 且不触发任何 AI 调用")
     void a3_emptyRecords() throws Exception {
         service = newService(8, 2, 6);
 
@@ -157,20 +157,16 @@ class UnifiedEvaluationServiceTest {
         assertThat(result.overallScore()).isZero();
         assertThat(result.questionDetails()).isEmpty();
         assertThat(result.categoryScores()).isEmpty();
-        assertThat(result.overallFeedback()).isEqualTo("本次面试已完成分批评估，但未生成有效综合评语。");
+        assertThat(result.overallFeedback()).isEqualTo("本次面试暂无可评估的问答记录。");
         assertThat(batchCallCount()).isZero();
-
-        ArgumentCaptor<AiChatRequest> captor = ArgumentCaptor.forClass(AiChatRequest.class);
-        verify(aiGatewayService, times(1)).structured(captor.capture(), any(), any(), any(), any());
-        assertThat(captor.getValue().scene()).isEqualTo(SUMMARY_SCENE);
+        verify(aiGatewayService, never()).structured(any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("A4 全部未回答：overallScore=0 且每题 score=0")
+    @DisplayName("A4 全部未回答：overallScore=0、每题 score=0 且跳过二次汇总")
     void a4_allUnanswered() throws Exception {
         service = newService(8, 2, 6);
         batchResponses = List.of(report("批次评语", List.of(), List.of(), eval(0, 80), eval(1, 60)));
-        summaryResponse = summary("汇总评语", List.of(), List.of());
 
         EvaluationReport result = service.evaluate("openai", "s1",
                 List.of(qa(0, null), qa(1, "   ")), "简历");
@@ -180,36 +176,62 @@ class UnifiedEvaluationServiceTest {
                 .containsExactly(0, 0);
         assertThat(result.categoryScores()).extracting(EvaluationReport.CategoryScore::score)
                 .containsOnly(0);
+        verify(aiGatewayService, times(1)).structured(any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("A5 二次汇总成功：最终反馈/优点/改进来自 SummaryDTO")
+    @DisplayName("A5 多批二次汇总成功：最终反馈/优点/改进来自 SummaryDTO")
     void a5_summaryOverridesBatchFallback() throws Exception {
-        service = newService(8, 2, 6);
-        batchResponses = List.of(report("批次评语", List.of("批次优势"), List.of("批次改进"), eval(0, 80)));
+        service = newService(1, 2, 6);
+        batchResponses = List.of(
+                report("批次评语1", List.of("批次优势1"), List.of("批次改进1"), eval(0, 80)),
+                report("批次评语2", List.of("批次优势2"), List.of("批次改进2"), eval(1, 70))
+        );
         summaryResponse = summary("汇总评语", List.of("汇总优势1", "汇总优势2"), List.of("汇总改进"));
 
-        EvaluationReport result = service.evaluate("openai", "s1", List.of(qa(0, "回答0")), "简历");
+        EvaluationReport result = service.evaluate("openai", "s1",
+                List.of(qa(0, "回答0"), qa(1, "回答1")), "简历");
 
         assertThat(result.overallFeedback()).isEqualTo("汇总评语");
         assertThat(result.strengths()).containsExactly("汇总优势1", "汇总优势2");
         assertThat(result.improvements()).containsExactly("汇总改进");
     }
 
-    // ==================== C. packBatches 装批 ====================
-
     @Test
-    @DisplayName("A6 二次汇总抛异常：三项降级为批次聚合结果")
-    void a6_summaryFailureFallsBackToBatchAggregation() throws Exception {
+    @DisplayName("A5b 单批正常完成：跳过二次汇总并直接复用批次结论（且使用 ChatProfile.PLAIN）")
+    void a5b_singleBatchSkipsSummary() throws Exception {
         service = newService(8, 2, 6);
         batchResponses = List.of(report("批次评语", List.of("批次优势"), List.of("批次改进"), eval(0, 80)));
-        summaryError = new RuntimeException("summary boom");
 
         EvaluationReport result = service.evaluate("openai", "s1", List.of(qa(0, "回答0")), "简历");
 
         assertThat(result.overallFeedback()).isEqualTo("批次评语");
         assertThat(result.strengths()).containsExactly("批次优势");
         assertThat(result.improvements()).containsExactly("批次改进");
+
+        ArgumentCaptor<AiChatRequest> captor = ArgumentCaptor.forClass(AiChatRequest.class);
+        verify(aiGatewayService, times(1)).structured(captor.capture(), any(), any(), any(), any());
+        assertThat(captor.getValue().scene()).isEqualTo(BATCH_SCENE);
+        assertThat(captor.getValue().chatProfile())
+                .isEqualTo(com.manbo.infrastructure.ai.runtime.ChatProfile.PLAIN);
+    }
+
+    @Test
+    @DisplayName("A6 多批二次汇总抛异常：三项降级为批次聚合结果")
+    void a6_summaryFailureFallsBackToBatchAggregation() throws Exception {
+        service = newService(1, 2, 6);
+        batchResponses = List.of(
+                report("批次评语1", List.of("批次优势1"), List.of("批次改进1"), eval(0, 80)),
+                report("批次评语2", List.of("批次优势2"), List.of("批次改进2"), eval(1, 70))
+        );
+        summaryError = new RuntimeException("summary boom");
+
+        EvaluationReport result = service.evaluate("openai", "s1",
+                List.of(qa(0, "回答0"), qa(1, "回答1")), "简历");
+
+        assertThat(result.overallFeedback()).isEqualTo("批次评语1\n\n批次评语2");
+        assertThat(result.strengths()).containsExactly("批次优势1", "批次优势2");
+        assertThat(result.improvements()).containsExactly("批次改进1", "批次改进2");
     }
 
     @Test

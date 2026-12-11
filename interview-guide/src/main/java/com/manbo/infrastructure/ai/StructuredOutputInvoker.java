@@ -8,11 +8,19 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tags;
 import org.slf4j.Logger;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.ResponseEntity;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.converter.BeanOutputConverter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.util.Locale;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
@@ -70,6 +78,21 @@ public class StructuredOutputInvoker {
             String logContext,
             Logger log
     ) {
+        return invoke(chatClient, systemPromptWithFormat, userPrompt, outputConverter,
+                errorCode, errorPrefix, logContext, log, null);
+    }
+
+    public <T> T invoke(
+            ChatClient chatClient,
+            String systemPromptWithFormat,
+            String userPrompt,
+            BeanOutputConverter<T> outputConverter,
+            ErrorCode errorCode,
+            String errorPrefix,
+            String logContext,
+            Logger log,
+            Consumer<Usage> usageConsumer
+    ) {
         long startNanos = System.nanoTime();
         String contextTag = normalizeContextTag(logContext);
         String securedSystemPrompt = systemPromptWithFormat
@@ -79,15 +102,56 @@ public class StructuredOutputInvoker {
             String attemptSystemPrompt = attempt == 1
                     ? securedSystemPrompt
                     : buildRetrySystemPrompt(securedSystemPrompt, lastError);
+
+            if (!schemaValidationEnabled) {
+                ChatResponse response;
+                try {
+                    response = chatClient.prompt()
+                            .system(attemptSystemPrompt)
+                            .user(userPrompt)
+                            .call()
+                            .chatResponse();
+                } catch (RuntimeException transportError) {
+                    // 网络/超时/鉴权/限流等上游传输异常不走“JSON解析修复重试”，直接透传交由网关归一化
+                    recordAttempt(contextTag, STATUS_FAILURE);
+                    recordInvocation(contextTag, STATUS_FAILURE, startNanos);
+                    throw transportError;
+                }
+                reportUsage(response, usageConsumer);
+                try {
+                    T result = convertWithRepair(extractText(response), outputConverter, logContext, log);
+                    recordAttempt(contextTag, STATUS_SUCCESS);
+                    recordInvocation(contextTag, STATUS_SUCCESS, startNanos);
+                    return result;
+                } catch (RuntimeException parseError) {
+                    lastError = parseError;
+                    recordAttempt(contextTag, STATUS_FAILURE);
+                    if (attempt < maxAttempts) {
+                        log.warn("{}结构化解析失败，准备重试: attempt={}/{}", logContext, attempt, maxAttempts, parseError);
+                    } else {
+                        log.error("{}结构化解析失败，已达最大重试次数: attempts={}", logContext, maxAttempts, parseError);
+                    }
+                }
+                continue;
+            }
+
             try {
-                T result = callStructuredOutput(
-                        chatClient, attemptSystemPrompt, userPrompt, outputConverter, logContext, log);
+                ResponseEntity<ChatResponse, T> entityResponse = chatClient.prompt()
+                        .system(attemptSystemPrompt)
+                        .user(userPrompt)
+                        .call()
+                        .responseEntity(outputConverter, ChatClient.EntityParamSpec::validateSchema);
+                reportUsage(entityResponse.response(), usageConsumer);
                 recordAttempt(contextTag, STATUS_SUCCESS);
                 recordInvocation(contextTag, STATUS_SUCCESS, startNanos);
-                return result;
-            } catch (Exception e) {
-                lastError = e;
+                return entityResponse.entity();
+            } catch (RuntimeException e) {
                 recordAttempt(contextTag, STATUS_FAILURE);
+                if (isNonRetryableError(e)) {
+                    recordInvocation(contextTag, STATUS_FAILURE, startNanos);
+                    throw e;
+                }
+                lastError = e;
                 if (attempt < maxAttempts) {
                     log.warn("{}结构化解析失败，准备重试: attempt={}/{}", logContext, attempt, maxAttempts, e);
                 } else {
@@ -103,23 +167,39 @@ public class StructuredOutputInvoker {
         );
     }
 
-    private <T> T callStructuredOutput(
-            ChatClient chatClient,
-            String systemPrompt,
-            String userPrompt,
-            BeanOutputConverter<T> outputConverter,
-            String logContext,
-            Logger log
-    ) {
-        var call = chatClient.prompt()
-                .system(systemPrompt)
-                .user(userPrompt)
-                .call();
-        if (schemaValidationEnabled) {
-            return call.entity(outputConverter, ChatClient.EntityParamSpec::validateSchema);
+    private void reportUsage(ChatResponse response, Consumer<Usage> usageConsumer) {
+        if (usageConsumer == null || response == null) {
+            return;
         }
-        String content = call.content();
-        return convertWithRepair(content, outputConverter, logContext, log);
+        Usage usage = response.getMetadata().getUsage();
+        usageConsumer.accept(usage);
+    }
+
+    private String extractText(ChatResponse response) {
+        if (response == null) {
+            return "";
+        }
+        Generation result = response.getResult();
+        if (result == null) {
+            return "";
+        }
+        String text = result.getOutput().getText();
+        return text != null ? text : "";
+    }
+
+    private boolean isNonRetryableError(Throwable throwable) {
+        Throwable cur = throwable;
+        int depth = 0;
+        while (cur != null && depth++ < 16) {
+            if (cur instanceof BusinessException
+                    || cur instanceof SocketTimeoutException
+                    || cur instanceof HttpTimeoutException
+                    || cur instanceof TimeoutException) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
     }
 
     private <T> T convertWithRepair(
