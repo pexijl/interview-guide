@@ -117,6 +117,24 @@ export default function VoiceInterviewEvaluationPage() {
         }
     };
 
+    const handleRegenerate = async () => {
+        if (!sessionId) return;
+        setLoading(true);
+        setError(null);
+        setEvaluateStatus(null);
+        setEvaluateStatusUpdatedAt(new Date().toISOString());
+        setPresentationNow(Date.now());
+
+        try {
+            const status = await voiceInterviewApi.regenerateEvaluation(parseInt(sessionId));
+            handleStatusResponse(status);
+        } catch (err) {
+            console.error('Failed to regenerate evaluation:', err);
+            setError('重新生成失败，请稍后再试');
+            setLoading(false);
+        }
+    };
+
     const interviewDetail = useMemo<InterviewDetail | null>(() => {
         if (!evaluation) return null;
         return {
@@ -229,17 +247,26 @@ export default function VoiceInterviewEvaluationPage() {
     return (
         <div className="pb-10">
             <div className="max-w-6xl mx-auto">
-                <div className="flex items-center gap-3 mb-6">
-                    <button
-                        onClick={() => navigate('/interviews')}
-                        className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
-                    >
-                        <ArrowLeft className="w-5 h-5"/>
-                    </button>
-                    <div>
-                        <h1 className="text-xl font-bold text-slate-900 dark:text-white">面试评估报告</h1>
-                        <p className="text-sm text-slate-500 dark:text-slate-400">语音会话 ID: {sessionId}</p>
+                <div className="flex items-center justify-between gap-3 mb-6">
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => navigate('/interviews')}
+                            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                        >
+                            <ArrowLeft className="w-5 h-5"/>
+                        </button>
+                        <div>
+                            <h1 className="text-xl font-bold text-slate-900 dark:text-white">面试评估报告</h1>
+                            <p className="text-sm text-slate-500 dark:text-slate-400">语音会话 ID: {sessionId}</p>
+                        </div>
                     </div>
+                    <button
+                        onClick={() => void handleRegenerate()}
+                        className="px-4 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-2"
+                    >
+                        <RefreshCw className="w-4 h-4"/>
+                        重新生成评估
+                    </button>
                 </div>
                 <InterviewDetailPanel interview={interviewDetail}/>
             </div>

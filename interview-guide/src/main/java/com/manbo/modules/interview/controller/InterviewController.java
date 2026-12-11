@@ -101,6 +101,18 @@ public class InterviewController {
     }
 
     /**
+     * 重新生成面试评估（异步，覆盖已有报告）
+     */
+    @PostMapping("/api/interview/sessions/{sessionId}/evaluation")
+    @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 2)
+    @RateLimit(dimension = RateLimit.Dimension.IP, count = 2)
+    public Result<Void> regenerateEvaluation(@PathVariable String sessionId) {
+        log.info("重新生成面试评估: {}", sessionId);
+        sessionService.regenerateEvaluation(sessionId);
+        return Result.success(null);
+    }
+
+    /**
      * 查找未完成的面试会话
      * GET /api/interview/sessions/unfinished/{resumeId}
      */

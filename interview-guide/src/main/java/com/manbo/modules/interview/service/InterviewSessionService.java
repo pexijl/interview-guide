@@ -551,6 +551,33 @@ public class InterviewSessionService {
     }
 
     /**
+     * 重新生成面试评估（覆盖已有报告）
+     * 复用异步评估链路：先重置状态为 PENDING，再重新投递任务
+     */
+    public void regenerateEvaluation(String sessionId) {
+        CachedSession session = getOrRestoreSession(sessionId);
+
+        if (session.getStatus() != SessionStatus.COMPLETED) {
+            throw new BusinessException(ErrorCode.INTERVIEW_NOT_COMPLETED, "面试尚未完成，无法生成报告");
+        }
+
+        InterviewSession entity = persistenceService.findBySessionId(sessionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND));
+
+        // 评估进行中不允许重复触发，避免重复消耗 AI 调用
+        AsyncTaskStatus status = entity.getEvaluateStatus();
+        if (status == AsyncTaskStatus.PENDING || status == AsyncTaskStatus.PROCESSING) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "评估正在进行中，请稍后再试");
+        }
+
+        // 必须先置 PENDING：消费者对 COMPLETED 状态的消息会直接跳过
+        persistenceService.updateEvaluateStatus(sessionId, AsyncTaskStatus.PENDING, null);
+        evaluateStreamProducer.sendEvaluateTask(sessionId);
+
+        log.info("会话 {} 重新生成评估，任务已入队", sessionId);
+    }
+
+    /**
      * 获取或恢复会话（优先从缓存获取）
      */
     private CachedSession getOrRestoreSession(String sessionId) {

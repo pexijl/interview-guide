@@ -11,16 +11,17 @@ import {
 import Layout from './components/Layout';
 import {lazy, type ReactNode, Suspense, useEffect, useState} from 'react';
 import {historyApi, type InterviewDetail} from './api/history';
+import {interviewApi} from './api/interview';
 import type {Difficulty} from './hooks/useInterviewConfig.ts';
 import type {CategoryDTO} from './api/skill';
-import {ChevronLeft, Download} from 'lucide-react';
+import {ChevronLeft, Download, RefreshCw} from 'lucide-react';
 import {ROUTE_PATTERNS, ROUTES} from './constants/routes';
 import {AuthProvider} from './context/AuthContext'; // <-- 新增
 import {ProtectedRoute} from './components/auth/ProtectedRoute'; // <-- 新增
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoading from './components/PageLoading';
 import HistoryList from "./pages/HistoryPage.tsx";
-import {Button, Card, ToastProvider, useToast} from "./components/ui";
+import {Button, Card, Modal, ToastProvider, useToast} from "./components/ui";
 
 // Lazy load components
 const LandingPage = lazy(() => import('./pages/LandingPage'));
@@ -381,6 +382,9 @@ function InterviewDetailPageWrapper() {
     const [loading, setLoading] = useState(true);
     const [exportingPdf, setExportingPdf] = useState(false);
     const [error, setError] = useState('');
+    const [regenerating, setRegenerating] = useState(false);
+    const [confirmRegenerateOpen, setConfirmRegenerateOpen] = useState(false);
+    const [pollingSessionId, setPollingSessionId] = useState<string | null>(null);
     const backTarget = knowledgeBaseId
         ? `/knowledgebase-interview/${knowledgeBaseId}/interviews`
         : '/interviews';
@@ -400,6 +404,68 @@ function InterviewDetailPageWrapper() {
                 setLoading(false);
             });
     }, [sessionId, navigate, backTarget]);
+
+    // 重新生成后轮询评估状态，完成或失败后停止
+    useEffect(() => {
+        if (!pollingSessionId) return;
+
+        let cancelled = false;
+        let attempts = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        const poll = async () => {
+            attempts += 1;
+            try {
+                const detail = await historyApi.getInterviewDetail(pollingSessionId);
+                if (cancelled) return;
+                setInterview(detail);
+
+                if (detail.evaluateStatus === 'COMPLETED') {
+                    setPollingSessionId(null);
+                    setRegenerating(false);
+                    toast.success('面试评估已重新生成');
+                    return;
+                }
+                if (detail.evaluateStatus === 'FAILED') {
+                    setPollingSessionId(null);
+                    setRegenerating(false);
+                    toast.error(detail.evaluateError || '重新生成评估失败，请稍后重试');
+                    return;
+                }
+            } catch {
+                // 轮询期间的瞬时错误忽略，等待下一次轮询
+            }
+
+            if (attempts >= 100) {
+                setPollingSessionId(null);
+                setRegenerating(false);
+                toast.warning('评估仍在进行中，请稍后刷新页面查看结果');
+                return;
+            }
+            timer = setTimeout(poll, 3000);
+        };
+
+        timer = setTimeout(poll, 1500);
+        return () => {
+            cancelled = true;
+            if (timer) clearTimeout(timer);
+        };
+    }, [pollingSessionId, toast]);
+
+    const handleRegenerate = async () => {
+        if (!sessionId || regenerating) return;
+
+        setConfirmRegenerateOpen(false);
+        setRegenerating(true);
+        try {
+            await interviewApi.regenerateEvaluation(sessionId);
+            toast.info('已提交重新评估任务，正在生成新报告…');
+            setPollingSessionId(sessionId);
+        } catch (err) {
+            setRegenerating(false);
+            toast.error(err instanceof Error ? err.message : '重新生成评估失败，请稍后重试');
+        }
+    };
 
     const handleExportPdf = async () => {
         if (!sessionId) return;
@@ -445,6 +511,10 @@ function InterviewDetailPageWrapper() {
         );
     }
 
+    const evaluationRunning = interview.evaluateStatus === 'PENDING'
+        || interview.evaluateStatus === 'PROCESSING';
+    const canRegenerate = interview.status === 'COMPLETED' && !evaluationRunning;
+
     return (
         <div className="mx-auto max-w-(--container-stage) space-y-6 pb-6">
             <header className="flex flex-wrap items-center justify-between gap-4">
@@ -470,17 +540,66 @@ function InterviewDetailPageWrapper() {
                     </div>
                 </div>
 
-                <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={exportingPdf}
-                    onClick={() => void handleExportPdf()}
-                >
-                    <Download className="w-4 h-4"/>
-                    <span>导出复盘 PDF</span>
-                </Button>
+                <div className="flex items-center gap-2">
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={regenerating}
+                        disabled={!canRegenerate}
+                        onClick={() => setConfirmRegenerateOpen(true)}
+                    >
+                        <RefreshCw className="w-4 h-4"/>
+                        <span>重新生成评估</span>
+                    </Button>
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={exportingPdf}
+                        onClick={() => void handleExportPdf()}
+                    >
+                        <Download className="w-4 h-4"/>
+                        <span>导出复盘 PDF</span>
+                    </Button>
+                </div>
             </header>
+
+            {regenerating && (
+                <Card className="flex items-center gap-3 px-5 py-4 text-sm text-(--text-subtle)">
+                    <RefreshCw className="w-4 h-4 animate-spin"/>
+                    <span>正在重新生成评估报告，完成后本页会自动刷新…</span>
+                </Card>
+            )}
+
             <InterviewDetailPanel interview={interview}/>
+
+            <Modal
+                open={confirmRegenerateOpen}
+                onClose={() => setConfirmRegenerateOpen(false)}
+                title="重新生成面试评估"
+                description="将基于当前问答记录重新调用 AI 生成报告。"
+                footer={
+                    <>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setConfirmRegenerateOpen(false)}
+                        >
+                            取消
+                        </Button>
+                        <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => void handleRegenerate()}
+                        >
+                            确认重新生成
+                        </Button>
+                    </>
+                }
+            >
+                <p className="text-sm text-(--text-subtle) leading-relaxed">
+                    重新生成会覆盖当前的总评分、逐题评语与参考答案，并再次消耗 AI 调用额度。通常需要数十秒，期间本页会自动刷新。
+                </p>
+            </Modal>
         </div>
     );
 }

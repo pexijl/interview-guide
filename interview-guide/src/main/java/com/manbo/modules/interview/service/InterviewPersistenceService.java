@@ -234,7 +234,10 @@ public class InterviewPersistenceService {
             session.setStrengthsJson(jsonMapper.writeValueAsString(report.strengths()));
             session.setImprovementsJson(jsonMapper.writeValueAsString(report.improvements()));
             session.setReferenceAnswersJson(jsonMapper.writeValueAsString(report.referenceAnswers()));
-            session.setCompletedAt(LocalDateTime.now());
+            // 首次评估写入交卷时间；重新生成评估时保留原始交卷时间
+            if (session.getCompletedAt() == null) {
+                session.setCompletedAt(LocalDateTime.now());
+            }
 
             sessionRepository.save(session);
 

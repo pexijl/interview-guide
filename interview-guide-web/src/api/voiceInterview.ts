@@ -204,6 +204,15 @@ export const voiceInterviewApi = {
     },
 
     /**
+     * 重新生成语音面试评估（覆盖已完成的结果）
+     */
+    async regenerateEvaluation(sessionId: number): Promise<EvaluationStatusResponse> {
+        return request.post<EvaluationStatusResponse>(
+            `/api/voice-interview/sessions/${sessionId}/evaluation?force=true`
+        );
+    },
+
+    /**
      * Pause interview session
      */
     async pauseSession(sessionId: number, reason: string = 'user_initiated'): Promise<void> {

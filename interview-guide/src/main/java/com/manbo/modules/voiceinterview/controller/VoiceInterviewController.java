@@ -115,16 +115,18 @@ public class VoiceInterviewController {
     }
 
     @PostMapping("/sessions/{sessionId}/evaluation")
-    public Result<VoiceEvaluationStatusDTO> generateEvaluation(@PathVariable Long sessionId) {
-        log.info("Triggering async evaluation for session: {}", sessionId);
+    public Result<VoiceEvaluationStatusDTO> generateEvaluation(
+            @PathVariable Long sessionId,
+            @RequestParam(name = "force", defaultValue = "false") boolean force) {
+        log.info("Triggering async evaluation for session: {}, force={}", sessionId, force);
 
         VoiceInterviewSession session = voiceInterviewService.getOwnedSessionOrThrow(sessionId);
         if (session == null) {
             throw new BusinessException(ErrorCode.VOICE_SESSION_NOT_FOUND, "会话不存在: " + sessionId);
         }
 
-        // If already completed, return cached result
-        if (session.getEvaluateStatus() == AsyncTaskStatus.COMPLETED) {
+        // If already completed, return cached result unless an explicit regeneration is requested
+        if (session.getEvaluateStatus() == AsyncTaskStatus.COMPLETED && !force) {
             VoiceEvaluationDetailDTO evaluation = evaluationService.getEvaluation(sessionId);
             return Result.success(VoiceEvaluationStatusDTO.builder()
                     .evaluateStatus(AsyncTaskStatus.COMPLETED.name())

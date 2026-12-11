@@ -79,6 +79,13 @@ export const interviewApi = {
   },
 
   /**
+   * 重新生成面试评估（异步，覆盖已有报告）
+   */
+  async regenerateEvaluation(sessionId: string): Promise<void> {
+    return request.post<void>(`/api/interview/sessions/${sessionId}/evaluation`);
+  },
+
+  /**
    * 查找未完成的面试会话
    */
   async findUnfinishedSession(resumeId: number): Promise<InterviewSession | null> {

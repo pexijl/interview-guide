@@ -64,9 +64,24 @@ class VoiceInterviewControllerEvaluationTest {
             .build();
         when(voiceInterviewService.getOwnedSessionOrThrow(2L)).thenReturn(session);
 
-        Result<VoiceEvaluationStatusDTO> result = controller.generateEvaluation(2L);
+        Result<VoiceEvaluationStatusDTO> result = controller.generateEvaluation(2L, false);
 
         assertThat(result.getData().getEvaluateStatus()).isEqualTo(AsyncTaskStatus.PENDING.name());
         verify(voiceInterviewService).triggerEvaluation(2L);
+    }
+
+    @Test
+    @DisplayName("已完成评估在 force 时应重新投递")
+    void shouldRequeueCompletedEvaluationWhenForce() {
+        VoiceInterviewSession session = VoiceInterviewSession.builder()
+            .id(3L)
+            .evaluateStatus(AsyncTaskStatus.COMPLETED)
+            .build();
+        when(voiceInterviewService.getOwnedSessionOrThrow(3L)).thenReturn(session);
+
+        Result<VoiceEvaluationStatusDTO> result = controller.generateEvaluation(3L, true);
+
+        assertThat(result.getData().getEvaluateStatus()).isEqualTo(AsyncTaskStatus.PENDING.name());
+        verify(voiceInterviewService).triggerEvaluation(3L);
     }
 }
