@@ -413,23 +413,37 @@ function InterviewDetailPageWrapper() {
         let attempts = 0;
         let timer: ReturnType<typeof setTimeout> | undefined;
 
+        const pullFinalDetail = async () => {
+            try {
+                const detail = await historyApi.getInterviewDetail(pollingSessionId);
+                if (!cancelled) {
+                    setInterview(detail);
+                }
+            } catch {
+                // 轻量状态已到终态，完整详情拉取失败时让用户手动刷新即可
+            }
+        };
+
         const poll = async () => {
             attempts += 1;
             try {
-                const detail = await historyApi.getInterviewDetail(pollingSessionId);
+                const statusInfo = await interviewApi.getEvaluateStatus(pollingSessionId);
                 if (cancelled) return;
-                setInterview(detail);
 
-                if (detail.evaluateStatus === 'COMPLETED') {
+                if (statusInfo.evaluateStatus === 'COMPLETED') {
+                    await pullFinalDetail();
+                    if (cancelled) return;
                     setPollingSessionId(null);
                     setRegenerating(false);
                     toast.success('面试评估已重新生成');
                     return;
                 }
-                if (detail.evaluateStatus === 'FAILED') {
+                if (statusInfo.evaluateStatus === 'FAILED') {
+                    await pullFinalDetail();
+                    if (cancelled) return;
                     setPollingSessionId(null);
                     setRegenerating(false);
-                    toast.error(detail.evaluateError || '重新生成评估失败，请稍后重试');
+                    toast.error(statusInfo.evaluateError || '重新生成评估失败，请稍后重试');
                     return;
                 }
             } catch {
