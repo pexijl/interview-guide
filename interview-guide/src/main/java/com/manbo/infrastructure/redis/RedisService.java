@@ -4,20 +4,9 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RAtomicLong;
-import org.redisson.api.RBucket;
-import org.redisson.api.RKeys;
-import org.redisson.api.RList;
-import org.redisson.api.RLock;
-import org.redisson.api.RMap;
-import org.redisson.api.RStream;
-import org.redisson.api.RedissonClient;
+import org.redisson.api.*;
 import org.redisson.api.options.KeysScanOptions;
-import org.redisson.api.stream.AutoClaimResult;
-import org.redisson.api.stream.StreamAddArgs;
-import org.redisson.api.stream.StreamCreateGroupArgs;
-import org.redisson.api.stream.StreamMessageId;
-import org.redisson.api.stream.StreamReadGroupArgs;
+import org.redisson.api.stream.*;
 import org.redisson.client.codec.StringCodec;
 import org.springframework.stereotype.Service;
 
@@ -171,6 +160,25 @@ public class RedisService {
     }
 
     /**
+     * 跨线程安全的互斥令牌申请（适用于 SSE / Reactor 等异步跨线程场景）。
+     * 仅在 key 不存在时写入 token 并设置 TTL。
+     */
+    public boolean tryAcquireToken(String key, String token, Duration ttl) {
+        RBucket<String> bucket = redissonClient.getBucket(key, StringCodec.INSTANCE);
+        return bucket.setIfAbsent(token, ttl);
+    }
+
+    /**
+     * 跨线程安全的互斥令牌释放：仅当存储值等于当前 token 时原子删除。
+     */
+    public boolean releaseToken(String key, String token) {
+        String lua = "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+        Long deleted = redissonClient.getScript(StringCodec.INSTANCE)
+                .eval(RScript.Mode.READ_WRITE, lua, RScript.ReturnType.LONG, List.of(key), token);
+        return deleted != null && deleted > 0;
+    }
+
+    /**
      * 尝试获取锁（非阻塞）
      */
     public boolean tryLock(String lockKey, long waitTime, long leaseTime, TimeUnit unit) {
@@ -197,7 +205,7 @@ public class RedisService {
      * 执行带锁的操作
      */
     public <T> T executeWithLock(String lockKey, long waitTime, long leaseTime,
-                                  TimeUnit unit, LockedOperation<T> operation) {
+                                 TimeUnit unit, LockedOperation<T> operation) {
         RLock lock = redissonClient.getLock(lockKey);
         try {
             if (lock.tryLock(waitTime, leaseTime, unit)) {
@@ -212,21 +220,6 @@ public class RedisService {
             Thread.currentThread().interrupt();
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "获取锁被中断: " + lockKey, e);
         }
-    }
-
-    @FunctionalInterface
-    public interface LockedOperation<T> {
-        T execute();
-    }
-
-    // ==================== Stream 消息队列 ====================
-
-    /**
-     * Stream 消息处理器接口
-     */
-    @FunctionalInterface
-    public interface StreamMessageProcessor {
-        void process(StreamMessageId messageId, Map<String, String> data);
     }
 
     /**
@@ -249,15 +242,17 @@ public class RedisService {
             long blockTimeoutMs,
             StreamMessageProcessor processor) {
         return streamConsumeMessages(
-            streamKey,
-            groupName,
-            consumerName,
-            count,
-            blockTimeoutMs,
-            0L,
-            processor
+                streamKey,
+                groupName,
+                consumerName,
+                count,
+                blockTimeoutMs,
+                0L,
+                processor
         );
     }
+
+    // ==================== Stream 消息队列 ====================
 
     /**
      * 消费 Stream 消息（优先回收超时 Pending，再阻塞读取新消息）
@@ -280,28 +275,28 @@ public class RedisService {
             long pendingIdleTimeoutMs,
             StreamMessageProcessor processor) {
         return streamConsumeMessages(
-            streamKey,
-            groupName,
-            consumerName,
-            count,
-            blockTimeoutMs,
-            pendingIdleTimeoutMs,
-            count,
-            processor
+                streamKey,
+                groupName,
+                consumerName,
+                count,
+                blockTimeoutMs,
+                pendingIdleTimeoutMs,
+                count,
+                processor
         );
     }
 
     /**
      * 消费 Stream 消息（优先回收超时 Pending，再阻塞读取新消息）
      *
-     * @param streamKey              Stream 键
-     * @param groupName              消费者组名
-     * @param consumerName           消费者名
-     * @param count                  每次读取新消息数量
-     * @param blockTimeoutMs         阻塞等待超时时间（毫秒），0 表示无限等待
-     * @param pendingIdleTimeoutMs   Pending 消息超过该 idle 时间后可被当前消费者回收
-     * @param pendingClaimBatchSize  每轮最多回收的 Pending 消息数
-     * @param processor              消息处理器
+     * @param streamKey             Stream 键
+     * @param groupName             消费者组名
+     * @param consumerName          消费者名
+     * @param count                 每次读取新消息数量
+     * @param blockTimeoutMs        阻塞等待超时时间（毫秒），0 表示无限等待
+     * @param pendingIdleTimeoutMs  Pending 消息超过该 idle 时间后可被当前消费者回收
+     * @param pendingClaimBatchSize 每轮最多回收的 Pending 消息数
+     * @param processor             消息处理器
      * @return true 如果处理了消息，false 如果超时无消息
      */
     public boolean streamConsumeMessages(
@@ -316,12 +311,12 @@ public class RedisService {
 
         RStream<String, String> stream = redissonClient.getStream(streamKey, StringCodec.INSTANCE);
         Map<StreamMessageId, Map<String, String>> messages = reclaimPendingMessages(
-            stream,
-            streamKey,
-            groupName,
-            consumerName,
-            pendingClaimBatchSize,
-            pendingIdleTimeoutMs
+                stream,
+                streamKey,
+                groupName,
+                consumerName,
+                pendingClaimBatchSize,
+                pendingIdleTimeoutMs
         );
         if (processMessages(messages, processor)) {
             return true;
@@ -330,17 +325,17 @@ public class RedisService {
         // 使用阻塞读取，让 Redis 服务端等待消息
         try {
             messages = stream.readGroup(
-                groupName,
-                consumerName,
-                StreamReadGroupArgs.neverDelivered()
-                    .count(count)
-                    .timeout(Duration.ofMillis(blockTimeoutMs))
+                    groupName,
+                    consumerName,
+                    StreamReadGroupArgs.neverDelivered()
+                            .count(count)
+                            .timeout(Duration.ofMillis(blockTimeoutMs))
             );
         } catch (ClassCastException e) {
             // Redisson 4.0.0 bug: 无消息时返回 EmptyList 而非空 Map，内部强转失败。
             // 等价于"本次无消息"，静默返回即可。
             log.debug("Redisson 4.0.0 内部类型转换异常（空结果时触发），等价于本批无消息: stream={}, group={}",
-                streamKey, groupName);
+                    streamKey, groupName);
             return false;
         }
 
@@ -367,17 +362,17 @@ public class RedisService {
         AutoClaimResult<String, String> result;
         try {
             result = stream.autoClaim(
-                groupName,
-                consumerName,
-                pendingIdleTimeoutMs,
-                TimeUnit.MILLISECONDS,
-                startId,
-                count
+                    groupName,
+                    consumerName,
+                    pendingIdleTimeoutMs,
+                    TimeUnit.MILLISECONDS,
+                    startId,
+                    count
             );
         } catch (ClassCastException e) {
             // Redisson 4.0.0 空结果可能触发内部类型转换异常，等价于本轮无可回收消息。
             log.debug("Redisson 4.0.0 内部类型转换异常（无可回收消息）: stream={}, group={}",
-                streamKey, groupName);
+                    streamKey, groupName);
             return Map.of();
         }
 
@@ -391,13 +386,13 @@ public class RedisService {
         List<StreamMessageId> deletedIds = result.getDeletedIds();
         if (deletedIds != null && !deletedIds.isEmpty()) {
             log.warn("Stream pending messages were trimmed before reclaim: stream={}, group={}, ids={}",
-                streamKey, groupName, deletedIds);
+                    streamKey, groupName, deletedIds);
         }
 
         Map<StreamMessageId, Map<String, String>> messages = result.getMessages();
         if (messages != null && !messages.isEmpty()) {
             log.info("Reclaimed Redis Stream pending messages: stream={}, group={}, consumer={}, count={}",
-                streamKey, groupName, consumerName, messages.size());
+                    streamKey, groupName, consumerName, messages.size());
         }
         return messages == null ? Map.of() : messages;
     }
@@ -467,7 +462,7 @@ public class RedisService {
             String streamKey, String groupName, String consumerName, int count) {
         RStream<String, String> stream = redissonClient.getStream(streamKey, StringCodec.INSTANCE);
         return stream.readGroup(groupName, consumerName,
-            StreamReadGroupArgs.neverDelivered().count(count));
+                StreamReadGroupArgs.neverDelivered().count(count));
     }
 
     /**
@@ -486,8 +481,6 @@ public class RedisService {
         return stream.size();
     }
 
-    // ==================== 原子计数器 ====================
-
     /**
      * 获取原子计数器
      */
@@ -502,14 +495,14 @@ public class RedisService {
         return redissonClient.getAtomicLong(key).incrementAndGet();
     }
 
+    // ==================== 原子计数器 ====================
+
     /**
      * 自减并返回
      */
     public long decrement(String key) {
         return redissonClient.getAtomicLong(key).decrementAndGet();
     }
-
-    // ==================== 列表操作 ====================
 
     /**
      * 从列表右侧添加元素
@@ -527,7 +520,7 @@ public class RedisService {
         return list.readAll();
     }
 
-    // ==================== 工具方法 ====================
+    // ==================== 列表操作 ====================
 
     /**
      * 获取 RedissonClient（用于高级操作）
@@ -544,11 +537,26 @@ public class RedisService {
         return keys.deleteByPattern(pattern);
     }
 
+    // ==================== 工具方法 ====================
+
     /**
      * 按模式查找键
      */
     public Iterable<String> findKeysByPattern(String pattern) {
         RKeys keys = redissonClient.getKeys();
         return keys.getKeys(KeysScanOptions.defaults().pattern(pattern));
+    }
+
+    @FunctionalInterface
+    public interface LockedOperation<T> {
+        T execute();
+    }
+
+    /**
+     * Stream 消息处理器接口
+     */
+    @FunctionalInterface
+    public interface StreamMessageProcessor {
+        void process(StreamMessageId messageId, Map<String, String> data);
     }
 }

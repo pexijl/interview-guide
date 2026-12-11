@@ -4,6 +4,7 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.gateway.AiChatRequest;
 import com.manbo.infrastructure.ai.gateway.AiGatewayService;
+import com.manbo.infrastructure.ai.port.AiUserContext;
 import com.manbo.infrastructure.ai.runtime.ChatProfile;
 import com.manbo.infrastructure.constant.PromptSecurityConstants;
 import com.manbo.modules.knowledgebase.config.KnowledgeBaseQueryProperties;
@@ -16,6 +17,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.document.Document;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Service;
 import reactor.core.Disposable;
@@ -24,7 +26,12 @@ import reactor.core.publisher.Flux;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -35,18 +42,26 @@ import java.util.stream.Collectors;
 @Service
 public class KnowledgeBaseQueryService {
     private static final String NO_RESULT_RESPONSE = "抱歉，在选定的知识库中未检索到相关信息。请换一个更具体的关键词或补充上下文后再试。";
-    private static final int STREAM_PROBE_CHARS = 120;
+    private static final String NO_RESULT_MARKER = "[NO_RESULT]";
+    private static final int STREAM_PROBE_CHARS = 16;
     private static final int MAX_REWRITE_HISTORY_CHAR = 200;
+    private static final Pattern FOLLOW_UP_HINT_PATTERN = Pattern.compile(
+            "(它|它们|这|这个|这种|这些|那|那个|那种|那些|上面|前面|刚才|上述|后者|前者|两者|区别呢|怎么配|为什么|原理呢|举例|展开|继续|还有吗|对比一下)");
+    private static final ExecutorService REWRITE_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
 
     private final AiGatewayService aiGatewayService;
     private final RagMetrics ragMetrics;
     private final KnowledgeBaseVectorService vectorService;
     private final KnowledgeBaseListService listService;
     private final KnowledgeBaseCountService countService;
+    private final AiUserContext aiUserContext;
     private final PromptTemplate systemPromptTemplate;
     private final PromptTemplate userPromptTemplate;
     private final PromptTemplate rewritePromptTemplate;
     private final boolean rewriteEnabled;
+    private final boolean rewriteConditionalOnly;
+    private final long rewriteTimeoutMs;
+    private final int rewriteMaxOutputChars;
     private final boolean mergeOriginalQuery;
     private final int shortQueryLength;
     private final int topkShort;
@@ -54,7 +69,12 @@ public class KnowledgeBaseQueryService {
     private final int topkLong;
     private final double minScoreShort;
     private final double minScoreDefault;
+    private final double minTopScore;
+    private final double maxScoreGap;
 
+    /**
+     * 兼容既有单元测试的 7 参数构造器
+     */
     public KnowledgeBaseQueryService(
             AiGatewayService aiGatewayService,
             RagMetrics ragMetrics,
@@ -63,11 +83,26 @@ public class KnowledgeBaseQueryService {
             KnowledgeBaseCountService countService,
             KnowledgeBaseQueryProperties queryProperties,
             ResourceLoader resourceLoader) throws IOException {
+        this(aiGatewayService, ragMetrics, vectorService, listService, countService,
+                null, queryProperties, resourceLoader);
+    }
+
+    @Autowired
+    public KnowledgeBaseQueryService(
+            AiGatewayService aiGatewayService,
+            RagMetrics ragMetrics,
+            KnowledgeBaseVectorService vectorService,
+            KnowledgeBaseListService listService,
+            KnowledgeBaseCountService countService,
+            AiUserContext aiUserContext,
+            KnowledgeBaseQueryProperties queryProperties,
+            ResourceLoader resourceLoader) throws IOException {
         this.aiGatewayService = aiGatewayService;
         this.ragMetrics = ragMetrics;
         this.vectorService = vectorService;
         this.listService = listService;
         this.countService = countService;
+        this.aiUserContext = aiUserContext;
         this.systemPromptTemplate = new PromptTemplate(
                 resourceLoader.getResource(queryProperties.getSystemPromptPath())
                         .getContentAsString(StandardCharsets.UTF_8)
@@ -81,6 +116,9 @@ public class KnowledgeBaseQueryService {
                         .getContentAsString(StandardCharsets.UTF_8)
         );
         this.rewriteEnabled = queryProperties.getRewrite().isEnabled();
+        this.rewriteConditionalOnly = queryProperties.getRewrite().isConditionalOnly();
+        this.rewriteTimeoutMs = queryProperties.getRewrite().getTimeoutMs();
+        this.rewriteMaxOutputChars = queryProperties.getRewrite().getMaxOutputChars();
         this.mergeOriginalQuery = queryProperties.getSearch().isMergeOriginalQuery();
         this.shortQueryLength = queryProperties.getSearch().getShortQueryLength();
         this.topkShort = queryProperties.getSearch().getTopkShort();
@@ -88,6 +126,8 @@ public class KnowledgeBaseQueryService {
         this.topkLong = queryProperties.getSearch().getTopkLong();
         this.minScoreShort = queryProperties.getSearch().getMinScoreShort();
         this.minScoreDefault = queryProperties.getSearch().getMinScoreDefault();
+        this.minTopScore = queryProperties.getSearch().getMinTopScore();
+        this.maxScoreGap = queryProperties.getSearch().getMaxScoreGap();
     }
 
     private static Document higherScore(Document existing, Document incoming) {
@@ -358,7 +398,7 @@ public class KnowledgeBaseQueryService {
                                 rejected ? "NO_RESULT" : "ANSWERED");
                         log.info("流式输出完成: kbIds={}", knowledgeBaseIds);
                     })
-                    .onErrorResume(e -> {
+                    .doOnError(e -> {
                         log.error("流式输出失败: kbIds={}", knowledgeBaseIds, e);
                         if (resultRecorded.compareAndSet(false, true)) {
                             ragMetrics.recordRequest("stream", "error");
@@ -367,9 +407,10 @@ public class KnowledgeBaseQueryService {
                         }
                         emitTrace(trace, question, queryContext, attemptedQueries, List.of(),
                                 rewriteAndRetrievalMs, (System.nanoTime() - generationStart) / 1_000_000,
-                                "【错误】知识库查询失败", "ERROR");
-                        return Flux.just("【错误】知识库查询失败：AI服务暂时不可用，请稍后重试。");
+                                e.getMessage(), "ERROR");
                     })
+                    .onErrorMap(e -> e instanceof BusinessException ? e
+                            : new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE, "AI服务暂时不可用，请稍后重试", e))
                     .doOnCancel(() -> {
                         if (resultRecorded.compareAndSet(false, true)) {
                             ragMetrics.recordRequest("stream", "cancel");
@@ -378,16 +419,26 @@ public class KnowledgeBaseQueryService {
                         }
                     });
 
-        } catch (Exception e) {
-            log.error("知识库流式问答失败", e);
-            // 外层 catch 返回的错误文案同样记为 error，不是 success
+        } catch (BusinessException e) {
+            log.warn("知识库流式问答业务异常: kbIds={}, code={}, message={}",
+                    knowledgeBaseIds, e.getCode(), e.getMessage());
             if (resultRecorded.compareAndSet(false, true)) {
                 ragMetrics.recordRequest("stream", "error");
                 ragMetrics.recordStageDuration("total", "error", System.nanoTime() - totalStart);
             }
             emitTrace(trace, normalizeQuestion(question), null, List.of(),
-                    List.of(), 0, 0, "【错误】知识库查询失败", "ERROR");
-            return Flux.just("【错误】知识库查询失败：AI服务暂时不可用，请稍后重试。");
+                    List.of(), 0, 0, e.getMessage(), "ERROR");
+            return Flux.error(e);
+        } catch (Exception e) {
+            log.error("知识库流式问答失败", e);
+            if (resultRecorded.compareAndSet(false, true)) {
+                ragMetrics.recordRequest("stream", "error");
+                ragMetrics.recordStageDuration("total", "error", System.nanoTime() - totalStart);
+            }
+            emitTrace(trace, normalizeQuestion(question), null, List.of(),
+                    List.of(), 0, 0, "AI服务暂时不可用，请稍后重试", "ERROR");
+            return Flux.error(new BusinessException(
+                    ErrorCode.KNOWLEDGE_BASE_QUERY_FAILED, "知识库查询失败，请稍后重试", e));
         }
     }
 
@@ -483,7 +534,8 @@ public class KnowledgeBaseQueryService {
         candidates.add(rewrittenQuestion);
         candidates.add(normalizedQuestion);
 
-        SearchParams searchParams = resolveSearchParams(normalizedQuestion);
+        // 按实际优先检索的 Query 计算 TopK/阈值
+        SearchParams searchParams = resolveSearchParams(rewrittenQuestion);
         return new QueryContext(normalizedQuestion, new ArrayList<>(candidates), searchParams, rewriteDurationMs);
     }
 
@@ -530,9 +582,10 @@ public class KnowledgeBaseQueryService {
             log.info("RAG 检索完成: kbCount={}, questionLength={}, queryVariant={}, hits={}, durationMs={}",
                     knowledgeBaseIds.size(), candidateQuery.length(),
                     i == 0 ? "rewritten" : "original", docs.size(), durationMs);
-            if (hasEffectiveHit(docs)) {
-                ragMetrics.recordRetrievalHits("single", docs.size());
-                return docs;
+            List<Document> gated = filterByScoreGate(docs);
+            if (hasEffectiveHit(gated)) {
+                ragMetrics.recordRetrievalHits("single", gated.size());
+                return gated;
             }
         }
         return List.of();
@@ -568,10 +621,10 @@ public class KnowledgeBaseQueryService {
                 merged.merge(doc.getId(), doc, KnowledgeBaseQueryService::higherScore);
             }
         }
-        List<Document> result = merged.values().stream()
+        List<Document> result = filterByScoreGate(merged.values().stream()
                 .sorted(KnowledgeBaseQueryService::scoreDescendingNullsLast)
                 .limit(topK)
-                .collect(Collectors.toList());
+                .collect(Collectors.toList()));
         log.info("RAG 双路融合完成: kbCount={}, rewrittenHits={}, originalHits={}, dedupedHits={}, finalHits={}, topK={}",
                 knowledgeBaseIds.size(), rewrittenHits, originalHits, merged.size(), result.size(), topK);
         ragMetrics.recordRetrievalHits("rewritten", rewrittenHits);
@@ -591,7 +644,19 @@ public class KnowledgeBaseQueryService {
         return new SearchParams(topkLong, minScoreDefault);
     }
 
-    //    改写
+    private boolean shouldRewrite(String question, List<Message> history) {
+        if (!rewriteConditionalOnly) {
+            return true;
+        }
+        int compactLen = question.replaceAll("\\s+", "").length();
+        // 1. 多轮追问：有历史且短问题或含指代词
+        if (history != null && !history.isEmpty()) {
+            return compactLen <= 12 || FOLLOW_UP_HINT_PATTERN.matcher(question).find();
+        }
+        // 2. 单轮极短模糊词才触发扩写，正常完整问题跳过改写
+        return compactLen <= shortQueryLength;
+    }
+
     private String rewriteQuestion(String question, List<Message> history) {
         if (!rewriteEnabled) {
             ragMetrics.recordRewriteFallback("disabled");
@@ -601,28 +666,55 @@ public class KnowledgeBaseQueryService {
             ragMetrics.recordRewriteFallback("blank");
             return question;
         }
+        if (!shouldRewrite(question, history)) {
+            ragMetrics.recordRewriteFallback("skipped");
+            return question;
+        }
         try {
             Map<String, Object> variables = new HashMap<>();
             variables.put("question", question);
             variables.put("history", formatHistoryForRewrite(history));
             String rewritePrompt = rewritePromptTemplate.render(variables);
-            String rewritten = aiGatewayService.chat(AiChatRequest.builder()
-                    .scene("RAG_QUERY")
+            // 提前在当前请求线程捕获 userId，避免异步超时线程丢失 SecurityContext
+            Long userId = aiUserContext != null ? aiUserContext.currentUserId() : null;
+
+            AiChatRequest rewriteRequest = AiChatRequest.builder()
+                    .userId(userId)
+                    .scene("RAG_REWRITE")
                     .chatProfile(ChatProfile.PLAIN)
                     .userPrompt(rewritePrompt)
-                    .antiInjectionEnabled(false)
+                    .antiInjectionEnabled(true)
                     .logContext("kb_query_rewrite")
-                    .build());
+                    .build();
+
+            CompletableFuture<String> future = CompletableFuture.supplyAsync(
+                    () -> aiGatewayService.chat(rewriteRequest), REWRITE_EXECUTOR);
+
+            String rewritten = future.get(Math.max(rewriteTimeoutMs, 500L), TimeUnit.MILLISECONDS);
             if (rewritten == null || rewritten.isBlank()) {
+                ragMetrics.recordRewriteFallback("blank");
                 return question;
             }
-            String normalized = rewritten.trim();
+            // 只取首行并做长度护栏，防止模型输出多行解释污染检索
+            String normalized = rewritten.lines()
+                    .map(String::trim)
+                    .filter(line -> !line.isEmpty())
+                    .findFirst()
+                    .orElse("");
+            if (normalized.isBlank() || normalized.length() > rewriteMaxOutputChars) {
+                ragMetrics.recordRewriteFallback("invalid");
+                return question;
+            }
             if (normalized.equals(question)) {
                 ragMetrics.recordRewriteFallback("unchanged");
             }
             log.info("Query rewrite 完成: originLength={}, rewrittenLength={}, changed={}, historySize={}",
                     question.length(), normalized.length(), !normalized.equals(question), history.size());
             return normalized;
+        } catch (java.util.concurrent.TimeoutException e) {
+            ragMetrics.recordRewriteFallback("timeout");
+            log.warn("Query rewrite 超时({}ms)，降级使用原问题继续检索", rewriteTimeoutMs);
+            return question;
         } catch (Exception e) {
             ragMetrics.recordRewriteFallback("error");
             log.warn("Query rewrite 失败，使用原问题继续检索", e);
@@ -654,6 +746,40 @@ public class KnowledgeBaseQueryService {
         return sb.toString().trim();
     }
 
+    /**
+     * 检索分数门控：
+     * 1) 最高分低于 minTopScore 时整体判定无有效命中；
+     * 2) 过滤掉落后最高分超过 maxScoreGap 的尾部噪音片段。
+     * 注意：若底层向量库未返回分数（score == null），不误杀，原样放行。
+     */
+    private List<Document> filterByScoreGate(List<Document> docs) {
+        if (docs == null || docs.isEmpty()) {
+            return List.of();
+        }
+        Double topScore = docs.stream()
+                .map(this::extractScore)
+                .filter(Objects::nonNull)
+                .max(Double::compareTo)
+                .orElse(null);
+        if (topScore == null) {
+            return docs;
+        }
+        if (minTopScore > 0 && topScore < minTopScore) {
+            log.info("RAG 检索最高分低于门控阈值，直接拒答: topScore={}, minTopScore={}", topScore, minTopScore);
+            return List.of();
+        }
+        if (maxScoreGap <= 0) {
+            return docs;
+        }
+        double floor = topScore - maxScoreGap;
+        return docs.stream()
+                .filter(doc -> {
+                    Double score = extractScore(doc);
+                    return score == null || score >= floor;
+                })
+                .collect(Collectors.toList());
+    }
+
     private boolean hasEffectiveHit(List<Document> docs) {
         return docs != null && !docs.isEmpty();
     }
@@ -663,24 +789,33 @@ public class KnowledgeBaseQueryService {
             return NO_RESULT_RESPONSE;
         }
         String normalized = answer.trim();
-        if (isNoResultLike(normalized)) {
+        if (isNoResultMarker(normalized) || isLegacyNoResultLike(normalized)) {
             return NO_RESULT_RESPONSE;
         }
         return normalized;
     }
 
-    private boolean isNoResultLike(String text) {
+    private boolean isNoResultMarker(String text) {
+        String trimmed = text.trim();
+        return trimmed.startsWith(NO_RESULT_MARKER);
+    }
+
+    private boolean isLegacyNoResultLike(String text) {
+        // 仅在回复很短（纯拒答句）时作为弱模型兜底，避免误杀正常长回答
+        if (text.length() > 120) {
+            return false;
+        }
         return text.contains("没有找到相关信息")
                 || text.contains("未检索到相关信息")
-                || text.contains("信息不足")
                 || text.contains("超出知识库范围")
-                || text.contains("无法根据提供内容回答");
+                || text.contains("无法根据提供内容回答")
+                || text.contains("无法确定") && text.contains("未包含");
     }
 
     /**
-     * 先观察前一小段流式内容，快速识别“无信息”模板。
-     * - 命中无信息：立即输出固定模板并结束，防止长篇拒答
-     * - 非无信息：尽快释放缓冲并继续实时透传
+     * 极短前缀探测窗（最大 16 字符）：
+     * - 一旦首段字符不可能是 "[NO_RESULT]" 前缀，立即透传（正常回答 0 额外缓冲）
+     * - 命中 "[NO_RESULT]" 立即终止上游流并输出统一拒答话术
      */
     private Flux<String> normalizeStreamOutput(Flux<String> rawFlux) {
         return Flux.create(sink -> {
@@ -700,8 +835,12 @@ public class KnowledgeBaseQueryService {
                         }
 
                         probeBuffer.append(chunk);
-                        String probeText = probeBuffer.toString();
-                        if (isNoResultLike(probeText)) {
+                        String trimmed = probeBuffer.toString().stripLeading();
+                        if (trimmed.isEmpty()) {
+                            return;
+                        }
+
+                        if (isNoResultMarker(trimmed)) {
                             completed.set(true);
                             sink.next(NO_RESULT_RESPONSE);
                             sink.complete();
@@ -711,9 +850,11 @@ public class KnowledgeBaseQueryService {
                             return;
                         }
 
-                        if (probeBuffer.length() >= STREAM_PROBE_CHARS) {
+                        // 如果已经不可能是 "[NO_RESULT]" 的前缀，或超过探测长度，立刻透传！
+                        boolean maybeMarkerPrefix = NO_RESULT_MARKER.startsWith(trimmed);
+                        if (!maybeMarkerPrefix || probeBuffer.length() >= STREAM_PROBE_CHARS) {
                             passthrough.set(true);
-                            sink.next(probeText);
+                            sink.next(probeBuffer.toString());
                             probeBuffer.setLength(0);
                         }
                     },

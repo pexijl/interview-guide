@@ -2,6 +2,7 @@ package com.manbo.modules.knowledgebase.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.auth.security.ResourceOwnershipGuard;
 import com.manbo.modules.knowledgebase.config.KnowledgeBaseQueryProperties;
 import com.manbo.modules.knowledgebase.dto.KnowledgeBaseListItemDTO;
@@ -27,8 +28,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * RAG 聊天会话服务
@@ -39,6 +42,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class RagChatSessionService {
 
+    private static final String SESSION_STREAM_LOCK_PREFIX = "rag:chat:session:stream:";
+    private static final Duration SESSION_STREAM_LOCK_TTL = Duration.ofMinutes(5);
     private final RagChatSessionRepository sessionRepository;
     private final RagChatMessageRepository messageRepository;
     private final KnowledgeBaseRepository knowledgeBaseRepository;
@@ -48,6 +53,7 @@ public class RagChatSessionService {
     private final KnowledgeBaseQueryProperties queryProperties;
     private final ResourceOwnershipGuard ownershipGuard;
     private final KnowledgeBaseListService kbListService;
+    private final RedisService redisService;
 
     /**
      * 创建新会话
@@ -75,6 +81,7 @@ public class RagChatSessionService {
     /**
      * 获取会话列表
      */
+    @Transactional(readOnly = true)
     public List<SessionListItemDTO> listSessions() {
         return sessionRepository.findByUserIdOrderByPinnedAndUpdatedAtDesc(ownershipGuard.currentUserId())
                 .stream()
@@ -103,6 +110,35 @@ public class RagChatSessionService {
     }
 
     /**
+     * 申请单会话流式互斥令牌，防止同一会话并发提问导致消息顺序错乱。
+     */
+    public String acquireSessionStreamToken(Long sessionId) {
+        // 先校验会话存在及归属权
+        getOwnedSession(sessionId);
+        String token = UUID.randomUUID().toString();
+        boolean acquired = redisService.tryAcquireToken(
+                SESSION_STREAM_LOCK_PREFIX + sessionId, token, SESSION_STREAM_LOCK_TTL);
+        if (!acquired) {
+            throw new BusinessException(ErrorCode.RATE_LIMIT_EXCEEDED, "当前对话正在生成回答，请等待本轮完成后再提问");
+        }
+        return token;
+    }
+
+    /**
+     * 释放单会话流式互斥令牌（跨线程安全）。
+     */
+    public void releaseSessionStreamToken(Long sessionId, String token) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        try {
+            redisService.releaseToken(SESSION_STREAM_LOCK_PREFIX + sessionId, token);
+        } catch (Exception e) {
+            log.warn("释放会话流式锁失败: sessionId={}", sessionId, e);
+        }
+    }
+
+    /**
      * 准备流式消息（保存用户消息，创建 AI 消息占位）
      *
      * @return AI 消息的 ID
@@ -111,8 +147,9 @@ public class RagChatSessionService {
     public Long prepareStreamMessage(Long sessionId, String question) {
         RagChatSession session = getOwnedSessionWithKbs(sessionId);
 
-        // 获取当前消息数量作为起始顺序
-        int nextOrder = session.getMessageCount();
+        int nextOrder = messageRepository.findTopBySessionIdOrderByMessageOrderDesc(sessionId)
+                .map(last -> last.getMessageOrder() + 1)
+                .orElse(0);
 
         // 保存用户消息
         RagChatMessage userMessage = new RagChatMessage();
@@ -121,15 +158,17 @@ public class RagChatSessionService {
         userMessage.setContent(question);
         userMessage.setMessageOrder(nextOrder);
         userMessage.setCompleted(true);
+        userMessage.setStatus(RagChatMessage.MessageStatus.COMPLETED);
         messageRepository.save(userMessage);
 
-        // 创建 AI 消息占位（未完成）
+        // 创建 AI 消息占位（流式生成中）
         RagChatMessage assistantMessage = new RagChatMessage();
         assistantMessage.setSession(session);
         assistantMessage.setType(RagChatMessage.MessageType.ASSISTANT);
         assistantMessage.setContent("");
         assistantMessage.setMessageOrder(nextOrder + 1);
         assistantMessage.setCompleted(false);
+        assistantMessage.setStatus(RagChatMessage.MessageStatus.STREAMING);
         assistantMessage = messageRepository.save(assistantMessage);
 
         // 更新会话消息数量
@@ -142,18 +181,28 @@ public class RagChatSessionService {
     }
 
     /**
-     * 流式响应完成后更新消息
+     * 兼容旧入口：默认按 COMPLETED 完成消息
      */
     @Transactional
     public void completeStreamMessage(Long messageId, String content) {
+        completeStreamMessage(messageId, content, RagChatMessage.MessageStatus.COMPLETED);
+    }
+
+    /**
+     * 流式响应终态落库（支持 COMPLETED / CANCELLED / FAILED）
+     */
+    @Transactional
+    public void completeStreamMessage(Long messageId, String content, RagChatMessage.MessageStatus status) {
         RagChatMessage message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "消息不存在"));
 
-        message.setContent(content);
-        message.setCompleted(true);
+        message.setContent(content != null ? content : "");
+        message.setStatus(status != null ? status : RagChatMessage.MessageStatus.COMPLETED);
+        message.setCompleted(message.getStatus() == RagChatMessage.MessageStatus.COMPLETED);
         messageRepository.save(message);
 
-        log.info("完成流式消息: messageId={}, contentLength={}", messageId, content.length());
+        log.info("完成流式消息: messageId={}, status={}, contentLength={}",
+                messageId, message.getStatus(), message.getContent().length());
     }
 
     /**

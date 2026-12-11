@@ -42,10 +42,16 @@ function makeSession(overrides: Partial<RagChatSessionListItem> & { id: number }
     };
 }
 
-test('formatRagMarkdown normalizes escaped newlines, heading spacing, and list syntax', () => {
-    const raw = '##标题\\n1.第一条\\n-无序项\\n\\n\\n\\n尾行';
+test('formatRagMarkdown normalizes heading spacing and list syntax', () => {
+    const raw = '##标题\n1.第一条\n-无序项\n\n\n\n尾行';
     const formatted = formatRagMarkdown(raw);
     assert.equal(formatted, '## 标题\n1. 第一条\n- 无序项\n\n尾行');
+});
+
+test('formatRagMarkdown keeps literal \\n inside fenced code blocks', () => {
+    const raw = '##标题\n```java\nSystem.out.println("a\\nb");\n```';
+    const formatted = formatRagMarkdown(raw);
+    assert.equal(formatted, '## 标题\n```java\nSystem.out.println("a\\nb");\n```');
 });
 
 test('groupAndFilterKbs groups categories with uncategorized last and sorts items', () => {

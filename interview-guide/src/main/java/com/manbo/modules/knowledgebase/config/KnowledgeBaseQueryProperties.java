@@ -23,6 +23,18 @@ public class KnowledgeBaseQueryProperties {
     @Data
     public static class Rewrite {
         private boolean enabled = true;
+        /**
+         * 仅在多轮指代追问或极短模糊问题时触发改写，单轮清晰问题直接跳过（0ms 开销）
+         */
+        private boolean conditionalOnly = true;
+        /**
+         * 单次改写硬超时（毫秒），超时自动降级使用原问题检索
+         */
+        private long timeoutMs = 2500L;
+        /**
+         * 改写结果最大字符数护栏，超出则视为模型发散并回退原问题
+         */
+        private int maxOutputChars = 120;
     }
 
     @Data
@@ -33,11 +45,19 @@ public class KnowledgeBaseQueryProperties {
          */
         private boolean mergeOriginalQuery = false;
         private int shortQueryLength = 4;
-        private int topkShort = 20;
-        private int topkMedium = 12;
+        private int topkShort = 12;
+        private int topkMedium = 10;
         private int topkLong = 8;
-        private double minScoreShort = 0.25;
-        private double minScoreDefault = 0.28;
+        private double minScoreShort = 0.35;
+        private double minScoreDefault = 0.38;
+        /**
+         * 最高分门控：命中片段的最高相似度低于此值时直接拒答（0 表示关闭；可结合 rag-eval 按模型校准）
+         */
+        private double minTopScore = 0.45;
+        /**
+         * 相对分差截断：仅保留 score >= top1Score - maxScoreGap 的片段，过滤尾部长尾噪音（<=0 表示关闭）
+         */
+        private double maxScoreGap = 0.18;
     }
 
     @Data

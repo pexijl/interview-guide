@@ -24,12 +24,20 @@ export interface StarterPrompt {
 
 export function formatRagMarkdown(text: string): string {
     if (!text) return '';
-    return text
-        .replace(/\\n/g, '\n')
-        .replace(/^(#{1,6})([^\s#\n])/gm, '$1 $2')
-        .replace(/^(\s*)(\d+)\.([^\s\n])/gm, '$1$2. $3')
-        .replace(/^(\s*[-*])([^\s\n-])/gm, '$1 $2')
-        .replace(/\n{3,}/g, '\n\n');
+    // 按围栏代码块切分：仅对非代码块正文做轻度 Markdown 容错，绝不改写代码块内容与字面量 \n
+    const segments = text.split(/(```[\s\S]*?```)/g);
+    return segments
+        .map((segment, index) => {
+            if (index % 2 === 1) {
+                return segment;
+            }
+            return segment
+                .replace(/^(#{1,6})([^\s#\n])/gm, '$1 $2')
+                .replace(/^(\s*)(\d+)\.([^\s\n])/gm, '$1$2. $3')
+                .replace(/^(\s*[-*])([^\s\n-])/gm, '$1 $2')
+                .replace(/\n{3,}/g, '\n\n');
+        })
+        .join('');
 }
 
 export function groupAndFilterKbs(

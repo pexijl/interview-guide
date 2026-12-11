@@ -41,7 +41,6 @@ class KnowledgeBaseQueryServiceTest {
 
     private static final String NO_RESULT_RESPONSE =
             "抱歉，在选定的知识库中未检索到相关信息。请换一个更具体的关键词或补充上下文后再试。";
-    private static final String STREAM_ERROR_TEXT = "【错误】知识库查询失败：AI服务暂时不可用，请稍后重试。";
     private static final String REWRITE_CONTEXT = "kb_query_rewrite";
 
     @Mock
@@ -189,32 +188,32 @@ class KnowledgeBaseQueryServiceTest {
     }
 
     @Test
-    @DisplayName("TC-08 流式上游错误：推送 error 文案并正常收尾，error 只打点一次")
-    void tc08_streamErrorPushedAsSingleChunk() {
+    @DisplayName("TC-08 流式上游错误：抛出业务异常，error 只打点一次")
+    void tc08_streamErrorPropagatesAsBusinessException() {
         stubChat("什么是RAG", "不应被调用");
         when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
                 .thenReturn(List.of(doc("d1", "片段一", 0.9)));
         when(aiGatewayService.stream(any())).thenReturn(Flux.error(new RuntimeException("stream down")));
 
-        List<String> chunks = service.answerQuestionStream(List.of(1L), "什么是RAG").collectList().block();
+        assertThatThrownBy(() -> service.answerQuestionStream(List.of(1L), "什么是RAG").collectList().block())
+                .isInstanceOf(BusinessException.class);
 
-        assertThat(chunks).containsExactly(STREAM_ERROR_TEXT);
         verify(ragMetrics, times(1)).recordRequest("stream", "error");
     }
 
     @Test
-    @DisplayName("TC-09 探测窗口内命中拒答词：拦截并替换为固定话术，不透传原始拒答串")
-    void tc09_refusalInsideProbeWindowIntercepted() {
+    @DisplayName("TC-09 命中 [NO_RESULT] 协议标记：拦截并替换为固定话术，不透传原始标记")
+    void tc09_noResultMarkerIntercepted() {
         stubChat("什么是RAG", "不应被调用");
         when(vectorService.similaritySearch(anyString(), anyList(), anyInt(), anyDouble()))
                 .thenReturn(List.of(doc("d1", "片段一", 0.9)));
         when(aiGatewayService.stream(any()))
-                .thenReturn(Flux.just("抱歉，未检索到相关信息，无法继续回答。"));
+                .thenReturn(Flux.just("[NO_RESULT]"));
 
         List<String> chunks = service.answerQuestionStream(List.of(1L), "什么是RAG").collectList().block();
 
         assertThat(chunks).containsExactly(NO_RESULT_RESPONSE);
-        assertThat(String.join("", chunks)).doesNotContain("无法继续回答");
+        assertThat(String.join("", chunks)).doesNotContain("[NO_RESULT]");
         verify(ragMetrics).recordRequest("stream", "reject");
         verify(ragMetrics).recordRefusal("no_hit");
     }
@@ -266,7 +265,7 @@ class KnowledgeBaseQueryServiceTest {
 
         assertThat(answer).startsWith("答案");
         verify(vectorService).similaritySearch(eq("什么是RAG"), anyList(), anyInt(), anyDouble());
-        verify(ragMetrics, never()).recordRewriteFallback("blank");
+        verify(ragMetrics).recordRewriteFallback("blank");
     }
 
     @Test
@@ -335,10 +334,10 @@ class KnowledgeBaseQueryServiceTest {
         service.answerQuestion(List.of(1L), "什么是检索增强生成技术");
         service.answerQuestion(List.of(1L), "请详细说明检索增强生成在企业知识库场景下的落地方式");
 
-        verify(vectorService).similaritySearch(eq("RAG是"), anyList(), eq(20), eq(0.25));
-        verify(vectorService).similaritySearch(eq("什么是检索增强生成技术"), anyList(), eq(12), eq(0.28));
+        verify(vectorService).similaritySearch(eq("RAG是"), anyList(), eq(12), eq(0.35));
+        verify(vectorService).similaritySearch(eq("什么是检索增强生成技术"), anyList(), eq(10), eq(0.38));
         verify(vectorService).similaritySearch(
-                eq("请详细说明检索增强生成在企业知识库场景下的落地方式"), anyList(), eq(8), eq(0.28));
+                eq("请详细说明检索增强生成在企业知识库场景下的落地方式"), anyList(), eq(8), eq(0.38));
     }
 
     @Test
@@ -427,7 +426,11 @@ class KnowledgeBaseQueryServiceTest {
             throws IOException {
         KnowledgeBaseQueryProperties properties = new KnowledgeBaseQueryProperties();
         properties.getRewrite().setEnabled(rewriteEnabled);
+        // 改写链路用例聚焦改写本身：关闭条件触发与分数门控，避免默认阈值改变检索形状
+        properties.getRewrite().setConditionalOnly(false);
         properties.getSearch().setMergeOriginalQuery(mergeOriginalQuery);
+        properties.getSearch().setMinTopScore(0);
+        properties.getSearch().setMaxScoreGap(0);
         return new KnowledgeBaseQueryService(aiGatewayService, ragMetrics, vectorService, listService,
                 countService, properties, new DefaultResourceLoader());
     }

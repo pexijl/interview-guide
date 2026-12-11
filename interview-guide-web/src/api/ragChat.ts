@@ -103,7 +103,8 @@ export const ragChatApi = {
         question: string,
         onMessage: (chunk: string) => void,
         onComplete: () => void,
-        onError: (error: Error) => void
+        onError: (error: Error) => void,
+        signal?: AbortSignal
     ): Promise<void> {
         return streamSse({
             url: `/api/rag-chat/sessions/${sessionId}/messages/stream`,
@@ -111,14 +112,30 @@ export const ragChatApi = {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({question}),
+                signal,
             },
-            onMessage,
+            onMessage: (raw) => {
+                // 兼容新 JSON 载荷 {"text":"..."} 与历史纯文本格式
+                const trimmed = raw.trim();
+                if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+                    try {
+                        const parsed = JSON.parse(trimmed) as { text?: unknown };
+                        if (typeof parsed.text === 'string') {
+                            onMessage(parsed.text);
+                            return;
+                        }
+                    } catch {
+                        // 非合法 JSON 时按纯文本透传
+                    }
+                }
+                onMessage(raw);
+            },
             onComplete,
             onError,
             parseMode: 'event',
-            trimDataPrefixSpace: false,
-            unescapeEscapedNewlines: true,
-            dataJoiner: '',
+            trimDataPrefixSpace: true,
+            unescapeEscapedNewlines: false,
+            dataJoiner: '\n',
         });
     },
 };

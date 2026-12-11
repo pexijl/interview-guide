@@ -456,13 +456,23 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                 },
                 (error: Error) => {
                     console.error('流式查询失败:', error);
-                    updateAssistantMessage(fullContent || error.message || '回答失败，请稍后重试');
+                    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+                    const errMsg = error.message || '回答失败，请稍后重试';
+                    toast.error(errMsg);
+                    updateAssistantMessage(
+                        fullContent
+                            ? `${fullContent}\n\n> ⚠️ 生成中断：${errMsg}`
+                            : `> ⚠️ ${errMsg}`
+                    );
                     setStreaming(false);
                 }
             );
         } catch (err) {
             console.error('发起流式查询失败:', err);
-            updateAssistantMessage(err instanceof Error ? err.message : '回答失败，请稍后重试');
+            if (rafRef.current) cancelAnimationFrame(rafRef.current);
+            const errMsg = err instanceof Error ? err.message : '回答失败，请稍后重试';
+            toast.error(errMsg);
+            updateAssistantMessage(`> ⚠️ ${errMsg}`);
             setStreaming(false);
         }
     };
@@ -502,7 +512,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                 : '向已挂载的知识库提问（Enter 发送，Shift + Enter 换行）...'
                     }
                     className={`w-full resize-none bg-transparent text-(--text) placeholder:text-(--text-muted) focus:outline-none leading-relaxed ${
-                        isHero ? 'text-sm sm:text-[15px] min-h-[60px] max-h-44' : 'text-sm max-h-36'
+                        isHero ? 'text-sm sm:text-[15px] min-h-15 max-h-44' : 'text-sm max-h-36'
                     }`}
                 />
 
@@ -531,7 +541,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                         {selectedKbs.slice(0, isHero ? 3 : 2).map((kb) => (
                             <span
                                 key={kb.id}
-                                className={`${isHero ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 h-7 pl-2.5 pr-1.5 rounded-full text-xs bg-(--surface-sunken) border border-(--border) text-(--text-subtle) max-w-[170px]`}
+                                className={`${isHero ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 h-7 pl-2.5 pr-1.5 rounded-full text-xs bg-(--surface-sunken) border border-(--border) text-(--text-subtle) max-w-42.5`}
                             >
                                 <span className="truncate">{kb.name}</span>
                                 {!streaming && (
@@ -583,7 +593,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
     };
 
     return (
-        <div className="flex flex-col h-[calc(100dvh-6.5rem)] lg:h-[calc(100dvh-4rem)] min-h-[540px]">
+        <div className="flex flex-col h-[calc(100dvh-6.5rem)] lg:h-[calc(100dvh-4rem)] min-h-135">
             {/* ==================== 1. 极简单一顶栏（桌面端左侧已由 AI 对话侧边栏承接） ==================== */}
             <header className="flex items-center justify-between gap-3 pb-3 border-b border-(--border) shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
@@ -606,7 +616,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                     {isConversationActive && currentSessionTitle ? (
                         <div className="flex items-center gap-1.5 min-w-0">
                             <span
-                                className="text-sm font-semibold text-(--text) truncate max-w-[200px] sm:max-w-[380px]">
+                                className="text-sm font-semibold text-(--text) truncate max-w-50 sm:max-w-95">
                                 {currentSessionTitle}
                             </span>
                             {currentSessionId && (
@@ -751,7 +761,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-(--surface) border border-(--border) text-(--text-subtle) hover:text-(--text) hover:border-(--text) transition-colors cursor-pointer"
                                     >
                                         <Plus className="w-3 h-3"/>
-                                        <span className="truncate max-w-[180px]">{kb.name}</span>
+                                        <span className="truncate max-w-45">{kb.name}</span>
                                     </button>
                                 ))}
                                 <button
@@ -856,7 +866,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                                                     <div className="min-w-0 flex-1 space-y-2">
                                                         {msg.content ? (
                                                             <div
-                                                                className="text-sm sm:text-[15px] leading-7 space-y-3 text-(--text) break-words">
+                                                                className="text-sm sm:text-[15px] leading-7 space-y-3 text-(--text) wrap-break-word">
                                                                 <ReactMarkdown
                                                                     remarkPlugins={[remarkGfm]}
                                                                     components={{
@@ -1029,7 +1039,7 @@ export default function KnowledgeBaseQueryPage({onUpload}: KnowledgeBaseQueryPag
                 <div className="space-y-4">
                     {/* 搜索 + 排序 + 全选 */}
                     <div className="flex flex-wrap items-center gap-2">
-                        <div className="relative flex-1 min-w-[200px]">
+                        <div className="relative flex-1 min-w-50">
                             <Search
                                 className="w-3.5 h-3.5 text-(--text-muted) absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"/>
                             <input

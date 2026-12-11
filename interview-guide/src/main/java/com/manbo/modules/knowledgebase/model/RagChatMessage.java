@@ -13,8 +13,8 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Table(name = "rag_chat_messages", indexes = {
-    @Index(name = "idx_rag_message_session", columnList = "session_id"),
-    @Index(name = "idx_rag_message_order", columnList = "session_id, messageOrder")
+        @Index(name = "idx_rag_message_session", columnList = "session_id"),
+        @Index(name = "idx_rag_message_order", columnList = "session_id, messageOrder")
 })
 @Getter
 @Setter
@@ -67,10 +67,12 @@ public class RagChatMessage {
      */
     private Boolean completed = true;
 
-    public enum MessageType {
-        USER,      // 用户消息
-        ASSISTANT  // AI 回答
-    }
+    /**
+     * 消息状态：区分流式生成中、正常完成、已中断、失败（仅 COMPLETED 参与多轮历史）
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MessageStatus status = MessageStatus.COMPLETED;
 
     @PrePersist
     protected void onCreate() {
@@ -88,5 +90,17 @@ public class RagChatMessage {
      */
     public String getTypeString() {
         return type.name().toLowerCase();
+    }
+
+    public enum MessageType {
+        USER,      // 用户消息
+        ASSISTANT  // AI 回答
+    }
+
+    public enum MessageStatus {
+        STREAMING,
+        COMPLETED,
+        CANCELLED,
+        FAILED
     }
 }

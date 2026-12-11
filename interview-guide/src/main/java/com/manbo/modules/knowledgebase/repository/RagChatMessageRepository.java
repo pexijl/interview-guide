@@ -28,10 +28,20 @@ public interface RagChatMessageRepository extends JpaRepository<RagChatMessage, 
     Optional<RagChatMessage> findTopBySessionIdOrderByMessageOrderDesc(Long sessionId);
 
     /**
-     * 获取会话中最近 N 条已完成的消息（按 messageOrder 倒序取，结果需要反转为正序）
+     * 获取会话中最近 N 条指定状态的已完成消息（按 messageOrder 倒序取，结果需要反转为正序）
      */
-    @Query("SELECT m FROM RagChatMessage m WHERE m.session.id = :sessionId AND m.completed = true ORDER BY m.messageOrder DESC")
-    List<RagChatMessage> findRecentCompletedBySessionId(@Param("sessionId") Long sessionId, Pageable pageable);
+    @Query("SELECT m FROM RagChatMessage m WHERE m.session.id = :sessionId AND m.completed = true AND m.status = :status ORDER BY m.messageOrder DESC")
+    List<RagChatMessage> findRecentBySessionIdAndStatus(
+            @Param("sessionId") Long sessionId,
+            @Param("status") RagChatMessage.MessageStatus status,
+            Pageable pageable);
+
+    /**
+     * 兼容旧调用入口：默认仅加载 status = COMPLETED 的正常历史消息
+     */
+    default List<RagChatMessage> findRecentCompletedBySessionId(Long sessionId, Pageable pageable) {
+        return findRecentBySessionIdAndStatus(sessionId, RagChatMessage.MessageStatus.COMPLETED, pageable);
+    }
 
     Integer countBySessionId(@Param("sessionId") Long sessionId);
 

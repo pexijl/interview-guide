@@ -10,7 +10,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 
-/** 
+/**
  * RAG聊天会话Repository
  */
 @Repository
@@ -51,6 +51,6 @@ public interface RagChatSessionRepository extends JpaRepository<RagChatSession, 
     @Query("SELECT s FROM RagChatSession s LEFT JOIN FETCH s.knowledgeBases WHERE s.id = :id")
     Optional<RagChatSession> findByIdWithKnowledgeBases(@Param("id") Long id);
 
-    @Query("SELECT s FROM RagChatSession s WHERE s.userId = :userId ORDER BY s.isPinned DESC, s.updatedAt DESC")
+    @Query("SELECT DISTINCT s FROM RagChatSession s LEFT JOIN FETCH s.knowledgeBases WHERE s.userId = :userId ORDER BY s.isPinned DESC, s.updatedAt DESC")
     List<RagChatSession> findByUserIdOrderByPinnedAndUpdatedAtDesc(@Param("userId") Long userId);
 }
