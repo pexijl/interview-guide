@@ -1,7 +1,6 @@
 import {useEffect, useState} from 'react';
 import {Navigate, useLocation, useNavigate, useParams} from 'react-router-dom';
 import {AlertCircle, Loader2} from 'lucide-react';
-import {historyApi} from '../api/history';
 import {interviewApi} from '../api/interview';
 import {Button, Card} from '../components/ui';
 import Interview from './InterviewPage';
@@ -49,12 +48,18 @@ export default function KnowledgeBaseInterviewSessionPage() {
         let timer: ReturnType<typeof setTimeout> | undefined;
 
         const pollEvaluation = async () => {
+            if (document.hidden) {
+                if (!cancelled) {
+                    timer = setTimeout(pollEvaluation, 3000);
+                }
+                return;
+            }
             try {
-                const detail = await historyApi.getInterviewDetail(sessionId);
+                const statusInfo = await interviewApi.getEvaluateStatus(sessionId);
                 if (cancelled) return;
 
                 const completion = resolveKnowledgeBaseInterviewCompletion(
-                    detail.evaluateStatus,
+                    statusInfo.evaluateStatus ?? undefined,
                     kbId,
                     sessionId,
                 );
@@ -63,7 +68,7 @@ export default function KnowledgeBaseInterviewSessionPage() {
                     return;
                 }
                 if (completion.kind === 'failed') {
-                    setEvaluationError(detail.evaluateError || '面试评估失败，请前往面试复盘查看');
+                    setEvaluationError(statusInfo.evaluateError || '面试评估失败，请前往面试复盘查看');
                     return;
                 }
             } catch {

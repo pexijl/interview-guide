@@ -25,6 +25,14 @@ export interface TextSessionMeta {
   completedAt: string | null;
 }
 
+export interface InterviewEvaluateStatus {
+  sessionId: string;
+  status: string;
+  evaluateStatus: string | null;
+  evaluateError: string | null;
+  overallScore: number | null;
+}
+
 export const interviewApi = {
   /**
    * 列出所有文字面试会话
@@ -83,6 +91,13 @@ export const interviewApi = {
    */
   async regenerateEvaluation(sessionId: string): Promise<void> {
     return request.post<void>(`/api/interview/sessions/${sessionId}/evaluation`);
+  },
+
+  /**
+   * 轻量查询面试评估状态（用于轮询）
+   */
+  async getEvaluateStatus(sessionId: string): Promise<InterviewEvaluateStatus> {
+    return request.get<InterviewEvaluateStatus>(`/api/interview/sessions/${sessionId}/evaluate-status`);
   },
 
   /**

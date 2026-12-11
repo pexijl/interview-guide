@@ -32,6 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -440,7 +441,7 @@ public class VoiceInterviewService {
      */
     public List<SessionMetaDTO> getAllSessions(String status) {
         String userId = String.valueOf(currentUserContext.currentUserId());
-        log.info("用户: {} 获取所以状态为: {} 的会话", userId, status);
+        log.info("用户: {} 获取状态为: {} 的会话", userId, status);
         List<VoiceInterviewSession> sessions;
         if (status != null && !status.isEmpty()) {
             VoiceInterviewSessionStatus statusEnum =
@@ -448,6 +449,18 @@ public class VoiceInterviewService {
             sessions = sessionRepository.findByUserIdAndStatusOrderByUpdatedAtDesc(userId, statusEnum);
         } else {
             sessions = sessionRepository.findByUserIdOrderByUpdatedAtDesc(userId);
+        }
+
+        if (sessions.isEmpty()) {
+            return List.of();
+        }
+
+        // 单条 GROUP BY SQL 批量统计所有会话的有效对话轮次，消除 1+N 查询
+        List<Long> sessionIds = sessions.stream().map(VoiceInterviewSession::getId).toList();
+        Map<Long, Long> messageCountMap = new java.util.HashMap<>();
+        for (Object[] row : messageRepository.countDialogueMessagesBySessionIds(
+                sessionIds, VoiceInterviewMessage.MESSAGE_TYPE_SUMMARY)) {
+            messageCountMap.put((Long) row[0], ((Number) row[1]).longValue());
         }
 
         return sessions.stream()
@@ -459,7 +472,7 @@ public class VoiceInterviewService {
                         .createdAt(session.getCreatedAt())
                         .updatedAt(session.getUpdatedAt())
                         .actualDuration(session.getActualDuration())
-                        .messageCount(countDialogueMessages(session.getId()))
+                        .messageCount(messageCountMap.getOrDefault(session.getId(), 0L))
                         .evaluateStatus(session.getEvaluateStatus() != null ? session.getEvaluateStatus().name() : null)
                         .evaluateError(session.getEvaluateError())
                         .build())

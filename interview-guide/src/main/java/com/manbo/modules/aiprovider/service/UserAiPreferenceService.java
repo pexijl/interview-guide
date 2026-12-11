@@ -2,10 +2,11 @@ package com.manbo.modules.aiprovider.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
+import com.manbo.infrastructure.ai.model.AiModelType;
+import com.manbo.infrastructure.ai.runtime.AiConfigResolver;
 import com.manbo.modules.aiprovider.dto.SwitchActiveModelRequest;
 import com.manbo.modules.aiprovider.dto.UserAiPreferenceDTO;
 import com.manbo.modules.aiprovider.model.AiModel;
-import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
 import com.manbo.modules.aiprovider.model.UserAiPreference;
 import com.manbo.modules.aiprovider.repository.AiModelRepository;
@@ -34,6 +35,7 @@ public class UserAiPreferenceService {
     private final AiProviderConfigRepository providerConfigRepository;
     private final AiConfigValidator validator;
     private final CurrentUserContext currentUserContext;
+    private final AiConfigResolver aiConfigResolver;
 
     @Transactional(readOnly = true)
     public List<UserAiPreferenceDTO> listMyPreferences(AiModelType modelType) {
@@ -70,6 +72,7 @@ public class UserAiPreferenceService {
         entity.setModelId(model.getId());
 
         UserAiPreference saved = preferenceRepository.save(entity);
+        aiConfigResolver.invalidateByUser(userId);
         log.info("用户切换激活模型成功: userId={}, type={}, scene={}, providerId={}, modelId={}",
                 userId, request.modelType(), scene, provider.getId(), model.getId());
         return toDTO(saved);
@@ -86,6 +89,7 @@ public class UserAiPreferenceService {
         Long userId = currentUserContext.currentUserId();
         String targetScene = normalizeScene(scene);
         long deleted = preferenceRepository.deleteByUserIdAndModelTypeAndScene(userId, modelType, targetScene);
+        aiConfigResolver.invalidateByUser(userId);
         log.info("重置用户模型偏好为跟随系统默认: userId={}, type={}, scene={}, deleted={}",
                 userId, modelType, targetScene, deleted);
     }

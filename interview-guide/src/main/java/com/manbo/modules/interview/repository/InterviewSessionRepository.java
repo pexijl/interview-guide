@@ -1,6 +1,8 @@
 package com.manbo.modules.interview.repository;
 
+import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.common.model.SessionStatus;
+import com.manbo.modules.interview.dto.SessionListItemDTO;
 import com.manbo.modules.interview.model.InterviewSession;
 import com.manbo.modules.resume.model.Resume;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -105,4 +107,49 @@ public interface InterviewSessionRepository extends JpaRepository<InterviewSessi
                    OR s.evaluateStatus = com.manbo.common.model.AsyncTaskStatus.FAILED)
             """)
     int claimForEvaluation(@Param("sessionId") String sessionId);
+
+    /**
+     * 轻量列表查询（仅投影标量列，避免加载 5 个 TEXT 大字段）
+     */
+    @Query("""
+            SELECT new com.manbo.modules.interview.dto.SessionListItemDTO(
+                s.sessionId, s.skillId, s.difficulty, s.resumeId,
+                s.totalQuestions, s.status, s.evaluateStatus, s.evaluateError,
+                s.overallScore, s.sourceType, s.knowledgeBaseId, s.interviewCategory,
+                s.createdAt, s.completedAt
+            )
+            FROM InterviewSession s
+            WHERE s.userId = :userId
+            ORDER BY s.createdAt DESC
+            """)
+    List<SessionListItemDTO> findListItemsByUserIdOrderByCreatedAtDesc(@Param("userId") Long userId);
+
+    /**
+     * 轻量评估状态投影（供轮询接口，避免加载大字段与 answers）
+     */
+    @Query("""
+            SELECT s.sessionId AS sessionId,
+                   s.userId AS userId,
+                   s.status AS status,
+                   s.evaluateStatus AS evaluateStatus,
+                   s.evaluateError AS evaluateError,
+                   s.overallScore AS overallScore
+            FROM InterviewSession s
+            WHERE s.sessionId = :sessionId
+            """)
+    Optional<EvaluateStatusProjection> findEvaluateStatusBySessionId(@Param("sessionId") String sessionId);
+
+    interface EvaluateStatusProjection {
+        String getSessionId();
+
+        Long getUserId();
+
+        SessionStatus getStatus();
+
+        AsyncTaskStatus getEvaluateStatus();
+
+        String getEvaluateError();
+
+        Integer getOverallScore();
+    }
 }

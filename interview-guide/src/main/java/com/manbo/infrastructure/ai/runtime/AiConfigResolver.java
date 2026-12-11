@@ -1,5 +1,7 @@
 package com.manbo.infrastructure.ai.runtime;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.model.AiModelType;
@@ -14,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.util.*;
 
 /**
@@ -36,6 +39,10 @@ public class AiConfigResolver {
     private final AiModelConfigStore aiModelConfigStore;
     private final AesGcmCryptoService cryptoService;
     private final AiProtocolRegistry protocolRegistry;
+    private final Cache<AiRouteRequest, ResolvedAiConfig> resolveCache = Caffeine.newBuilder()
+            .maximumSize(512)
+            .expireAfterWrite(Duration.ofSeconds(30))
+            .build();
 
     /**
      * 按四级优先级解析运行时 AI 配置快照：
@@ -51,37 +58,54 @@ public class AiConfigResolver {
         if (request == null || request.modelType() == null) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "AI 路由请求与 modelType 不能为空");
         }
+        return resolveCache.get(request, this::resolveUncached);
+    }
 
-        // 第 1 级：显式指定 modelId（如会话级切模型、知识库固化 embedding_model_id）
+    public void invalidateAll() {
+        resolveCache.invalidateAll();
+    }
+
+    public void invalidateByUser(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        resolveCache.asMap().keySet().removeIf(req -> Objects.equals(req.userId(), userId));
+    }
+
+    private ResolvedAiConfig resolveUncached(AiRouteRequest request) {
+        // 第 1 级：显式指定 modelId（如会话级切模型、知识库固化 embedding_model_id、汇总专用模型）
         if (request.modelId() != null) {
             return resolveExplicitModel(request.userId(), request.modelType(), request.modelId());
         }
 
-        // 过渡兼容：旧业务按 providerCode 字符串路由（如 "aliyun" / "deepseek"）
-        if (request.providerCode() != null) {
-            return resolveByProviderCode(request.userId(), request.modelType(), request.providerCode());
-        }
+        boolean hasExplicitScene = request.modelType() != AiModelType.EMBEDDING
+                && StringUtils.hasText(request.scene())
+                && !AiUserContext.DEFAULT_SCENE.equals(request.scene());
 
-        // EMBEDDING 仅由 SYSTEM 维护，不走用户偏好表，直达第 4 级
-        if (request.modelType() != AiModelType.EMBEDDING) {
-            // 第 2 级：用户场景偏好 (userId, modelType, scene)
+        // 第 2 级：显式业务场景偏好 (userId, modelType, scene) 优先于旧 providerCode，支持按场景分级路由
+        if (hasExplicitScene) {
             Optional<ResolvedAiConfig> scenePref = resolveFromPreference(
                     request.userId(), request.modelType(), request.scene());
             if (scenePref.isPresent()) {
                 return scenePref.get();
             }
+        }
 
-            // 第 3 级：用户通用默认偏好 (userId, modelType, 'DEFAULT')
-            if (!AiUserContext.DEFAULT_SCENE.equals(request.scene())) {
-                Optional<ResolvedAiConfig> defaultPref = resolveFromPreference(
-                        request.userId(), request.modelType(), AiUserContext.DEFAULT_SCENE);
-                if (defaultPref.isPresent()) {
-                    return defaultPref.get();
-                }
+        // 第 3 级：过渡兼容，按会话 providerCode 路由（如 "aliyun" / "deepseek"）
+        if (request.providerCode() != null) {
+            return resolveByProviderCode(request.userId(), request.modelType(), request.providerCode());
+        }
+
+        // 第 4 级：用户通用默认偏好 (userId, modelType, 'DEFAULT')
+        if (request.modelType() != AiModelType.EMBEDDING) {
+            Optional<ResolvedAiConfig> defaultPref = resolveFromPreference(
+                    request.userId(), request.modelType(), AiUserContext.DEFAULT_SCENE);
+            if (defaultPref.isPresent()) {
+                return defaultPref.get();
             }
         }
 
-        // 第 4 级：SYSTEM 全局兜底默认模型
+        // 第 5 级：SYSTEM 全局兜底默认模型
         return resolveSystemDefault(request.modelType());
     }
 

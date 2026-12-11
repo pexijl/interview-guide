@@ -325,6 +325,24 @@ public class InterviewPersistenceService {
         return sessionRepository.findByUserIdOrderByCreatedAtDesc(ownershipGuard.currentUserId());
     }
 
+    public List<com.manbo.modules.interview.dto.SessionListItemDTO> findListItemsForCurrentUser() {
+        return sessionRepository.findListItemsByUserIdOrderByCreatedAtDesc(ownershipGuard.currentUserId());
+    }
+
+    public com.manbo.modules.interview.dto.InterviewEvaluateStatusDTO getOwnedEvaluateStatusOrThrow(String sessionId) {
+        InterviewSessionRepository.EvaluateStatusProjection proj = sessionRepository
+                .findEvaluateStatusBySessionId(sessionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INTERVIEW_SESSION_NOT_FOUND));
+        ownershipGuard.assertOwnerOrAdmin(proj.getUserId(), "面试会话");
+        return new com.manbo.modules.interview.dto.InterviewEvaluateStatusDTO(
+                proj.getSessionId(),
+                proj.getStatus(),
+                proj.getEvaluateStatus(),
+                proj.getEvaluateError(),
+                proj.getOverallScore()
+        );
+    }
+
     /**
      * 获取简历的所有面试记录
      */

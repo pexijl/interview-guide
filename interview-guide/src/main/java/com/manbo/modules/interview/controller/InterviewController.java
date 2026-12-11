@@ -39,10 +39,7 @@ public class InterviewController {
      */
     @GetMapping("/api/interview/sessions")
     public Result<List<SessionListItemDTO>> listSessions() {
-        List<SessionListItemDTO> items = persistenceService.findAllForCurrentUser().stream()
-                .map(SessionListItemDTO::from)
-                .toList();
-        return Result.success(items);
+        return Result.success(persistenceService.findListItemsForCurrentUser());
     }
 
     /**
@@ -154,6 +151,15 @@ public class InterviewController {
     public Result<InterviewDetailDTO> getInterviewDetail(@PathVariable String sessionId) {
         InterviewDetailDTO detail = historyService.getInterviewDetail(sessionId);
         return Result.success(detail);
+    }
+
+    /**
+     * 轻量查询面试评估状态（供前端轮询，不加载题目与答案详情）
+     * GET /api/interview/sessions/{sessionId}/evaluate-status
+     */
+    @GetMapping("/api/interview/sessions/{sessionId}/evaluate-status")
+    public Result<InterviewEvaluateStatusDTO> getEvaluateStatus(@PathVariable String sessionId) {
+        return Result.success(persistenceService.getOwnedEvaluateStatusOrThrow(sessionId));
     }
 
     /**

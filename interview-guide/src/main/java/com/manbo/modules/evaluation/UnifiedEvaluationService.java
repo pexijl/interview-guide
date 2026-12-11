@@ -55,6 +55,8 @@ public class UnifiedEvaluationService {
     private final boolean fallbackSplitEnabled;
     private final int fallbackMaxExtraCalls;
     private final int fallbackMinGroups;
+    private final Long summaryModelId;
+    private final String summaryProviderCode;
     private final ResourceLoader resourceLoader;
 
     public UnifiedEvaluationService(
@@ -89,6 +91,8 @@ public class UnifiedEvaluationService {
         this.fallbackSplitEnabled = evaluationProperties.isFallbackSplitEnabled();
         this.fallbackMaxExtraCalls = Math.max(0, evaluationProperties.getFallbackMaxExtraCalls());
         this.fallbackMinGroups = Math.max(2, evaluationProperties.getFallbackMinGroups());
+        this.summaryModelId = evaluationProperties.getSummaryModelId();
+        this.summaryProviderCode = evaluationProperties.getSummaryProviderCode();
     }
 
     /**
@@ -700,10 +704,16 @@ public class UnifiedEvaluationService {
 
             String systemWithFormat = summarySystem + "\n\n" + summaryOutputConverter.getFormat();
 
+            String effectiveSummaryProvider = (summaryProviderCode != null && !summaryProviderCode.isBlank())
+                    ? summaryProviderCode
+                    : providerCode;
+
             SummaryDTO dto = aiGatewayService.structured(
                     AiChatRequest.builder()
+                            .userId(resolveEffectiveUserId())
                             .scene("INTERVIEW_SUMMARY")
-                            .providerCode(providerCode)
+                            .modelId(summaryModelId)
+                            .providerCode(effectiveSummaryProvider)
                             .chatProfile(ChatProfile.PLAIN)
                             .systemPrompt(systemWithFormat)
                             .userPrompt(summaryUser)

@@ -256,11 +256,13 @@ export default function InterviewHistoryPage({
                     skillsLoadedRef.current = true;
                 }
                 const loadedSkills = skillsRef.current;
-                const textInterviews = await loadTextInterviews(loadedSkills);
+                const [textInterviews, voiceSessions] = await Promise.all([
+                    loadTextInterviews(loadedSkills),
+                    isKnowledgeBaseView ? Promise.resolve([]) : loadVoiceInterviews(),
+                ]);
                 const scopedTextInterviews = isKnowledgeBaseView
                     ? textInterviews.filter((item) => item.knowledgeBaseId === knowledgeBaseFilterId)
                     : textInterviews.filter((item) => item.sourceType !== 'KNOWLEDGE_BASE');
-                const voiceSessions = isKnowledgeBaseView ? [] : await loadVoiceInterviews();
 
                 const voiceWithNames = voiceSessions.map((item) => {
                     const skillName = getTemplateName(item.title, loadedSkills);
@@ -298,7 +300,11 @@ export default function InterviewHistoryPage({
         const hasEvaluating = items.some((i) => isEvaluating(i));
 
         if (hasEvaluating && !pollingRef.current) {
-            pollingRef.current = window.setInterval(() => void loadAll({isPolling: true}), 3000);
+            pollingRef.current = window.setInterval(() => {
+                if (!document.hidden) {
+                    void loadAll({isPolling: true});
+                }
+            }, 3000);
         } else if (!hasEvaluating && pollingRef.current) {
             clearInterval(pollingRef.current);
             pollingRef.current = null;

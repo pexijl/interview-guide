@@ -38,4 +38,13 @@ public class InterviewEvaluationProperties {
     private String userPromptPath = "classpath:prompts/interview-evaluation-user.st";
     private String summarySystemPromptPath = "classpath:prompts/interview-evaluation-summary-system.st";
     private String summaryUserPromptPath = "classpath:prompts/interview-evaluation-summary-user.st";
+
+    /**
+     * 二次汇总阶段专用模型 ID（可选；配置后优先走该模型，例如低价快模型）。
+     */
+    private Long summaryModelId;
+    /**
+     * 二次汇总阶段专用供应商编码（可选；未配 summaryModelId 时生效）。
+     */
+    private String summaryProviderCode;
 }
