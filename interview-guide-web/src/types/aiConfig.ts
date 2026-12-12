@@ -66,7 +66,7 @@ export interface ProviderConfigDTO {
 
 export interface CreateProviderConfigRequest {
     scope?: AiScope;
-    providerCode: string;
+    providerCode?: string;
     displayName: string;
     vendorType: AiVendorType;
     baseUrl: string;

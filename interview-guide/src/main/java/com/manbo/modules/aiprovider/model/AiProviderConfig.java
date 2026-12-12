@@ -59,7 +59,7 @@ public class AiProviderConfig {
     /**
      * 供应商编码，用于唯一标识供应商类型或实现。
      */
-    @Column(name = "provider_code", nullable = false, length = 64)
+    @Column(name = "provider_code", nullable = false, updatable = false, length = 64)
     private String providerCode;
 
     /**

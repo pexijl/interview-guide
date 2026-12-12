@@ -19,6 +19,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /**
  * AI 三表配置统一 Fail-Fast 校验器（协议能力与专属规则均由 {@link AiProtocolRegistry} 动态驱动）。
@@ -26,6 +27,10 @@ import java.util.*;
 @Component
 public class AiConfigValidator {
 
+    /**
+     * 新建供应商编码最大长度：与 interview_sessions / voice_interview_sessions 的 ai_provider VARCHAR(50) 对齐。
+     */
+    public static final int MAX_NEW_PROVIDER_CODE_LENGTH = 50;
     /**
      * 禁止出现在 base_url 末尾的具体端点路径后缀。
      */
@@ -40,7 +45,6 @@ public class AiConfigValidator {
             "/api/generate",
             "/realtime"
     );
-
     /**
      * Ollama 原生端点协议集合（约定 base_url 不应带 /v1）。
      */
@@ -48,6 +52,15 @@ public class AiConfigValidator {
             AiProtocol.OLLAMA_CHAT.name(),
             AiProtocol.OLLAMA_EMBED.name()
     );
+    /**
+     * ai_provider_configs.provider_code 数据库列宽上限（兼容历史存量记录编辑）。
+     */
+    private static final int MAX_DB_PROVIDER_CODE_LENGTH = 64;
+
+    /**
+     * 新建/显式传入 providerCode 允许格式：小写字母或数字开头，仅允许小写字母、数字、点、下划线、连字符。
+     */
+    private static final Pattern NEW_PROVIDER_CODE_PATTERN = Pattern.compile("^[a-z0-9][a-z0-9._-]{0,49}$");
 
     private final AiProviderProperties aiProviderProperties;
     private final AiProtocolRegistry protocolRegistry;
@@ -95,6 +108,27 @@ public class AiConfigValidator {
     // ==================== 1. 供应商配置入库校验 ====================
 
     /**
+     * 校验新建供应商的编码（长度 ≤ 50、合规字符集、禁止保留字 "default"）。
+     * 与 {@link #validateProviderConfig} 分离，避免编辑历史存量供应商时被过严的新规则误拦截。
+     */
+    public void validateNewProviderCode(String providerCode) {
+        if (!StringUtils.hasText(providerCode)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "providerCode 不能为空");
+        }
+        if (providerCode.length() > MAX_NEW_PROVIDER_CODE_LENGTH) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "providerCode 长度不能超过 " + MAX_NEW_PROVIDER_CODE_LENGTH + " 个字符");
+        }
+        if ("default".equalsIgnoreCase(providerCode)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "providerCode 不能使用保留字 'default'");
+        }
+        if (!NEW_PROVIDER_CODE_PATTERN.matcher(providerCode).matches()) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "providerCode 仅支持小写字母、数字、连字符(-)、下划线(_)或点(.)，且须以字母或数字开头");
+        }
+    }
+
+    /**
      * 新增或更新 {@link AiProviderConfig} 前执行全量 Fail-Fast 校验。
      */
     public void validateProviderConfig(AiProviderConfig provider) {
@@ -105,6 +139,13 @@ public class AiConfigValidator {
 
         if (!StringUtils.hasText(provider.getProviderCode())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "providerCode 不能为空");
+        }
+        if (provider.getProviderCode().length() > MAX_DB_PROVIDER_CODE_LENGTH) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST,
+                    "providerCode 长度不能超过 " + MAX_DB_PROVIDER_CODE_LENGTH + " 个字符");
+        }
+        if ("default".equalsIgnoreCase(provider.getProviderCode().trim())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "providerCode 不能使用保留字 'default'");
         }
         if (!StringUtils.hasText(provider.getDisplayName())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "displayName 不能为空");

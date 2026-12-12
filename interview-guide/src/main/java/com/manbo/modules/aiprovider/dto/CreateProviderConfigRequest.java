@@ -12,7 +12,7 @@ import java.util.Map;
 
 public record CreateProviderConfigRequest(
         AiScope scope,
-        @NotBlank(message = "providerCode 不能为空")
+        /* 可选：留空时由后端自动生成稳定且唯一的编码；显式传入时需符合规范且同作用域唯一 */
         String providerCode,
         @NotBlank(message = "displayName 不能为空")
         String displayName,

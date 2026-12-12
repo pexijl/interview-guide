@@ -2,10 +2,7 @@ package com.manbo.modules.aiprovider.service;
 
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
-import com.manbo.infrastructure.ai.model.AiScope;
-import com.manbo.infrastructure.ai.model.ProtocolEndpointConfig;
-import com.manbo.infrastructure.ai.model.ProviderTestResult;
-import com.manbo.infrastructure.ai.model.ProviderTestStatus;
+import com.manbo.infrastructure.ai.model.*;
 import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
 import com.manbo.infrastructure.ai.runtime.AiClientFactory;
 import com.manbo.infrastructure.ai.runtime.AiConfigResolver;
@@ -20,6 +17,7 @@ import com.manbo.modules.aiprovider.repository.AiModelRepository;
 import com.manbo.modules.aiprovider.repository.AiProviderConfigRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,6 +42,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class AiProviderConfigService {
 
+    private static final int MAX_CODE_GENERATE_ATTEMPTS = 5;
+    private static final String PROVIDER_CODE_UNIQUE_CONSTRAINT = "uk_ai_provider_scope_owner_code";
     private final AiProviderConfigRepository providerConfigRepository;
     private final AiModelRepository modelRepository;
     private final AesGcmCryptoService cryptoService;
@@ -53,6 +53,7 @@ public class AiProviderConfigService {
     private final AiProtocolRegistry protocolRegistry;
     private final AiClientFactory aiClientFactory;
     private final TransactionTemplate transactionTemplate;
+    private final ProviderCodeGenerator providerCodeGenerator;
 
     // ==================== 查询（零解密） ====================
 
@@ -89,7 +90,6 @@ public class AiProviderConfigService {
 
     // ==================== 写入 ====================
 
-    @Transactional
     public ProviderConfigDTO createProvider(CreateProviderConfigRequest request) {
         AiScope scope = request.scope() != null ? request.scope() : AiScope.SYSTEM;
         Long ownerUserId = scope == AiScope.SYSTEM ? null : currentUserContext.currentUserId();
@@ -98,49 +98,87 @@ public class AiProviderConfigService {
         validator.validateScopeAndOwner(scope, ownerUserId);
         validator.validateWritable(scope, ownerUserId, currentUserContext.currentUserId(), currentUserContext.isAdmin());
 
-        String providerCode = trimOrNull(request.providerCode());
-        if (providerCode != null && providerConfigRepository.existsByScopeAndOwnerKeyAndProviderCode(scope, ownerKey, providerCode)) {
-            throw new BusinessException(ErrorCode.PROVIDER_ALREADY_EXISTS,
-                    "供应商编码 '" + providerCode + "' 在当前作用域下已存在");
+        String rawCode = trimOrNull(request.providerCode());
+        boolean autoGenerateCode = rawCode == null;
+        String explicitCode = autoGenerateCode ? null : rawCode.toLowerCase(Locale.ROOT);
+        if (!autoGenerateCode) {
+            validator.validateNewProviderCode(explicitCode);
         }
 
         List<String> normalizedProtocols = normalizeProtocols(request.supportedProtocols());
         String defaultProtocol = trimOrNull(request.defaultProtocol());
         String plainApiKey = trimOrNull(request.apiKey());
+        String encryptedApiKey = plainApiKey != null ? cryptoService.encrypt(plainApiKey) : null;
+        String apiKeyMask = ApiKeyMasker.mask(plainApiKey);
+        String displayName = trimOrNull(request.displayName());
+        String baseUrl = stripTrailingSlashes(request.baseUrl());
         boolean enabled = request.enabled() == null || request.enabled();
         boolean isDefault = Boolean.TRUE.equals(request.defaultProvider());
+        int timeoutMs = request.timeoutMs() != null ? request.timeoutMs() : 30000;
+        short maxRetries = request.maxRetries() != null ? request.maxRetries() : (short) 2;
+        int priority = request.priority() != null ? request.priority() : 100;
 
-        AiProviderConfig entity = AiProviderConfig.builder()
-                .scope(scope)
-                .ownerUserId(ownerUserId)
-                .providerCode(providerCode)
-                .displayName(trimOrNull(request.displayName()))
-                .vendorType(request.vendorType())
-                .baseUrl(stripTrailingSlashes(request.baseUrl()))
-                .apiKeyEncrypted(plainApiKey != null ? cryptoService.encrypt(plainApiKey) : null)
-                .apiKeyMask(ApiKeyMasker.mask(plainApiKey))
-                .defaultProtocol(defaultProtocol)
-                .supportedProtocols(normalizedProtocols)
-                .protocolConfigs(copyProtocolConfigs(request.protocolConfigs()))
-                .extraHeaders(copyStringMap(request.extraHeaders()))
-                .extraConfig(copyObjectMap(request.extraConfig()))
-                .timeoutMs(request.timeoutMs() != null ? request.timeoutMs() : 30000)
-                .maxRetries(request.maxRetries() != null ? request.maxRetries() : (short) 2)
-                .enabled(enabled)
-                .defaultProvider(isDefault)
-                .priority(request.priority() != null ? request.priority() : 100)
-                .lastTestStatus(ProviderTestStatus.UNTESTED)
-                .build();
+        int maxAttempts = autoGenerateCode ? MAX_CODE_GENERATE_ATTEMPTS : 1;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                return transactionTemplate.execute(status -> {
+                    String providerCode = autoGenerateCode
+                            ? generateUniqueProviderCode(scope, ownerKey, request.vendorType())
+                            : explicitCode;
 
-        validator.validateProviderConfig(entity);
+                    if (!autoGenerateCode
+                            && providerConfigRepository.existsByScopeAndOwnerKeyAndProviderCode(scope, ownerKey, providerCode)) {
+                        throw new BusinessException(ErrorCode.PROVIDER_ALREADY_EXISTS,
+                                "供应商编码 '" + providerCode + "' 在当前作用域下已存在");
+                    }
 
-        if (isDefault) {
-            providerConfigRepository.clearDefaultByScopeAndOwnerKey(scope, ownerKey, OffsetDateTime.now());
+                    AiProviderConfig entity = AiProviderConfig.builder()
+                            .scope(scope)
+                            .ownerUserId(ownerUserId)
+                            .providerCode(providerCode)
+                            .displayName(displayName)
+                            .vendorType(request.vendorType())
+                            .baseUrl(baseUrl)
+                            .apiKeyEncrypted(encryptedApiKey)
+                            .apiKeyMask(apiKeyMask)
+                            .defaultProtocol(defaultProtocol)
+                            .supportedProtocols(new ArrayList<>(normalizedProtocols))
+                            .protocolConfigs(copyProtocolConfigs(request.protocolConfigs()))
+                            .extraHeaders(copyStringMap(request.extraHeaders()))
+                            .extraConfig(copyObjectMap(request.extraConfig()))
+                            .timeoutMs(timeoutMs)
+                            .maxRetries(maxRetries)
+                            .enabled(enabled)
+                            .defaultProvider(isDefault)
+                            .priority(priority)
+                            .lastTestStatus(ProviderTestStatus.UNTESTED)
+                            .build();
+
+                    validator.validateProviderConfig(entity);
+
+                    if (isDefault) {
+                        providerConfigRepository.clearDefaultByScopeAndOwnerKey(scope, ownerKey, OffsetDateTime.now());
+                    }
+
+                    AiProviderConfig saved = providerConfigRepository.saveAndFlush(entity);
+                    log.info("创建 AI 供应商配置成功: id={}, scope={}, code={}, autoGenerated={}",
+                            saved.getId(), saved.getScope(), saved.getProviderCode(), autoGenerateCode);
+                    return toDTO(saved);
+                });
+            } catch (DataIntegrityViolationException e) {
+                if (!isProviderCodeUniqueViolation(e)) {
+                    throw e;
+                }
+                if (!autoGenerateCode) {
+                    throw new BusinessException(ErrorCode.PROVIDER_ALREADY_EXISTS,
+                            "供应商编码 '" + explicitCode + "' 在当前作用域下已存在");
+                }
+                log.warn("自动生成的供应商编码触发唯一约束冲突，准备重试: scope={}, ownerKey={}, attempt={}/{}",
+                        scope, ownerKey, attempt, maxAttempts);
+            }
         }
 
-        AiProviderConfig saved = providerConfigRepository.save(entity);
-        log.info("创建 AI 供应商配置成功: id={}, scope={}, code={}", saved.getId(), saved.getScope(), saved.getProviderCode());
-        return toDTO(saved);
+        throw new BusinessException(ErrorCode.PROVIDER_CONFIG_WRITE_FAILED, "自动生成供应商编码冲突，请重试");
     }
 
     @Transactional
@@ -429,6 +467,28 @@ public class AiProviderConfigService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String generateUniqueProviderCode(AiScope scope, Long ownerKey, AiVendorType vendorType) {
+        for (int i = 0; i < MAX_CODE_GENERATE_ATTEMPTS; i++) {
+            String candidate = providerCodeGenerator.generate(vendorType);
+            if (!providerConfigRepository.existsByScopeAndOwnerKeyAndProviderCode(scope, ownerKey, candidate)) {
+                return candidate;
+            }
+        }
+        throw new BusinessException(ErrorCode.PROVIDER_CONFIG_WRITE_FAILED, "自动生成唯一供应商编码失败，请重试");
+    }
+
+    private boolean isProviderCodeUniqueViolation(Throwable ex) {
+        Throwable cursor = ex;
+        while (cursor != null) {
+            String msg = cursor.getMessage();
+            if (msg != null && msg.toLowerCase(Locale.ROOT).contains(PROVIDER_CODE_UNIQUE_CONSTRAINT)) {
+                return true;
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
     }
 
     private record ProbeContext(ResolvedAiConfig resolved, List<String> supportedProtocols) {

@@ -35,7 +35,6 @@ export function ProviderFormModal({
     const isEdit = provider !== null;
 
     const [scope, setScope] = useState<AiScope>('USER');
-    const [providerCode, setProviderCode] = useState('');
     const [displayName, setDisplayName] = useState('');
     const [vendorType, setVendorType] = useState<AiVendorType>('OPENAI');
     const [baseUrl, setBaseUrl] = useState('');
@@ -63,7 +62,6 @@ export function ProviderFormModal({
 
         if (provider) {
             setScope(provider.scope);
-            setProviderCode(provider.providerCode);
             setDisplayName(provider.displayName);
             setVendorType(provider.vendorType);
             setBaseUrl(provider.baseUrl);
@@ -88,7 +86,6 @@ export function ProviderFormModal({
         } else {
             const meta = VENDOR_META.OPENAI;
             setScope('USER');
-            setProviderCode('');
             setDisplayName('');
             setVendorType('OPENAI');
             setBaseUrl(meta.defaultBaseUrl);
@@ -154,10 +151,6 @@ export function ProviderFormModal({
         event.preventDefault();
         setFormError('');
 
-        if (!isEdit && !providerCode.trim()) {
-            setFormError('请输入供应商编码（providerCode）');
-            return;
-        }
         if (!displayName.trim()) {
             setFormError('请输入显示名称');
             return;
@@ -225,9 +218,8 @@ export function ProviderFormModal({
                 });
                 toast.success('供应商配置已更新');
             } else {
-                await aiConfigApi.createProvider({
+                const created = await aiConfigApi.createProvider({
                     scope: isAdmin ? scope : 'USER',
-                    providerCode: providerCode.trim(),
                     displayName: displayName.trim(),
                     vendorType,
                     baseUrl: baseUrl.trim(),
@@ -241,7 +233,7 @@ export function ProviderFormModal({
                     priority: Number.isInteger(parsedPriority) ? parsedPriority : 100,
                     enabled,
                 });
-                toast.success('供应商已创建');
+                toast.success(`供应商已创建（编码：${created.providerCode}）`);
             }
             onSaved();
             onClose();
@@ -307,17 +299,18 @@ export function ProviderFormModal({
                         </Select>
                     </div>
 
-                    <div>
-                        <label className="block text-xs font-medium text-(--text-subtle) mb-1.5">
-                            供应商编码（providerCode）
-                        </label>
-                        <Input
-                            value={providerCode}
-                            onChange={(e) => setProviderCode(e.target.value)}
-                            disabled={isEdit}
-                            placeholder="如 my-deepseek / bailian-voice"
-                        />
-                    </div>
+                    {isEdit && (
+                        <div>
+                            <label className="block text-xs font-medium text-(--text-subtle) mb-1.5">
+                                供应商编码（不可修改）
+                            </label>
+                            <Input
+                                value={provider.providerCode}
+                                disabled
+                                className="font-mono"
+                            />
+                        </div>
+                    )}
 
                     <div>
                         <label className="block text-xs font-medium text-(--text-subtle) mb-1.5">
@@ -328,6 +321,11 @@ export function ProviderFormModal({
                             onChange={(e) => setDisplayName(e.target.value)}
                             placeholder="如 DeepSeek 个人密钥"
                         />
+                        {!isEdit && (
+                            <p className="text-[11px] text-(--text-muted) mt-1">
+                                供应商唯一编码将在创建时由系统自动生成
+                            </p>
+                        )}
                     </div>
                 </div>
 
