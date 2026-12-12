@@ -19,7 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +39,7 @@ public class VoiceInterviewEvaluationService {
     private final VoiceInterviewEvaluationRepository evaluationRepository;
     private final VoiceInterviewMessageRepository messageRepository;
     private final VoiceInterviewSessionRepository sessionRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final InterviewSkillService skillService;
 
     /**
@@ -179,10 +179,10 @@ public class VoiceInterviewEvaluationService {
 
             entity.setOverallScore(report.overallScore());
             entity.setOverallFeedback(report.overallFeedback());
-            entity.setQuestionEvaluationsJson(objectMapper.writeValueAsString(questionItems));
-            entity.setStrengthsJson(objectMapper.writeValueAsString(report.strengths()));
-            entity.setImprovementsJson(objectMapper.writeValueAsString(report.improvements()));
-            entity.setReferenceAnswersJson(objectMapper.writeValueAsString(refAnswerItems));
+            entity.setQuestionEvaluationsJson(jsonMapper.writeValueAsString(questionItems));
+            entity.setStrengthsJson(jsonMapper.writeValueAsString(report.strengths()));
+            entity.setImprovementsJson(jsonMapper.writeValueAsString(report.improvements()));
+            entity.setReferenceAnswersJson(jsonMapper.writeValueAsString(refAnswerItems));
             entity.setInterviewerRole(session.getRoleType());
             entity.setInterviewDate(session.getStartTime());
 
@@ -221,25 +221,25 @@ public class VoiceInterviewEvaluationService {
 
     private VoiceEvaluationDetailDTO buildDetailDTO(VoiceInterviewEvaluation entity) {
         try {
-            List<EvaluationReport.QuestionEvaluation> questionItems = objectMapper.readValue(
+            List<EvaluationReport.QuestionEvaluation> questionItems = jsonMapper.readValue(
                     entity.getQuestionEvaluationsJson(),
                     new TypeReference<>() {
                     }
             );
 
-            List<String> strengths = objectMapper.readValue(
+            List<String> strengths = jsonMapper.readValue(
                     entity.getStrengthsJson(),
                     new TypeReference<>() {
                     }
             );
 
-            List<String> improvements = objectMapper.readValue(
+            List<String> improvements = jsonMapper.readValue(
                     entity.getImprovementsJson(),
                     new TypeReference<>() {
                     }
             );
 
-            List<EvaluationReport.ReferenceAnswer> refAnswers = objectMapper.readValue(
+            List<EvaluationReport.ReferenceAnswer> refAnswers = jsonMapper.readValue(
                     entity.getReferenceAnswersJson(),
                     new TypeReference<>() {
                     }

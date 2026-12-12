@@ -13,7 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.codec.ServerSentEvent;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,7 +39,7 @@ class RagChatOrchestrationServiceTest {
     @BeforeEach
     void setUp() {
         orchestrationService = new RagChatOrchestrationService(
-                sessionService, queryService, countService, new ObjectMapper());
+                sessionService, queryService, countService, JsonMapper.builder().build());
     }
 
     @Test

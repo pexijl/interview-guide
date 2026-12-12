@@ -26,7 +26,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -54,7 +54,7 @@ public class KnowledgeBaseQuestionGenerationService {
     private final AiGatewayService aiGatewayService;
     private final PromptSanitizer promptSanitizer;
     private final QuestionGenStateService stateService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final BeanOutputConverter<QuestionListDTO> outputConverter =
             new BeanOutputConverter<>(QuestionListDTO.class);
     @Value("classpath:prompts/knowledgebase-question-generation-system.st")
@@ -318,7 +318,7 @@ public class KnowledgeBaseQuestionGenerationService {
                     .filter(value -> value != null && !value.isBlank())
                     .map(String::trim)
                     .toList();
-            return objectMapper.writeValueAsString(sanitized);
+            return jsonMapper.writeValueAsString(sanitized);
         } catch (JacksonException e) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "序列化题目列表字段失败", e);
         }
@@ -342,7 +342,7 @@ public class KnowledgeBaseQuestionGenerationService {
                     ))
                     .limit(followUpCount)
                     .toList();
-            return objectMapper.writeValueAsString(sanitized);
+            return jsonMapper.writeValueAsString(sanitized);
         } catch (JacksonException e) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "序列化追问字段失败", e);
         }

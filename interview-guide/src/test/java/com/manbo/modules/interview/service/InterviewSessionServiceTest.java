@@ -47,7 +47,7 @@ class InterviewSessionServiceTest {
     private static final String LOCK_PREFIX = "interview:create:1:";
     private static final String RESULT_PREFIX = "interview:create:result:1:";
     private static final Duration RESULT_TTL = Duration.ofDays(1);
-    private final JsonMapper jsonMapper = new JsonMapper();
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final List<String> lockKeys = new ArrayList<>();
     @Mock
     private InterviewQuestionService questionService;

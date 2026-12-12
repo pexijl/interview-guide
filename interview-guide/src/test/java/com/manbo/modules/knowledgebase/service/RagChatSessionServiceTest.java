@@ -10,7 +10,6 @@ import com.manbo.modules.knowledgebase.mapper.RagChatMapper;
 import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.RagChatMessage;
 import com.manbo.modules.knowledgebase.model.RagChatSession;
-import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.repository.RagChatMessageRepository;
 import com.manbo.modules.knowledgebase.repository.RagChatSessionRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.List;
@@ -28,10 +27,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,7 +37,6 @@ class RagChatSessionServiceTest {
 
     @Mock private RagChatSessionRepository sessionRepository;
     @Mock private RagChatMessageRepository messageRepository;
-    @Mock private KnowledgeBaseRepository knowledgeBaseRepository;
     @Mock private RagChatMapper ragChatMapper;
     @Mock private KnowledgeBaseMapper knowledgeBaseMapper;
     @Mock private ResourceOwnershipGuard ownershipGuard;
@@ -55,9 +50,9 @@ class RagChatSessionServiceTest {
     void setUp() {
         KnowledgeBaseQueryProperties props = new KnowledgeBaseQueryProperties();
         service = new RagChatSessionService(
-                sessionRepository, messageRepository, knowledgeBaseRepository,
+                sessionRepository, messageRepository,
                 ragChatMapper, knowledgeBaseMapper, props, ownershipGuard, kbListService,
-                redisService, vectorService, new ObjectMapper());
+                redisService, vectorService, JsonMapper.builder().build());
     }
 
     @Test

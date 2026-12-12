@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -27,12 +27,12 @@ import java.util.Map;
 public class HttpRagReranker implements RagReranker {
 
     private final KnowledgeBaseQueryProperties.Rerank config;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final RestClient restClient;
 
-    public HttpRagReranker(KnowledgeBaseQueryProperties properties, ObjectMapper objectMapper) {
+    public HttpRagReranker(KnowledgeBaseQueryProperties properties, JsonMapper jsonMapper) {
         this.config = properties.getRerank();
-        this.objectMapper = objectMapper;
+        this.jsonMapper = jsonMapper;
         int timeout = (int) Math.max(config.getTimeoutMs(), 500L);
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(Math.min(timeout, 1500)));
@@ -71,7 +71,7 @@ public class HttpRagReranker implements RagReranker {
                 return candidates.stream().limit(limit).toList();
             }
 
-            JsonNode root = objectMapper.readTree(raw);
+            JsonNode root = jsonMapper.readTree(raw);
             JsonNode results = root.has("results") ? root.get("results") : root.path("output").path("results");
             if (!results.isArray() || results.isEmpty()) {
                 return candidates.stream().limit(limit).toList();

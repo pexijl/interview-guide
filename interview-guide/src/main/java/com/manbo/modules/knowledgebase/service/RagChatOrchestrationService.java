@@ -10,7 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,7 +30,7 @@ public class RagChatOrchestrationService {
     private final RagChatSessionService sessionService;
     private final KnowledgeBaseQueryService queryService;
     private final KnowledgeBaseCountService countService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     public Flux<ServerSentEvent<String>> streamMessage(Long sessionId, String question) {
         String streamToken = sessionService.acquireSessionStreamToken(sessionId);
@@ -141,7 +141,7 @@ public class RagChatOrchestrationService {
 
     private String toJson(Object payload) {
         try {
-            return objectMapper.writeValueAsString(payload);
+            return jsonMapper.writeValueAsString(payload);
         } catch (Exception e) {
             return "{}";
         }

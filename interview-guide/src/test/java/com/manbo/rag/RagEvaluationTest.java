@@ -1,12 +1,12 @@
 package com.manbo.rag;
 
+import com.manbo.modules.knowledgebase.config.KnowledgeBaseQueryProperties;
+import com.manbo.modules.knowledgebase.config.KnowledgeBaseVectorProperties;
 import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.VectorStatus;
 import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.service.KnowledgeBaseQueryService;
-import com.manbo.modules.knowledgebase.config.KnowledgeBaseQueryProperties;
 import com.manbo.modules.knowledgebase.service.KnowledgeBaseVectorService;
-import com.manbo.modules.knowledgebase.config.KnowledgeBaseVectorProperties;
 import com.manbo.modules.knowledgebase.service.RagQueryExecution;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -22,7 +22,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -31,12 +31,7 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static org.assertj.core.api.Assertions.fail;
 
@@ -77,7 +72,7 @@ class RagEvaluationTest {
   @Autowired
   private KnowledgeBaseVectorProperties vectorProperties;
 
-  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final JsonMapper jsonMapper = JsonMapper.builder().build();
   private final Map<String, Long> fixtureKbIds = new HashMap<>();
 
   @DynamicPropertySource
@@ -415,9 +410,9 @@ class RagEvaluationTest {
     snapshot.put("mergeOriginalQuery", queryProperties.getSearch().isMergeOriginalQuery());
     snapshot.put("chunkSize", vectorProperties.getChunkSize());
     // 读取 Spring 绑定后的有效配置，保留标点等会影响分块结果的参数。
-    snapshot.put("vectorization", objectMapper.convertValue(vectorProperties, Map.class));
-    snapshot.put("search", objectMapper.convertValue(queryProperties.getSearch(), Map.class));
-    snapshot.put("history", objectMapper.convertValue(queryProperties.getHistory(), Map.class));
+    snapshot.put("vectorization", jsonMapper.convertValue(vectorProperties, Map.class));
+    snapshot.put("search", jsonMapper.convertValue(queryProperties.getSearch(), Map.class));
+    snapshot.put("history", jsonMapper.convertValue(queryProperties.getHistory(), Map.class));
     return snapshot;
   }
 
@@ -489,7 +484,7 @@ class RagEvaluationTest {
         .lines().filter(line -> !line.isBlank()).toList();
     List<RagEvalSample> samples = new ArrayList<>();
     for (String line : lines) {
-      Map<String, Object> raw = objectMapper.readValue(line, Map.class);
+      Map<String, Object> raw = jsonMapper.readValue(line, Map.class);
       samples.add(RagEvalSample.fromMap(raw));
     }
     return samples;

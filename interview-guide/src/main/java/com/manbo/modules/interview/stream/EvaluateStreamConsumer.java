@@ -15,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.stream.StreamMessageId;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -32,20 +32,20 @@ public class EvaluateStreamConsumer extends AbstractStreamConsumer<EvaluateStrea
     private final InterviewSessionRepository sessionRepository;
     private final AnswerEvaluationService evaluationService;
     private final InterviewPersistenceService persistenceService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     public EvaluateStreamConsumer(
             RedisService redisService,
             InterviewSessionRepository sessionRepository,
             AnswerEvaluationService evaluationService,
             InterviewPersistenceService persistenceService,
-            ObjectMapper objectMapper
+            JsonMapper jsonMapper
     ) {
         super(redisService);
         this.sessionRepository = sessionRepository;
         this.evaluationService = evaluationService;
         this.persistenceService = persistenceService;
-        this.objectMapper = objectMapper;
+        this.jsonMapper = jsonMapper;
     }
 
     @Override
@@ -121,7 +121,7 @@ public class EvaluateStreamConsumer extends AbstractStreamConsumer<EvaluateStrea
         }
 
         InterviewSession session = sessionOpt.get();
-        List<InterviewQuestionDTO> questions = objectMapper.readValue(
+        List<InterviewQuestionDTO> questions = jsonMapper.readValue(
                 session.getQuestionsJson(),
                 new TypeReference<>() {
                 }

@@ -1,12 +1,11 @@
 package com.manbo.rag;
 
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +15,8 @@ import java.util.Map;
  */
 public final class RagEvalReportWriter {
 
+  private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
+
   private RagEvalReportWriter() {
   }
 
@@ -23,7 +24,7 @@ public final class RagEvalReportWriter {
     Files.createDirectories(dir);
     Path jsonPath = dir.resolve(runId + ".json");
     Path mdPath = dir.resolve(runId + ".md");
-    new ObjectMapper().writeValue(jsonPath.toFile(), report);
+    JSON_MAPPER.writeValue(jsonPath.toFile(), report);
     Files.writeString(mdPath, toMarkdown(report), StandardCharsets.UTF_8);
   }
 
@@ -36,7 +37,7 @@ public final class RagEvalReportWriter {
       report.put("failedStage", stage);
       report.put("error", error);
       report.put("timestamp", java.time.Instant.now().toString());
-      new ObjectMapper().writeValue(dir.resolve(runId + ".json").toFile(), report);
+      JSON_MAPPER.writeValue(dir.resolve(runId + ".json").toFile(), report);
       Files.writeString(dir.resolve(runId + ".md"),
           "# HARNESS_ERROR\n\n- runId: " + runId + "\n- failedStage: " + stage + "\n- error: " + error + "\n",
           StandardCharsets.UTF_8);

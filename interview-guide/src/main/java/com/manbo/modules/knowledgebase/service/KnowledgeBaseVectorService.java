@@ -19,6 +19,8 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -34,6 +36,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 public class KnowledgeBaseVectorService {
+
+    private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
     /**
      * 阿里云 DashScope Embedding API 批量大小限制
@@ -447,8 +451,8 @@ public class KnowledgeBaseVectorService {
         config.put("punctuationMarks", vectorProperties.getPunctuationMarks());
         config.put("strategyVersion", vectorProperties.getStrategyVersion());
         try {
-            return new tools.jackson.databind.ObjectMapper().writeValueAsString(config);
-        } catch (tools.jackson.core.JacksonException e) {
+            return JSON_MAPPER.writeValueAsString(config);
+        } catch (JacksonException e) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "向量化配置快照序列化失败");
         }
     }

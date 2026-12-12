@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Objects;
@@ -36,7 +36,7 @@ public class ResumePersistenceService {
 
     private final ResumeRepository resumeRepository;
     private final ResumeAnalysisRepository analysisRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final ResumeMapper resumeMapper;
     private final FileHashService fileHashService;
     private final ResourceOwnershipGuard ownershipGuard;
@@ -125,8 +125,8 @@ public class ResumePersistenceService {
             entity.setResume(resume);
 
             // JSON 字段需要手动序列化
-            entity.setStrengthsJson(objectMapper.writeValueAsString(analysis.strengths()));
-            entity.setSuggestionsJson(objectMapper.writeValueAsString(analysis.suggestions()));
+            entity.setStrengthsJson(jsonMapper.writeValueAsString(analysis.strengths()));
+            entity.setSuggestionsJson(jsonMapper.writeValueAsString(analysis.suggestions()));
 
             ResumeAnalysis saved = analysisRepository.save(entity);
             log.info("简历评测结果已保存: analysisId={}, resumeId={}, score={}",
@@ -199,13 +199,13 @@ public class ResumePersistenceService {
      */
     public ResumeAnalysisResponse entityToDTO(ResumeAnalysis entity) {
         try {
-            List<String> strengths = objectMapper.readValue(
+            List<String> strengths = jsonMapper.readValue(
                 entity.getStrengthsJson() != null ? entity.getStrengthsJson() : "[]",
                     new TypeReference<>() {
                     }
             );
             
-            List<ResumeAnalysisResponse.Suggestion> suggestions = objectMapper.readValue(
+            List<ResumeAnalysisResponse.Suggestion> suggestions = jsonMapper.readValue(
                 entity.getSuggestionsJson() != null ? entity.getSuggestionsJson() : "[]",
                     new TypeReference<>() {
                     }

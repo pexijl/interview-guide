@@ -8,7 +8,7 @@ import org.springframework.ai.document.Document;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.Array;
 import java.util.LinkedHashMap;
@@ -26,7 +26,7 @@ import java.util.Objects;
 public class VectorRepository {
 
     private final JdbcTemplate jdbcTemplate;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     /**
      * 删除指定知识库的所有向量数据
@@ -179,7 +179,7 @@ public class VectorRepository {
             return new LinkedHashMap<>();
         }
         try {
-            return objectMapper.readValue(json, new TypeReference<LinkedHashMap<String, Object>>() {
+            return jsonMapper.readValue(json, new TypeReference<LinkedHashMap<String, Object>>() {
             });
         } catch (Exception e) {
             return new LinkedHashMap<>();

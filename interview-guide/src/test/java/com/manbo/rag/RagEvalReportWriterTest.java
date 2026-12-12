@@ -3,7 +3,7 @@ package com.manbo.rag;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -36,7 +36,8 @@ class RagEvalReportWriterTest {
     assertThat(Files.readString(directory.resolve("test-run.md")))
         .contains("evaluatorVersion: evidence-rank-v2", "generationSamples: 18",
             "rewriteChangedSamples: 23", "P50 不能直接相加", "tp + fn + fp + tn");
-    Map<?, ?> json = new ObjectMapper().readValue(directory.resolve("test-run.json").toFile(), Map.class);
+    Map<?, ?> json = JsonMapper.builder().build()
+        .readValue(directory.resolve("test-run.json").toFile(), Map.class);
     assertThat(json.get("evaluatorVersion")).isEqualTo("evidence-rank-v2");
     assertThat(json.get("rejection")).isEqualTo(report.get("rejection"));
   }

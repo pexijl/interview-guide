@@ -20,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Locale;
@@ -40,7 +40,7 @@ public class KnowledgeBaseQuestionService {
 
     private final KnowledgeBaseRepository knowledgeBaseRepository;
     private final KnowledgeBaseQuestionRepository questionRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
     private final QuestionGenStreamProducer questionGenStreamProducer;
     private final QuestionGenStateService questionGenStateService;
     private final ResourceOwnershipGuard ownershipGuard;
@@ -252,7 +252,7 @@ public class KnowledgeBaseQuestionService {
             return List.of();
         }
         try {
-            return objectMapper.readValue(value, STRING_LIST_TYPE);
+            return jsonMapper.readValue(value, STRING_LIST_TYPE);
         } catch (JacksonException e) {
             log.warn("解析题目字符串列表失败: {}", e.getMessage());
             return List.of();
@@ -264,7 +264,7 @@ public class KnowledgeBaseQuestionService {
             return List.of();
         }
         try {
-            return objectMapper.readValue(value, FOLLOW_UP_LIST_TYPE);
+            return jsonMapper.readValue(value, FOLLOW_UP_LIST_TYPE);
         } catch (JacksonException e) {
             log.warn("解析追问列表失败: {}", e.getMessage());
             return List.of();
@@ -277,7 +277,7 @@ public class KnowledgeBaseQuestionService {
                     .filter(value -> value != null && !value.isBlank())
                     .map(String::trim)
                     .toList();
-            return objectMapper.writeValueAsString(sanitized);
+            return jsonMapper.writeValueAsString(sanitized);
         } catch (JacksonException e) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "序列化题目列表字段失败", e);
         }
@@ -297,7 +297,7 @@ public class KnowledgeBaseQuestionService {
                             trimToNull(value.scoringRubric())
                     ))
                     .toList();
-            return objectMapper.writeValueAsString(sanitized);
+            return jsonMapper.writeValueAsString(sanitized);
         } catch (JacksonException e) {
             throw new BusinessException(ErrorCode.INTERNAL_ERROR, "序列化追问字段失败", e);
         }

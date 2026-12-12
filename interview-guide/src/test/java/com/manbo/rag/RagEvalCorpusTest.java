@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RagEvalCorpusTest {
 
     private static final int MAX_TOP_K = 20;
-    private final JsonMapper jsonMapper = new JsonMapper();
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final TextSplitter splitter = new KnowledgeBaseVectorProperties().createTextSplitter();
 
     private List<RagEvalSample> samples() throws IOException {

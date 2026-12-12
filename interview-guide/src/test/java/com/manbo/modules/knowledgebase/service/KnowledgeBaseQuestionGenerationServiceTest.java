@@ -25,7 +25,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.ai.document.Document;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.util.ReflectionTestUtils;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +47,7 @@ class KnowledgeBaseQuestionGenerationServiceTest {
     private static final String Q3 = "规则约束 条件 边界 例外 限制";
     private static final String Q4 = "典型案例 常见问题 应用场景 最佳实践";
     private static final String TRUNCATE_SUFFIX = "\n...(知识库片段过长，已截断)";
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final PromptSanitizer promptSanitizer = new PromptSanitizer();
     @Mock
     private KnowledgeBaseRepository knowledgeBaseRepository;
@@ -106,7 +106,7 @@ class KnowledgeBaseQuestionGenerationServiceTest {
 
         service = new KnowledgeBaseQuestionGenerationService(
                 knowledgeBaseRepository, questionRepository, vectorService, aiGatewayService,
-                promptSanitizer, stateService, objectMapper);
+                promptSanitizer, stateService, jsonMapper);
         ReflectionTestUtils.setField(service, "systemPromptResource",
                 new ClassPathResource("prompts/knowledgebase-question-generation-system.st"));
         ReflectionTestUtils.setField(service, "userPromptResource",
@@ -375,8 +375,8 @@ class KnowledgeBaseQuestionGenerationServiceTest {
         assertThat(entity.getKbContentHash()).isEqualTo("hash-abc");
         assertThat(entity.getSourceContext()).isEqualTo("默认片段");
         assertThat(entity.getKeyPointsJson())
-                .isEqualTo(objectMapper.writeValueAsString(List.of("要点1", "要点2")));
-        assertThat(entity.getFollowUpsJson()).isEqualTo(objectMapper.writeValueAsString(List.of(
+                .isEqualTo(jsonMapper.writeValueAsString(List.of("要点1", "要点2")));
+        assertThat(entity.getFollowUpsJson()).isEqualTo(jsonMapper.writeValueAsString(List.of(
                 new KnowledgeBaseQuestionFollowUpDTO("追问一", "追问答案", List.of("k1"), "追问评分"))));
 
         verify(stateService).replaceQuestionsAndComplete(eq(KB_ID), eq(TASK_ID), anyList(), eq(0));
@@ -441,7 +441,7 @@ class KnowledgeBaseQuestionGenerationServiceTest {
         service.executeGeneration(KB_ID, TASK_ID, config("mid", 3, 1, 3));
 
         KnowledgeBaseQuestion entity = capturedQuestions().get(0);
-        assertThat(entity.getFollowUpsJson()).isEqualTo(objectMapper.writeValueAsString(List.of(
+        assertThat(entity.getFollowUpsJson()).isEqualTo(jsonMapper.writeValueAsString(List.of(
                 new KnowledgeBaseQuestionFollowUpDTO("追问一", null, List.of(), null))));
         assertThat(entity.getType()).isNull();
         assertThat(entity.getKeyPointsJson()).isEqualTo("[]");

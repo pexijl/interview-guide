@@ -26,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.ByteArrayOutputStream;
 import java.time.format.DateTimeFormatter;
@@ -47,7 +47,7 @@ public class PdfExportService {
     private static final DeviceRgb SECTION_COLOR = new DeviceRgb(52, 73, 94);
     private static final String QUESTIONS_DESTINATION = "interview-questions";
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     /**
      * 使用中文字体，并为其缺少的带圈编号等字符提供内嵌回退字体。
@@ -229,7 +229,7 @@ public class PdfExportService {
         // 优势
         if (session.getStrengthsJson() != null) {
             try {
-                List<String> strengths = objectMapper.readValue(session.getStrengthsJson(),
+                List<String> strengths = jsonMapper.readValue(session.getStrengthsJson(),
                         new TypeReference<>() {
                         });
                 if (!strengths.isEmpty()) {
@@ -247,7 +247,7 @@ public class PdfExportService {
         // 改进建议
         if (session.getImprovementsJson() != null) {
             try {
-                List<String> improvements = objectMapper.readValue(session.getImprovementsJson(),
+                List<String> improvements = jsonMapper.readValue(session.getImprovementsJson(),
                         new TypeReference<>() {
                         });
                 if (!improvements.isEmpty()) {

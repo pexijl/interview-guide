@@ -12,7 +12,6 @@ import com.manbo.modules.knowledgebase.mapper.RagChatMapper;
 import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.RagChatMessage;
 import com.manbo.modules.knowledgebase.model.RagChatSession;
-import com.manbo.modules.knowledgebase.repository.KnowledgeBaseRepository;
 import com.manbo.modules.knowledgebase.repository.RagChatMessageRepository;
 import com.manbo.modules.knowledgebase.repository.RagChatSessionRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +22,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.util.*;
@@ -41,7 +40,6 @@ public class RagChatSessionService {
     private static final Duration SESSION_STREAM_LOCK_TTL = Duration.ofMinutes(5);
     private final RagChatSessionRepository sessionRepository;
     private final RagChatMessageRepository messageRepository;
-    private final KnowledgeBaseRepository knowledgeBaseRepository;
     private final RagChatMapper ragChatMapper;
     private final KnowledgeBaseMapper knowledgeBaseMapper;
     private final KnowledgeBaseQueryProperties queryProperties;
@@ -49,7 +47,7 @@ public class RagChatSessionService {
     private final KnowledgeBaseListService kbListService;
     private final RedisService redisService;
     private final KnowledgeBaseVectorService vectorService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     /**
      * 创建新会话
@@ -208,7 +206,7 @@ public class RagChatSessionService {
         message.setCompleted(message.getStatus() == RagChatMessage.MessageStatus.COMPLETED);
         if (sources != null && !sources.isEmpty()) {
             try {
-                message.setSourcesJson(objectMapper.writeValueAsString(sources));
+                message.setSourcesJson(jsonMapper.writeValueAsString(sources));
             } catch (Exception e) {
                 log.warn("序列化引用来源失败: messageId={}", messageId, e);
             }

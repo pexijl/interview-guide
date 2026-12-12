@@ -11,7 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.Serializable;
 import java.time.Duration;
@@ -40,7 +40,7 @@ public class InterviewSessionCache {
      */
     private static final Duration SESSION_TTL = Duration.ofHours(24);
     private final RedisService redisService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper jsonMapper;
 
     /**
      * 保存会话到缓存
@@ -52,7 +52,7 @@ public class InterviewSessionCache {
         String key = buildSessionKey(sessionId);
         CachedSession cachedSession = new CachedSession(
                 sessionId, userId, resumeText, resumeId, knowledgeBaseId, interviewCategory,
-                questions, currentIndex, status, objectMapper
+                questions, currentIndex, status, jsonMapper
         );
 
         redisService.set(key, cachedSession, SESSION_TTL);
@@ -114,7 +114,7 @@ public class InterviewSessionCache {
     public void updateQuestions(String sessionId, List<InterviewQuestionDTO> questions) {
         getSession(sessionId).ifPresent(session -> {
             try {
-                session.setQuestionsJson(objectMapper.writeValueAsString(questions));
+                session.setQuestionsJson(jsonMapper.writeValueAsString(questions));
                 String key = buildSessionKey(sessionId);
                 redisService.set(key, session, SESSION_TTL);
                 log.debug("更新会话问题: sessionId={}", sessionId);
@@ -228,7 +228,7 @@ public class InterviewSessionCache {
                 Long knowledgeBaseId,
                 String interviewCategory,
                 List<InterviewQuestionDTO> questions, int currentIndex,
-                SessionStatus status, ObjectMapper objectMapper) {
+                SessionStatus status, JsonMapper jsonMapper) {
             this.sessionId = sessionId;
             this.userId = userId;
             this.resumeText = resumeText;
@@ -238,15 +238,15 @@ public class InterviewSessionCache {
             this.currentIndex = currentIndex;
             this.status = status;
             try {
-                this.questionsJson = objectMapper.writeValueAsString(questions);
+                this.questionsJson = jsonMapper.writeValueAsString(questions);
             } catch (JacksonException e) {
                 throw new BusinessException(ErrorCode.INTERNAL_ERROR, "序列化问题列表失败", e);
             }
         }
 
-        public List<InterviewQuestionDTO> getQuestions(ObjectMapper objectMapper) {
+        public List<InterviewQuestionDTO> getQuestions(JsonMapper jsonMapper) {
             try {
-                return objectMapper.readValue(questionsJson, new TypeReference<>() {
+                return jsonMapper.readValue(questionsJson, new TypeReference<>() {
                 });
             } catch (JacksonException e) {
                 throw new BusinessException(ErrorCode.INTERNAL_ERROR, "反序列化问题列表失败");

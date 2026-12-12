@@ -5,10 +5,13 @@ import com.manbo.modules.knowledgebase.dto.RagChatDTO.MessageDTO;
 import com.manbo.modules.knowledgebase.dto.RagChatDTO.SessionDTO;
 import com.manbo.modules.knowledgebase.dto.RagChatDTO.SessionDetailDTO;
 import com.manbo.modules.knowledgebase.dto.RagChatDTO.SessionListItemDTO;
+import com.manbo.modules.knowledgebase.dto.RagSourceCitation;
 import com.manbo.modules.knowledgebase.model.KnowledgeBase;
 import com.manbo.modules.knowledgebase.model.RagChatMessage;
 import com.manbo.modules.knowledgebase.model.RagChatSession;
 import org.mapstruct.*;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Collection;
 import java.util.List;
@@ -23,6 +26,11 @@ import java.util.List;
         uses = KnowledgeBaseMapper.class
 )
 public interface RagChatMapper {
+
+    JsonMapper JSON_MAPPER = JsonMapper.builder().build();
+
+    TypeReference<List<RagSourceCitation>> SOURCE_LIST_TYPE = new TypeReference<>() {
+    };
 
     /**
      * 将会话实体转换为会话DTO
@@ -82,15 +90,13 @@ public interface RagChatMapper {
      * 解析持久化的结构化引用来源 JSON
      */
     @Named("parseSources")
-    default List<com.manbo.modules.knowledgebase.dto.RagSourceCitation> parseSources(String sourcesJson) {
+    default List<RagSourceCitation> parseSources(String sourcesJson) {
         if (sourcesJson == null || sourcesJson.isBlank()) {
             return List.of();
         }
+
         try {
-            return new tools.jackson.databind.ObjectMapper().readValue(
-                    sourcesJson,
-                    new tools.jackson.core.type.TypeReference<List<com.manbo.modules.knowledgebase.dto.RagSourceCitation>>() {
-                    });
+            return JSON_MAPPER.readValue(sourcesJson, SOURCE_LIST_TYPE);
         } catch (Exception e) {
             return List.of();
         }
