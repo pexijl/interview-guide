@@ -11,6 +11,7 @@ import {
     Plus,
     Search,
     Server,
+    Sparkles,
     Star,
     Trash2,
     X,
@@ -37,6 +38,7 @@ import {
 } from '../../pages/modelSettings';
 import {Badge, Button, Modal, Switch, useToast} from '../ui';
 import {ModelFormModal} from './ModelFormModal';
+import {ModelDiscoveryModal} from './ModelDiscoveryModal';
 
 interface ProviderWorkspacePanelProps {
     providers: ProviderConfigDTO[];
@@ -51,6 +53,8 @@ interface ProviderWorkspacePanelProps {
     onEditProvider: (provider: ProviderConfigDTO) => void;
     onActivateModel: (type: AiModelType, modelId: number) => void;
     onChanged: () => void;
+    autoOpenDiscoveryForId?: number | null;
+    onAutoOpenDiscoveryHandled?: () => void;
 }
 
 const SCOPE_TABS: { value: ProviderScopeFilter; label: string }[] = [
@@ -90,6 +94,8 @@ export function ProviderWorkspacePanel({
                                            onEditProvider,
                                            onActivateModel,
                                            onChanged,
+                                           autoOpenDiscoveryForId = null,
+                                           onAutoOpenDiscoveryHandled,
                                        }: ProviderWorkspacePanelProps) {
     const toast = useToast();
 
@@ -113,6 +119,14 @@ export function ProviderWorkspacePanel({
     const [deletingProvider, setDeletingProvider] = useState<ProviderConfigDTO | null>(null);
     const [deletingProviderBusy, setDeletingProviderBusy] = useState(false);
     const [modelFormOpen, setModelFormOpen] = useState(false);
+    const [discoveryModalOpen, setDiscoveryModalOpen] = useState(false);
+
+    useEffect(() => {
+        if (autoOpenDiscoveryForId != null && selectedProviderId === autoOpenDiscoveryForId) {
+            setDiscoveryModalOpen(true);
+            onAutoOpenDiscoveryHandled?.();
+        }
+    }, [autoOpenDiscoveryForId, selectedProviderId, onAutoOpenDiscoveryHandled]);
     const [editingModel, setEditingModel] = useState<AiModelDTO | null>(null);
     const [deletingModel, setDeletingModel] = useState<AiModelDTO | null>(null);
     const [deletingModelBusy, setDeletingModelBusy] = useState(false);
@@ -721,16 +735,26 @@ export function ProviderWorkspacePanel({
                                     )}
 
                                     {writable && (
-                                        <Button
-                                            size="sm"
-                                            onClick={() => {
-                                                setEditingModel(null);
-                                                setModelFormOpen(true);
-                                            }}
-                                        >
-                                            <Plus className="w-3.5 h-3.5"/>
-                                            新增模型
-                                        </Button>
+                                        <div className="flex items-center gap-2">
+                                            <Button
+                                                size="sm"
+                                                onClick={() => setDiscoveryModalOpen(true)}
+                                            >
+                                                <Sparkles className="w-3.5 h-3.5"/>
+                                                获取模型
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                onClick={() => {
+                                                    setEditingModel(null);
+                                                    setModelFormOpen(true);
+                                                }}
+                                            >
+                                                <Plus className="w-3.5 h-3.5"/>
+                                                手动添加
+                                            </Button>
+                                        </div>
                                     )}
                                 </div>
                             </div>
@@ -751,16 +775,26 @@ export function ProviderWorkspacePanel({
                                             : '该系统供应商暂未开放模型条目。'}
                                     </p>
                                     {writable && (
-                                        <Button
-                                            size="sm"
-                                            onClick={() => {
-                                                setEditingModel(null);
-                                                setModelFormOpen(true);
-                                            }}
-                                        >
-                                            <Plus className="w-3.5 h-3.5"/>
-                                            添加第一个模型
-                                        </Button>
+                                        <div className="flex items-center justify-center gap-2 flex-wrap">
+                                            <Button
+                                                size="sm"
+                                                onClick={() => setDiscoveryModalOpen(true)}
+                                            >
+                                                <Sparkles className="w-3.5 h-3.5"/>
+                                                一键获取模型列表
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="secondary"
+                                                onClick={() => {
+                                                    setEditingModel(null);
+                                                    setModelFormOpen(true);
+                                                }}
+                                            >
+                                                <Plus className="w-3.5 h-3.5"/>
+                                                手动添加模型
+                                            </Button>
+                                        </div>
                                     )}
                                 </div>
                             ) : filteredModels.length === 0 ? (
@@ -949,6 +983,23 @@ export function ProviderWorkspacePanel({
                     onSaved={() => {
                         void loadModels(activeProvider.id);
                         onChanged();
+                    }}
+                />
+            )}
+
+            {/* 远程/预置模型发现与批量导入弹窗 */}
+            {activeProvider && (
+                <ModelDiscoveryModal
+                    open={discoveryModalOpen}
+                    provider={activeProvider}
+                    onClose={() => setDiscoveryModalOpen(false)}
+                    onImported={() => {
+                        void loadModels(activeProvider.id);
+                        onChanged();
+                    }}
+                    onFallbackManualAdd={() => {
+                        setEditingModel(null);
+                        setModelFormOpen(true);
                     }}
                 />
             )}

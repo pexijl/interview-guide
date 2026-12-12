@@ -4,11 +4,15 @@ import type {
     AiModelType,
     AiScope,
     AvailableProviderModelsDTO,
+    BatchCreateModelsRequest,
+    BatchCreateModelsResultDTO,
     CreateAiModelRequest,
     CreateProviderConfigRequest,
     ProtocolDescriptor,
     ProviderConfigDTO,
+    ProviderPresetDTO,
     ProviderTestResult,
+    RemoteModelDiscoveryDTO,
     SwitchActiveModelRequest,
     UpdateAiModelRequest,
     UpdateProviderConfigRequest,
@@ -18,6 +22,8 @@ import type {
 export const aiConfigApi = {
     // ==================== 协议元数据与用户偏好（5 个） ====================
     listProtocols: () => request.get<ProtocolDescriptor[]>('/api/ai/protocols'),
+
+    listProviderPresets: () => request.get<ProviderPresetDTO[]>('/api/ai/provider-presets'),
 
     listAvailableModels: (modelType: AiModelType = 'CHAT', scene = 'DEFAULT') =>
         request.get<AvailableProviderModelsDTO[]>('/api/ai/models/available', {
@@ -70,6 +76,12 @@ export const aiConfigApi = {
     // ==================== 模型目录管理（7 个，含管理员默认） ====================
     listModelsByProvider: (providerId: number) =>
         request.get<AiModelDTO[]>(`/api/ai/providers/${providerId}/models`),
+
+    discoverRemoteModels: (providerId: number) =>
+        request.get<RemoteModelDiscoveryDTO>(`/api/ai/providers/${providerId}/remote-models`),
+
+    batchCreateModels: (providerId: number, data: BatchCreateModelsRequest) =>
+        request.post<BatchCreateModelsResultDTO>(`/api/ai/providers/${providerId}/models/batch`, data),
 
     getModel: (id: number) => request.get<AiModelDTO>(`/api/ai/models/${id}`),
 

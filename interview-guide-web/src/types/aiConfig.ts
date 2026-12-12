@@ -64,15 +64,19 @@ export interface ProviderConfigDTO {
     updatedAt: string;
 }
 
+export type ProviderApiStyle = 'OPENAI_COMPATIBLE' | 'ANTHROPIC_COMPATIBLE' | 'OLLAMA_NATIVE';
+
 export interface CreateProviderConfigRequest {
     scope?: AiScope;
+    presetId?: string;
+    apiStyle?: ProviderApiStyle;
     providerCode?: string;
-    displayName: string;
-    vendorType: AiVendorType;
-    baseUrl: string;
+    displayName?: string;
+    vendorType?: AiVendorType;
+    baseUrl?: string;
     apiKey?: string;
-    defaultProtocol: string;
-    supportedProtocols: string[];
+    defaultProtocol?: string;
+    supportedProtocols?: string[];
     protocolConfigs?: Record<string, ProtocolEndpointConfig>;
     extraHeaders?: Record<string, string>;
     extraConfig?: Record<string, unknown>;
@@ -193,4 +197,71 @@ export interface ProviderTestResult {
     success: boolean;
     message: string;
     model: string | null;
+}
+
+export interface PresetModelItem {
+    modelName: string;
+    displayName: string;
+    modelType: AiModelType;
+    apiProtocol: string | null;
+    contextWindow: number | null;
+    maxOutputTokens: number | null;
+    defaultParams: Record<string, unknown> | null;
+}
+
+export interface ProviderPresetDTO {
+    presetId: string;
+    official: boolean;
+    vendorType: AiVendorType;
+    displayName: string;
+    description: string;
+    defaultBaseUrl: string;
+    defaultProtocol: string;
+    supportedProtocols: string[];
+    apiKeyRequired: boolean;
+    systemOnly: boolean;
+    supportsRemoteDiscovery: boolean;
+    presetModels: PresetModelItem[];
+}
+
+export interface DiscoveredModelItem {
+    modelName: string;
+    displayName: string;
+    group: string;
+    modelType: AiModelType;
+    apiProtocol: string | null;
+    contextWindow: number | null;
+    maxOutputTokens: number | null;
+    defaultParams: Record<string, unknown> | null;
+    alreadyAdded: boolean;
+    selectable: boolean;
+    disabledReason: string | null;
+}
+
+export interface RemoteModelDiscoveryDTO {
+    providerId: number;
+    source: 'REMOTE' | 'PRESET' | 'FALLBACK_PRESET' | 'FAILED';
+    notice: string | null;
+    models: DiscoveredModelItem[];
+}
+
+export interface BatchCreateModelItem {
+    modelName: string;
+    displayName?: string;
+    modelType: AiModelType;
+    apiProtocol?: string | null;
+    contextWindow?: number | null;
+    maxOutputTokens?: number | null;
+    capabilities?: Record<string, unknown>;
+    defaultParams?: Record<string, unknown>;
+}
+
+export interface BatchCreateModelsRequest {
+    models: BatchCreateModelItem[];
+}
+
+export interface BatchCreateModelsResultDTO {
+    created: AiModelDTO[];
+    createdCount: number;
+    skippedCount: number;
 }

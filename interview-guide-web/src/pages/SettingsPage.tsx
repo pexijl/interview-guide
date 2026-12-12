@@ -8,6 +8,7 @@ import type {
     AvailableProviderModelsDTO,
     ProtocolDescriptor,
     ProviderConfigDTO,
+    ProviderPresetDTO,
     UserAiPreferenceDTO,
 } from '../types/aiConfig';
 import {Badge, Button, useToast} from '../components/ui';
@@ -46,6 +47,7 @@ export default function SettingsPage() {
     const toast = useToast();
 
     const [protocols, setProtocols] = useState<ProtocolDescriptor[]>([]);
+    const [presets, setPresets] = useState<ProviderPresetDTO[]>([]);
     const [providers, setProviders] = useState<ProviderConfigDTO[]>([]);
     const [availableByType, setAvailableByType] = useState<AvailableModelsMap>(EMPTY_AVAILABLE_MAP);
     const [preferences, setPreferences] = useState<UserAiPreferenceDTO[]>([]);
@@ -57,12 +59,14 @@ export default function SettingsPage() {
     const [pickerCapability, setPickerCapability] = useState<CapabilityDescriptor | null>(null);
     const [providerModalOpen, setProviderModalOpen] = useState(false);
     const [editingProvider, setEditingProvider] = useState<ProviderConfigDTO | null>(null);
+    const [autoOpenDiscoveryForId, setAutoOpenDiscoveryForId] = useState<number | null>(null);
 
     const loadAllData = useCallback(async (isInitial = false) => {
         if (isInitial) setInitialLoading(true);
         try {
             const [
                 protocolList,
+                presetList,
                 providerList,
                 chatGroups,
                 embeddingGroups,
@@ -71,6 +75,7 @@ export default function SettingsPage() {
                 myPrefs,
             ] = await Promise.all([
                 aiConfigApi.listProtocols(),
+                aiConfigApi.listProviderPresets(),
                 aiConfigApi.listProviders(isAdmin ? undefined : 'USER'),
                 aiConfigApi.listAvailableModels('CHAT', 'DEFAULT'),
                 isAdmin ? aiConfigApi.listAvailableModels('EMBEDDING', 'DEFAULT') : Promise.resolve([]),
@@ -85,6 +90,7 @@ export default function SettingsPage() {
                 : providerList.filter((p) => p.scope === 'USER');
 
             setProtocols(protocolList);
+            setPresets(presetList);
             setProviders(scopedProviders);
             setAvailableByType({
                 ...EMPTY_AVAILABLE_MAP,
@@ -432,6 +438,8 @@ export default function SettingsPage() {
                     }}
                     onActivateModel={(type, modelId) => void handleSwitchModel(type, modelId)}
                     onChanged={() => void loadAllData(false)}
+                    autoOpenDiscoveryForId={autoOpenDiscoveryForId}
+                    onAutoOpenDiscoveryHandled={() => setAutoOpenDiscoveryForId(null)}
                 />
             </section>
 
@@ -461,10 +469,19 @@ export default function SettingsPage() {
             <ProviderFormModal
                 open={providerModalOpen}
                 provider={editingProvider}
+                presets={presets}
                 protocols={protocols}
                 isAdmin={isAdmin}
                 onClose={() => setProviderModalOpen(false)}
-                onSaved={() => void loadAllData(false)}
+                onSaved={(saved, options) => {
+                    if (saved) {
+                        setSelectedProviderId(saved.id);
+                        if (options?.openModelDiscovery) {
+                            setAutoOpenDiscoveryForId(saved.id);
+                        }
+                    }
+                    void loadAllData(false);
+                }}
             />
         </div>
     );
