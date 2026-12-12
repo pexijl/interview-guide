@@ -4,10 +4,7 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.infrastructure.ai.model.AiScope;
-import com.manbo.modules.aiprovider.dto.AiModelDTO;
-import com.manbo.modules.aiprovider.dto.AvailableProviderModelsDTO;
-import com.manbo.modules.aiprovider.dto.CreateAiModelRequest;
-import com.manbo.modules.aiprovider.dto.UpdateAiModelRequest;
+import com.manbo.modules.aiprovider.dto.*;
 import com.manbo.modules.aiprovider.model.AiModel;
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
 import com.manbo.modules.aiprovider.model.UserAiPreference;
@@ -180,6 +177,66 @@ public class AiModelConfigService {
         log.info("创建 AI 模型成功: id={}, providerId={}, modelName={}, type={}",
                 saved.getId(), saved.getProviderId(), saved.getModelName(), saved.getModelType());
         return toDTO(saved, provider);
+    }
+
+    @Transactional
+    public BatchCreateModelsResultDTO batchCreateModels(Long providerId, BatchCreateModelsRequest request) {
+        AiProviderConfig provider = getProviderOrThrow(providerId);
+        validator.validateWritable(provider.getScope(), provider.getOwnerUserId(),
+                currentUserContext.currentUserId(), currentUserContext.isAdmin());
+
+        List<AiModelDTO> created = new ArrayList<>();
+        int skipped = 0;
+
+        for (BatchCreateModelsRequest.Item item : request.models()) {
+            String modelName = trimOrNull(item.modelName());
+            if (modelName == null) {
+                skipped++;
+                continue;
+            }
+            String apiProtocol = trimOrNull(item.apiProtocol());
+            if (modelRepository.existsDuplicateModel(provider.getId(), modelName, apiProtocol, null)) {
+                skipped++;
+                continue;
+            }
+
+            String displayName = trimOrNull(item.displayName());
+            Map<String, Object> defaultParams = item.defaultParams() != null
+                    ? new LinkedHashMap<>(item.defaultParams())
+                    : new LinkedHashMap<>();
+            if (item.modelType() == AiModelType.EMBEDDING && !defaultParams.containsKey("dimensions")) {
+                defaultParams.put("dimensions", validator.expectedEmbeddingDimensions());
+            }
+
+            AiModel entity = AiModel.builder()
+                    .providerId(provider.getId())
+                    .scope(provider.getScope())
+                    .ownerUserId(provider.getOwnerUserId())
+                    .modelName(modelName)
+                    .displayName(displayName != null ? displayName : modelName)
+                    .modelType(item.modelType())
+                    .apiProtocol(apiProtocol)
+                    .contextWindow(item.contextWindow())
+                    .maxOutputTokens(item.maxOutputTokens())
+                    .capabilities(item.capabilities() != null ? new LinkedHashMap<>(item.capabilities()) : new LinkedHashMap<>())
+                    .defaultParams(defaultParams)
+                    .enabled(true)
+                    .defaultModel(false)
+                    .priority(100)
+                    .build();
+
+            validator.validateModelConfig(provider, entity);
+            AiModel saved = modelRepository.save(entity);
+            created.add(toDTO(saved, provider));
+        }
+
+        log.info("批量导入 AI 模型完成: providerId={}, created={}, skipped={}",
+                providerId, created.size(), skipped);
+        return BatchCreateModelsResultDTO.builder()
+                .created(created)
+                .createdCount(created.size())
+                .skippedCount(skipped)
+                .build();
     }
 
     @Transactional

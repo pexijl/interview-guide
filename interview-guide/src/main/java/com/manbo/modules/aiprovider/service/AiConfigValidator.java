@@ -491,6 +491,15 @@ public class AiConfigValidator {
         return protocolRegistry.getRequired(protocol.trim());
     }
 
+    /**
+     * 获取当前系统配置的全局 Embedding 期望维度（批量导入向量模型时自动补齐）。
+     */
+    public Integer expectedEmbeddingDimensions() {
+        return aiProviderProperties != null && aiProviderProperties.getEmbeddingDimensions() != null
+                ? aiProviderProperties.getEmbeddingDimensions()
+                : 1024;
+    }
+
     private void validateEmbeddingDimensions(Map<String, Object> defaultParams) {
         if (defaultParams == null || !defaultParams.containsKey("dimensions")) {
             throw new BusinessException(ErrorCode.BAD_REQUEST,

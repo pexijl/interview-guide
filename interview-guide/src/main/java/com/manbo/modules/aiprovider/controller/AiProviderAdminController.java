@@ -6,6 +6,7 @@ import com.manbo.infrastructure.ai.model.AiScope;
 import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.modules.aiprovider.dto.*;
 import com.manbo.modules.aiprovider.service.AiModelConfigService;
+import com.manbo.modules.aiprovider.service.AiModelDiscoveryService;
 import com.manbo.modules.aiprovider.service.AiProviderConfigService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ public class AiProviderAdminController {
 
     private final AiProviderConfigService providerConfigService;
     private final AiModelConfigService modelConfigService;
+    private final AiModelDiscoveryService modelDiscoveryService;
 
     // ==================== 供应商配置（ai_provider_configs） ====================
 
@@ -102,6 +104,20 @@ public class AiProviderAdminController {
     @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 30)
     public Result<List<AiModelDTO>> listModelsByProvider(@PathVariable Long providerId) {
         return Result.success(modelConfigService.listModelsByProvider(providerId));
+    }
+
+    @GetMapping("/providers/{providerId}/remote-models")
+    @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 10)
+    public Result<RemoteModelDiscoveryDTO> discoverRemoteModels(@PathVariable Long providerId) {
+        return Result.success(modelDiscoveryService.discoverModels(providerId));
+    }
+
+    @PostMapping("/providers/{providerId}/models/batch")
+    @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 5)
+    public Result<BatchCreateModelsResultDTO> batchCreateModels(
+            @PathVariable Long providerId,
+            @RequestBody @Valid BatchCreateModelsRequest request) {
+        return Result.success(modelConfigService.batchCreateModels(providerId, request));
     }
 
     @GetMapping("/models/{id}")

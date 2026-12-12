@@ -10,6 +10,7 @@ import com.manbo.infrastructure.ai.runtime.ResolvedAiConfig;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
 import com.manbo.modules.aiprovider.dto.CreateProviderConfigRequest;
 import com.manbo.modules.aiprovider.dto.ProviderConfigDTO;
+import com.manbo.modules.aiprovider.dto.ProviderPresetDTO;
 import com.manbo.modules.aiprovider.dto.UpdateProviderConfigRequest;
 import com.manbo.modules.aiprovider.model.AiModel;
 import com.manbo.modules.aiprovider.model.AiProviderConfig;
@@ -54,6 +55,7 @@ public class AiProviderConfigService {
     private final AiClientFactory aiClientFactory;
     private final TransactionTemplate transactionTemplate;
     private final ProviderCodeGenerator providerCodeGenerator;
+    private final ProviderPresetRegistry presetRegistry;
 
     // ==================== 查询（零解密） ====================
 
@@ -98,6 +100,45 @@ public class AiProviderConfigService {
         validator.validateScopeAndOwner(scope, ownerUserId);
         validator.validateWritable(scope, ownerUserId, currentUserContext.currentUserId(), currentUserContext.isAdmin());
 
+        ProviderPresetDTO preset = resolvePresetIfPresent(request.presetId());
+        boolean isOfficialPreset = preset != null && preset.official();
+        if (isOfficialPreset && preset.systemOnly() && scope != AiScope.SYSTEM) {
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "供应商预设 '" + preset.displayName() + "' 仅允许在 SYSTEM 作用域配置");
+        }
+
+        // 1. 解析厂商、协议、地址与默认展示名（官方预设由后端权威决定协议与默认名称）
+        AiVendorType vendorType = isOfficialPreset
+                ? preset.vendorType()
+                : (request.vendorType() != null ? request.vendorType() : AiVendorType.CUSTOM);
+
+        List<String> normalizedProtocols;
+        String defaultProtocol;
+        if (isOfficialPreset) {
+            normalizedProtocols = new ArrayList<>(preset.supportedProtocols());
+            defaultProtocol = preset.defaultProtocol();
+        } else if (request.supportedProtocols() != null && !request.supportedProtocols().isEmpty()) {
+            normalizedProtocols = normalizeProtocols(request.supportedProtocols());
+            String requestedDefaultProtocol = trimOrNull(request.defaultProtocol());
+            defaultProtocol = requestedDefaultProtocol != null
+                    ? requestedDefaultProtocol
+                    : (normalizedProtocols.isEmpty() ? null : normalizedProtocols.getFirst());
+        } else {
+            normalizedProtocols = new ArrayList<>(
+                    presetRegistry.resolveProtocolsByApiStyle(request.apiStyle(), scope == AiScope.SYSTEM));
+            defaultProtocol = normalizedProtocols.getFirst();
+        }
+
+        String requestedBaseUrl = stripTrailingSlashes(request.baseUrl());
+        String baseUrl = StringUtils.hasText(requestedBaseUrl)
+                ? requestedBaseUrl
+                : (isOfficialPreset ? stripTrailingSlashes(preset.defaultBaseUrl()) : null);
+
+        String requestedDisplayName = trimOrNull(request.displayName());
+        if (!isOfficialPreset && requestedDisplayName == null) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "displayName 不能为空");
+        }
+
         String rawCode = trimOrNull(request.providerCode());
         boolean autoGenerateCode = rawCode == null;
         String explicitCode = autoGenerateCode ? null : rawCode.toLowerCase(Locale.ROOT);
@@ -105,13 +146,13 @@ public class AiProviderConfigService {
             validator.validateNewProviderCode(explicitCode);
         }
 
-        List<String> normalizedProtocols = normalizeProtocols(request.supportedProtocols());
-        String defaultProtocol = trimOrNull(request.defaultProtocol());
         String plainApiKey = trimOrNull(request.apiKey());
         String encryptedApiKey = plainApiKey != null ? cryptoService.encrypt(plainApiKey) : null;
         String apiKeyMask = ApiKeyMasker.mask(plainApiKey);
-        String displayName = trimOrNull(request.displayName());
-        String baseUrl = stripTrailingSlashes(request.baseUrl());
+        Map<String, Object> extraConfig = copyObjectMap(request.extraConfig());
+        if (preset != null) {
+            extraConfig.put("presetId", preset.presetId());
+        }
         boolean enabled = request.enabled() == null || request.enabled();
         boolean isDefault = Boolean.TRUE.equals(request.defaultProvider());
         int timeoutMs = request.timeoutMs() != null ? request.timeoutMs() : 30000;
@@ -123,7 +164,7 @@ public class AiProviderConfigService {
             try {
                 return transactionTemplate.execute(status -> {
                     String providerCode = autoGenerateCode
-                            ? generateUniqueProviderCode(scope, ownerKey, request.vendorType())
+                            ? generateUniqueProviderCode(scope, ownerKey, vendorType)
                             : explicitCode;
 
                     if (!autoGenerateCode
@@ -132,12 +173,16 @@ public class AiProviderConfigService {
                                 "供应商编码 '" + providerCode + "' 在当前作用域下已存在");
                     }
 
+                    String displayName = requestedDisplayName != null
+                            ? requestedDisplayName
+                            : resolveUniqueOfficialDisplayName(scope, ownerKey, preset.displayName());
+
                     AiProviderConfig entity = AiProviderConfig.builder()
                             .scope(scope)
                             .ownerUserId(ownerUserId)
                             .providerCode(providerCode)
                             .displayName(displayName)
-                            .vendorType(request.vendorType())
+                            .vendorType(vendorType)
                             .baseUrl(baseUrl)
                             .apiKeyEncrypted(encryptedApiKey)
                             .apiKeyMask(apiKeyMask)
@@ -145,7 +190,7 @@ public class AiProviderConfigService {
                             .supportedProtocols(new ArrayList<>(normalizedProtocols))
                             .protocolConfigs(copyProtocolConfigs(request.protocolConfigs()))
                             .extraHeaders(copyStringMap(request.extraHeaders()))
-                            .extraConfig(copyObjectMap(request.extraConfig()))
+                            .extraConfig(new LinkedHashMap<>(extraConfig))
                             .timeoutMs(timeoutMs)
                             .maxRetries(maxRetries)
                             .enabled(enabled)
@@ -161,8 +206,8 @@ public class AiProviderConfigService {
                     }
 
                     AiProviderConfig saved = providerConfigRepository.saveAndFlush(entity);
-                    log.info("创建 AI 供应商配置成功: id={}, scope={}, code={}, autoGenerated={}",
-                            saved.getId(), saved.getScope(), saved.getProviderCode(), autoGenerateCode);
+                    log.info("创建 AI 供应商配置成功: id={}, scope={}, preset={}, code={}",
+                            saved.getId(), saved.getScope(), preset != null ? preset.presetId() : "legacy", saved.getProviderCode());
                     return toDTO(saved);
                 });
             } catch (DataIntegrityViolationException e) {
@@ -173,7 +218,7 @@ public class AiProviderConfigService {
                     throw new BusinessException(ErrorCode.PROVIDER_ALREADY_EXISTS,
                             "供应商编码 '" + explicitCode + "' 在当前作用域下已存在");
                 }
-                log.warn("自动生成的供应商编码触发唯一约束冲突，准备重试: scope={}, ownerKey={}, attempt={}/{}",
+                log.warn("自动生成的供应商编码冲突，重试中: scope={}, ownerKey={}, attempt={}/{}",
                         scope, ownerKey, attempt, maxAttempts);
             }
         }
@@ -467,6 +512,34 @@ public class AiProviderConfigService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private ProviderPresetDTO resolvePresetIfPresent(String rawPresetId) {
+        String presetId = trimOrNull(rawPresetId);
+        if (presetId == null) {
+            return null;
+        }
+        return presetRegistry.findById(presetId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.BAD_REQUEST, "未知的供应商预设: " + presetId));
+    }
+
+    private String resolveUniqueOfficialDisplayName(AiScope scope, Long ownerKey, String baseName) {
+        Set<String> existingNames = new HashSet<>();
+        for (AiProviderConfig existing : providerConfigRepository.findByScopeAndOwnerKeyOrderByPriorityAscIdAsc(scope, ownerKey)) {
+            if (existing.getDisplayName() != null) {
+                existingNames.add(existing.getDisplayName().trim());
+            }
+        }
+        if (!existingNames.contains(baseName)) {
+            return baseName;
+        }
+        for (int index = 2; index < 100; index++) {
+            String candidate = baseName + " (" + index + ")";
+            if (!existingNames.contains(candidate)) {
+                return candidate;
+            }
+        }
+        return baseName + " (" + System.currentTimeMillis() % 10000 + ")";
     }
 
     private String generateUniqueProviderCode(AiScope scope, Long ownerKey, AiVendorType vendorType) {

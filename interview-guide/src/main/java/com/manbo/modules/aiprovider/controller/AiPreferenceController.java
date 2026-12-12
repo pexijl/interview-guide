@@ -2,13 +2,16 @@ package com.manbo.modules.aiprovider.controller;
 
 import com.manbo.common.annotation.RateLimit;
 import com.manbo.common.api.Result;
+import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.infrastructure.ai.protocol.AiProtocolRegistry;
 import com.manbo.infrastructure.ai.protocol.ProtocolDescriptor;
 import com.manbo.modules.aiprovider.dto.AvailableProviderModelsDTO;
+import com.manbo.modules.aiprovider.dto.ProviderPresetDTO;
 import com.manbo.modules.aiprovider.dto.SwitchActiveModelRequest;
 import com.manbo.modules.aiprovider.dto.UserAiPreferenceDTO;
-import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.modules.aiprovider.service.AiModelConfigService;
+import com.manbo.modules.aiprovider.service.CurrentUserContext;
+import com.manbo.modules.aiprovider.service.ProviderPresetRegistry;
 import com.manbo.modules.aiprovider.service.UserAiPreferenceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +30,8 @@ public class AiPreferenceController {
     private final AiProtocolRegistry protocolRegistry;
     private final AiModelConfigService modelConfigService;
     private final UserAiPreferenceService preferenceService;
+    private final ProviderPresetRegistry presetRegistry;
+    private final CurrentUserContext currentUserContext;
 
     /**
      * 获取全部已注册协议插件的自描述元数据，用于驱动前端「新增供应商/模型」动态表单。
@@ -35,6 +40,15 @@ public class AiPreferenceController {
     @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 30)
     public Result<List<ProtocolDescriptor>> listProtocols() {
         return Result.success(protocolRegistry.listDescriptors());
+    }
+
+    /**
+     * 获取官方与自定义供应商预设模板列表（普通用户自动过滤 systemOnly 预设如 Ollama）。
+     */
+    @GetMapping("/provider-presets")
+    @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 30)
+    public Result<List<ProviderPresetDTO>> listProviderPresets() {
+        return Result.success(presetRegistry.listForUser(currentUserContext.isAdmin()));
     }
 
     /**
