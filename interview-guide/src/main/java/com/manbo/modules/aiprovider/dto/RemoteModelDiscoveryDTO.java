@@ -26,7 +26,9 @@ public record RemoteModelDiscoveryDTO(
             String apiProtocol,
             Integer contextWindow,
             Integer maxOutputTokens,
+            Map<String, Object> capabilities,
             Map<String, Object> defaultParams,
+            boolean recommended,
             boolean alreadyAdded,
             boolean selectable,
             String disabledReason

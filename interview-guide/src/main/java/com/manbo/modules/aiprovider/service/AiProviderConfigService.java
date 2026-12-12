@@ -56,6 +56,7 @@ public class AiProviderConfigService {
     private final TransactionTemplate transactionTemplate;
     private final ProviderCodeGenerator providerCodeGenerator;
     private final ProviderPresetRegistry presetRegistry;
+    private final AiModelDiscoveryService modelDiscoveryService;
 
     // ==================== 查询（零解密） ====================
 
@@ -380,13 +381,18 @@ public class AiProviderConfigService {
             throw new BusinessException(ErrorCode.PROVIDER_NOT_FOUND, "供应商不存在: " + providerId);
         }
 
-        ResolvedAiConfig resolved = probeCtx.resolved();
-        // 发请求前再做一次 base_url 与作用域 SSRF 校验（防历史脏数据）
-        validator.validateBaseUrl(resolved.baseUrl(), resolved.scope(), probeCtx.supportedProtocols());
-
-        ProviderTestResult result = protocolRegistry
-                .getRequired(resolved.effectiveProtocol())
-                .testConnectivity(resolved, aiClientFactory);
+        ProviderTestResult result;
+        if (probeCtx.resolved() != null) {
+            ResolvedAiConfig resolved = probeCtx.resolved();
+            // 发请求前再做一次 base_url 与作用域 SSRF 校验（防历史脏数据）
+            validator.validateBaseUrl(resolved.baseUrl(), resolved.scope(), probeCtx.supportedProtocols());
+            result = protocolRegistry
+                    .getRequired(resolved.effectiveProtocol())
+                    .testConnectivity(resolved, aiClientFactory);
+        } else {
+            // 尚未添加任何启用模型时，降级通过 /models 或 /api/tags 做鉴权与连通性初检
+            result = modelDiscoveryService.probeViaModelList(providerId);
+        }
         ProviderTestStatus testStatus = result.success() ? ProviderTestStatus.SUCCESS : ProviderTestStatus.FAILED;
 
         // 严格走定制 SQL 回写，不递增 version、不刷新 updated_at
@@ -401,6 +407,10 @@ public class AiProviderConfigService {
         validator.validateWritable(provider.getScope(), provider.getOwnerUserId(),
                 currentUserContext.currentUserId(), currentUserContext.isAdmin());
 
+        List<String> supportedProtocols = provider.getSupportedProtocols() != null
+                ? List.copyOf(provider.getSupportedProtocols())
+                : List.of();
+
         AiModel targetModel;
         if (modelId != null) {
             targetModel = modelRepository.findById(modelId)
@@ -411,16 +421,15 @@ public class AiProviderConfigService {
             targetModel = modelRepository.findByProviderIdAndEnabledTrueOrderByPriorityAscIdAsc(providerId)
                     .stream()
                     .findFirst()
-                    .orElseThrow(() -> new BusinessException(ErrorCode.AI_MODEL_NOT_CONFIGURED,
-                            "该供应商下尚未配置启用模型，请先添加至少一个模型后再测试连通性"));
+                    .orElse(null);
+            if (targetModel == null) {
+                return new ProbeContext(null, supportedProtocols);
+            }
         }
 
         ResolvedAiConfig resolved = configResolver.resolveForProbe(
                 JpaAiModelConfigStore.toProviderSnapshot(provider),
                 JpaAiModelConfigStore.toModelSnapshot(targetModel));
-        List<String> supportedProtocols = provider.getSupportedProtocols() != null
-                ? List.copyOf(provider.getSupportedProtocols())
-                : List.of();
         return new ProbeContext(resolved, supportedProtocols);
     }
 

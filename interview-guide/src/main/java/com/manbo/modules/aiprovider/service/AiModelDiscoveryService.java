@@ -5,6 +5,7 @@ import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.model.AiModelType;
 import com.manbo.infrastructure.ai.model.AiProtocol;
 import com.manbo.infrastructure.ai.model.AiScope;
+import com.manbo.infrastructure.ai.model.ProviderTestResult;
 import com.manbo.infrastructure.ai.protocol.ModelBuildContext;
 import com.manbo.infrastructure.crypto.AesGcmCryptoService;
 import com.manbo.modules.aiprovider.dto.ProviderPresetDTO;
@@ -49,6 +50,7 @@ public class AiModelDiscoveryService {
     private final ModelBuildContext modelBuildContext;
     private final TransactionTemplate transactionTemplate;
     private final JsonMapper jsonMapper;
+    private final ModelMetadataCatalog metadataCatalog;
 
     public RemoteModelDiscoveryDTO discoverModels(Long providerId) {
         DiscoveryContext ctx = transactionTemplate.execute(status -> loadDiscoveryContext(providerId));
@@ -91,6 +93,37 @@ public class AiModelDiscoveryService {
                             ? "无法从上游获取模型列表（" + reason + "），请检查 API Key/地址或改用「手动添加」。"
                             : "无法实时拉取模型列表（" + reason + "），已回退展示常用推荐模型，也可手动添加。")
                     .models(fallback)
+                    .build();
+        }
+    }
+
+    /**
+     * 零模型状态下的连通性初检：通过拉取上游模型列表接口验证 API Key 与网络连通性。
+     */
+    public ProviderTestResult probeViaModelList(Long providerId) {
+        DiscoveryContext ctx = transactionTemplate.execute(status -> loadDiscoveryContext(providerId));
+        if (ctx == null) {
+            throw new BusinessException(ErrorCode.PROVIDER_NOT_FOUND, "供应商不存在: " + providerId);
+        }
+        if (isSpeechOnlyProvider(ctx.supportedProtocols())) {
+            return ProviderTestResult.builder()
+                    .success(false)
+                    .message("实时语音供应商需先导入至少一个 ASR/TTS 模型后再执行 WebSocket 探活")
+                    .build();
+        }
+        validator.validateBaseUrl(ctx.baseUrl(), ctx.scope(), ctx.supportedProtocols());
+        try {
+            List<RawRemoteModel> remoteModels = fetchRemoteModels(ctx);
+            return ProviderTestResult.builder()
+                    .success(true)
+                    .message("连通性验证成功（已通过模型列表接口校验鉴权，发现 " + remoteModels.size() + " 个可用模型）")
+                    .build();
+        } catch (Exception e) {
+            log.warn("零模型连通性初检失败: providerId={}, baseUrl={}, error={}",
+                    providerId, ctx.baseUrl(), e.getMessage());
+            return ProviderTestResult.builder()
+                    .success(false)
+                    .message("连通失败（" + summarizeError(e) + "），请检查 API Key 或 Base URL")
                     .build();
         }
     }
@@ -242,34 +275,57 @@ public class AiModelDiscoveryService {
 
         List<DiscoveredModelItem> items = new ArrayList<>(remoteModels.size());
         for (RawRemoteModel raw : remoteModels) {
-            ProviderPresetDTO.PresetModelItem known = presetLookup.get(raw.id().toLowerCase(Locale.ROOT));
-            AiModelType type = known != null ? known.modelType() : inferModelType(raw.id());
-            String protocol = known != null && StringUtils.hasText(known.apiProtocol())
-                    ? known.apiProtocol()
+            ProviderPresetDTO.PresetModelItem presetItem = presetLookup.get(raw.id().toLowerCase(Locale.ROOT));
+            ModelMetadataCatalog.ResolvedMetadata meta = metadataCatalog.match(raw.id()).orElse(null);
+            AiModelType type = presetItem != null
+                    ? presetItem.modelType()
+                    : (meta != null ? meta.modelType() : inferModelType(raw.id()));
+            String protocol = presetItem != null && StringUtils.hasText(presetItem.apiProtocol())
+                    ? presetItem.apiProtocol()
                     : resolveProtocolForType(ctx.supportedProtocols(), type, ctx.defaultProtocol());
-
+            String displayName = presetItem != null && StringUtils.hasText(presetItem.displayName())
+                    ? presetItem.displayName()
+                    : (meta != null && StringUtils.hasText(meta.displayName()) && raw.displayName().equals(raw.id())
+                    ? meta.displayName()
+                    : raw.displayName());
+            String group = meta != null && StringUtils.hasText(meta.group())
+                    ? meta.group()
+                    : inferGroup(raw.id(), type);
+            Integer contextWindow = presetItem != null && presetItem.contextWindow() != null
+                    ? presetItem.contextWindow()
+                    : (meta != null ? meta.contextWindow() : null);
+            Integer maxOutputTokens = presetItem != null && presetItem.maxOutputTokens() != null
+                    ? presetItem.maxOutputTokens()
+                    : (meta != null ? meta.maxOutputTokens() : null);
+            Map<String, Object> capabilities = meta != null && meta.capabilities() != null
+                    ? meta.capabilities()
+                    : Map.of();
+            boolean recommended = presetItem != null || (meta != null && meta.recommended());
             String disabledReason = resolveDisabledReason(ctx, type, protocol);
             boolean alreadyAdded = ctx.existingModelNames().contains(raw.id().toLowerCase(Locale.ROOT));
 
             items.add(DiscoveredModelItem.builder()
                     .modelName(raw.id())
-                    .displayName(known != null ? known.displayName() : raw.displayName())
-                    .group(inferGroup(raw.id(), type))
+                    .displayName(displayName)
+                    .group(group)
                     .modelType(type)
                     .apiProtocol(protocol)
-                    .contextWindow(known != null ? known.contextWindow() : null)
-                    .maxOutputTokens(known != null ? known.maxOutputTokens() : null)
-                    .defaultParams(known != null && known.defaultParams() != null ? known.defaultParams() : Map.of())
+                    .contextWindow(contextWindow)
+                    .maxOutputTokens(maxOutputTokens)
+                    .capabilities(capabilities)
+                    .defaultParams(presetItem != null && presetItem.defaultParams() != null ? presetItem.defaultParams() : Map.of())
+                    .recommended(recommended)
                     .alreadyAdded(alreadyAdded)
                     .selectable(disabledReason == null)
                     .disabledReason(disabledReason)
                     .build());
         }
 
-        // 优先把可选、常用 CHAT/EMBEDDING 模型排在前面
+        // 排序优先级：可选 → 未导入 → 常用推荐置顶 → 能力类型 → 名称
         items.sort(Comparator
-                .comparing(DiscoveredModelItem::selectable).reversed()
+                .comparing(DiscoveredModelItem::selectable, Comparator.reverseOrder())
                 .thenComparing(DiscoveredModelItem::alreadyAdded)
+                .thenComparing(DiscoveredModelItem::recommended, Comparator.reverseOrder())
                 .thenComparing(item -> item.modelType().ordinal())
                 .thenComparing(DiscoveredModelItem::modelName, String.CASE_INSENSITIVE_ORDER));
         return items;
@@ -281,6 +337,7 @@ public class AiModelDiscoveryService {
         }
         List<DiscoveredModelItem> items = new ArrayList<>();
         for (ProviderPresetDTO.PresetModelItem pm : ctx.preset().presetModels()) {
+            ModelMetadataCatalog.ResolvedMetadata meta = metadataCatalog.match(pm.modelName()).orElse(null);
             String protocol = StringUtils.hasText(pm.apiProtocol())
                     ? pm.apiProtocol()
                     : resolveProtocolForType(ctx.supportedProtocols(), pm.modelType(), ctx.defaultProtocol());
@@ -289,12 +346,14 @@ public class AiModelDiscoveryService {
             items.add(DiscoveredModelItem.builder()
                     .modelName(pm.modelName())
                     .displayName(pm.displayName())
-                    .group(inferGroup(pm.modelName(), pm.modelType()))
+                    .group(meta != null && StringUtils.hasText(meta.group()) ? meta.group() : inferGroup(pm.modelName(), pm.modelType()))
                     .modelType(pm.modelType())
                     .apiProtocol(protocol)
-                    .contextWindow(pm.contextWindow())
-                    .maxOutputTokens(pm.maxOutputTokens())
+                    .contextWindow(pm.contextWindow() != null ? pm.contextWindow() : (meta != null ? meta.contextWindow() : null))
+                    .maxOutputTokens(pm.maxOutputTokens() != null ? pm.maxOutputTokens() : (meta != null ? meta.maxOutputTokens() : null))
+                    .capabilities(meta != null && meta.capabilities() != null ? meta.capabilities() : Map.of())
                     .defaultParams(pm.defaultParams() != null ? pm.defaultParams() : Map.of())
+                    .recommended(true)
                     .alreadyAdded(alreadyAdded)
                     .selectable(disabledReason == null)
                     .disabledReason(disabledReason)

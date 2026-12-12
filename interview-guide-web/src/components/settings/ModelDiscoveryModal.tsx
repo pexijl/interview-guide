@@ -3,7 +3,7 @@ import {AlertCircle, Check, Plus, RefreshCw, Search, Sparkles, X} from 'lucide-r
 import {aiConfigApi} from '../../api/aiConfig';
 import {getErrorMessage} from '../../api/request';
 import type {AiModelType, DiscoveredModelItem, ProviderConfigDTO, RemoteModelDiscoveryDTO,} from '../../types/aiConfig';
-import {MODEL_TYPE_LABELS} from '../../pages/modelSettings';
+import {formatTokenCount, MODEL_TYPE_LABELS} from '../../pages/modelSettings';
 import {Badge, Button, Modal, useToast} from '../ui';
 
 interface ModelDiscoveryModalProps {
@@ -30,6 +30,7 @@ export function ModelDiscoveryModal({
     const [errorText, setErrorText] = useState('');
     const [keyword, setKeyword] = useState('');
     const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
+    const [onlyRecommended, setOnlyRecommended] = useState(false);
     const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
 
     const loadRemoteModels = useCallback(async () => {
@@ -39,6 +40,9 @@ export function ModelDiscoveryModal({
             const data = await aiConfigApi.discoverRemoteModels(provider.id);
             setResult(data);
             setSelectedKeys(new Set());
+            const recCount = data.models.filter((m) => m.recommended && m.selectable).length;
+            // 模型总数超过 12 个且存在推荐模型时，默认切到「常用推荐」降噪
+            setOnlyRecommended(data.models.length > 12 && recCount > 0);
         } catch (error) {
             setResult(null);
             setErrorText(getErrorMessage(error));
@@ -63,9 +67,15 @@ export function ModelDiscoveryModal({
         return Array.from(set);
     }, [models]);
 
+    const recommendedCount = useMemo(
+        () => models.filter((m) => m.recommended).length,
+        [models]
+    );
+
     const filteredModels = useMemo(() => {
         const q = keyword.trim().toLowerCase();
         return models.filter((m) => {
+            if (!q && onlyRecommended && !m.recommended) return false;
             if (typeFilter !== 'ALL' && m.modelType !== typeFilter) return false;
             if (!q) return true;
             return (
@@ -74,7 +84,7 @@ export function ModelDiscoveryModal({
                 m.group.toLowerCase().includes(q)
             );
         });
-    }, [models, keyword, typeFilter]);
+    }, [models, keyword, typeFilter, onlyRecommended]);
 
     const groupedModels = useMemo(() => {
         const map = new Map<string, DiscoveredModelItem[]>();
@@ -134,6 +144,7 @@ export function ModelDiscoveryModal({
                     apiProtocol: m.apiProtocol,
                     contextWindow: m.contextWindow,
                     maxOutputTokens: m.maxOutputTokens,
+                    capabilities: m.capabilities ?? undefined,
                     defaultParams: m.defaultParams ?? undefined,
                 })),
             });
@@ -225,6 +236,21 @@ export function ModelDiscoveryModal({
                 {!loading && models.length > 0 && (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
+                            {recommendedCount > 0 && recommendedCount < models.length && (
+                                <button
+                                    type="button"
+                                    onClick={() => setOnlyRecommended((v) => !v)}
+                                    className={[
+                                        'h-6 px-2.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1',
+                                        onlyRecommended
+                                            ? 'bg-(--primary) text-(--on-primary)'
+                                            : 'bg-(--surface-sunken) text-(--text-subtle) hover:text-(--text)',
+                                    ].join(' ')}
+                                >
+                                    <Sparkles className="w-3 h-3"/>
+                                    {onlyRecommended ? `仅看推荐 (${recommendedCount})` : `看推荐 (${recommendedCount})`}
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => setTypeFilter('ALL')}
@@ -342,13 +368,31 @@ export function ModelDiscoveryModal({
                                                 ].join(' ')}
                                             >
                                                 <div className="min-w-0 flex-1">
-                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
                                                         <span className="text-xs font-semibold text-(--text) truncate">
                                                             {item.displayName}
                                                         </span>
+                                                        {item.recommended && (
+                                                            <Badge variant="ai" className="text-[10px]">推荐</Badge>
+                                                        )}
                                                         <Badge variant="neutral" className="text-[10px]">
                                                             {MODEL_TYPE_LABELS[item.modelType] ?? item.modelType}
                                                         </Badge>
+                                                        {Boolean(item.capabilities?.reasoning) && (
+                                                            <Badge variant="info" className="text-[10px]">推理</Badge>
+                                                        )}
+                                                        {Boolean(item.capabilities?.vision) && (
+                                                            <Badge variant="info" className="text-[10px]">视觉</Badge>
+                                                        )}
+                                                        {Boolean(item.capabilities?.tools) && (
+                                                            <Badge variant="neutral"
+                                                                   className="text-[10px]">工具</Badge>
+                                                        )}
+                                                        {formatTokenCount(item.contextWindow) && (
+                                                            <span className="text-[10px] font-mono text-(--text-muted)">
+                                                                {formatTokenCount(item.contextWindow)}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                     <p className="text-[11px] font-mono text-(--text-muted) truncate mt-0.5">
                                                         {item.modelName}

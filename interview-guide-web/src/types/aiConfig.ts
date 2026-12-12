@@ -232,7 +232,9 @@ export interface DiscoveredModelItem {
     apiProtocol: string | null;
     contextWindow: number | null;
     maxOutputTokens: number | null;
+    capabilities: Record<string, unknown> | null;
     defaultParams: Record<string, unknown> | null;
+    recommended: boolean;
     alreadyAdded: boolean;
     selectable: boolean;
     disabledReason: string | null;

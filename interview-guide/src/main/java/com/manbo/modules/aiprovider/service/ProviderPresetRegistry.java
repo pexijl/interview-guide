@@ -23,6 +23,9 @@ public class ProviderPresetRegistry {
     public static final String PRESET_ALIYUN_BAILIAN = "aliyun-bailian";
     public static final String PRESET_ALIYUN_SPEECH = "aliyun-bailian-speech";
     public static final String PRESET_OLLAMA = "ollama";
+    public static final String PRESET_SILICONFLOW = "siliconflow";
+    public static final String PRESET_OPENROUTER = "openrouter";
+    public static final String PRESET_VOLCENGINE = "volcengine";
 
     private final Map<String, ProviderPresetDTO> presets;
 
@@ -154,6 +157,63 @@ public class ProviderPresetRegistry {
                         AiProtocol.OLLAMA_EMBED.name()))
                 .apiKeyRequired(false)
                 .systemOnly(true)
+                .supportsRemoteDiscovery(true)
+                .presetModels(List.of())
+                .build());
+
+        map.put(PRESET_SILICONFLOW, ProviderPresetDTO.builder()
+                .presetId(PRESET_SILICONFLOW)
+                .official(true)
+                .vendorType(AiVendorType.CUSTOM)
+                .displayName("硅基流动 (SiliconFlow)")
+                .description("国内热门开源模型聚合平台，支持 DeepSeek / Qwen / BGE 向量")
+                .defaultBaseUrl("https://api.siliconflow.cn/v1")
+                .defaultProtocol(AiProtocol.OPENAI_CHAT_COMPLETIONS.name())
+                .supportedProtocols(List.of(
+                        AiProtocol.OPENAI_CHAT_COMPLETIONS.name(),
+                        AiProtocol.OPENAI_EMBEDDINGS.name()))
+                .apiKeyRequired(true)
+                .systemOnly(false)
+                .supportsRemoteDiscovery(true)
+                .presetModels(List.of(
+                        chatModel("deepseek-ai/DeepSeek-V3", "DeepSeek V3", AiProtocol.OPENAI_CHAT_COMPLETIONS, 65536, 8192),
+                        chatModel("deepseek-ai/DeepSeek-R1", "DeepSeek R1", AiProtocol.OPENAI_CHAT_COMPLETIONS, 65536, 8192),
+                        embedModel("BAAI/bge-m3", "BGE-M3", AiProtocol.OPENAI_EMBEDDINGS)
+                ))
+                .build());
+
+        map.put(PRESET_OPENROUTER, ProviderPresetDTO.builder()
+                .presetId(PRESET_OPENROUTER)
+                .official(true)
+                .vendorType(AiVendorType.CUSTOM)
+                .displayName("OpenRouter")
+                .description("一站式聚合 OpenAI / Claude / DeepSeek 等全球主流模型")
+                .defaultBaseUrl("https://openrouter.ai/api/v1")
+                .defaultProtocol(AiProtocol.OPENAI_CHAT_COMPLETIONS.name())
+                .supportedProtocols(List.of(AiProtocol.OPENAI_CHAT_COMPLETIONS.name()))
+                .apiKeyRequired(true)
+                .systemOnly(false)
+                .supportsRemoteDiscovery(true)
+                .presetModels(List.of(
+                        chatModel("openai/gpt-4o", "GPT-4o (OpenRouter)", AiProtocol.OPENAI_CHAT_COMPLETIONS, 128000, 16384),
+                        chatModel("anthropic/claude-sonnet-4", "Claude Sonnet 4", AiProtocol.OPENAI_CHAT_COMPLETIONS, 200000, 8192),
+                        chatModel("deepseek/deepseek-chat", "DeepSeek Chat", AiProtocol.OPENAI_CHAT_COMPLETIONS, 65536, 8192)
+                ))
+                .build());
+
+        map.put(PRESET_VOLCENGINE, ProviderPresetDTO.builder()
+                .presetId(PRESET_VOLCENGINE)
+                .official(true)
+                .vendorType(AiVendorType.CUSTOM)
+                .displayName("火山引擎方舟")
+                .description("字节豆包 / DeepSeek 方舟平台（支持模型 ID 或接入点 ID）")
+                .defaultBaseUrl("https://ark.cn-beijing.volces.com/api/v3")
+                .defaultProtocol(AiProtocol.OPENAI_CHAT_COMPLETIONS.name())
+                .supportedProtocols(List.of(
+                        AiProtocol.OPENAI_CHAT_COMPLETIONS.name(),
+                        AiProtocol.OPENAI_EMBEDDINGS.name()))
+                .apiKeyRequired(true)
+                .systemOnly(false)
                 .supportsRemoteDiscovery(true)
                 .presetModels(List.of())
                 .build());
