@@ -1,5 +1,6 @@
 package com.manbo.modules.interviewschedule.controller;
 
+import com.manbo.common.annotation.RateLimit;
 import com.manbo.common.api.Result;
 import com.manbo.modules.interviewschedule.dto.CreateInterviewScheduleRequest;
 import com.manbo.modules.interviewschedule.dto.InterviewScheduleDTO;
@@ -17,10 +18,6 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * 面试日程管理控制器
- * Interview Schedule Management Controller
- */
 @Slf4j
 @RestController
 @RequestMapping("/api/interview-schedule")
@@ -37,6 +34,8 @@ public class InterviewScheduleController {
      * @return 解析结果
      */
     @PostMapping("/parse")
+    @RateLimit(dimension = RateLimit.Dimension.USER, count = 10, interval = 1, timeUnit = RateLimit.TimeUnit.MINUTES)
+    @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 60, interval = 1, timeUnit = RateLimit.TimeUnit.MINUTES)
     public Result<ParseResponse> parse(@Valid @RequestBody ParseRequest request) {
         log.info("接收到解析请求，来源: {}", request.getSource());
         ParseResponse response = parseService.parse(request.getRawText(), request.getSource());
