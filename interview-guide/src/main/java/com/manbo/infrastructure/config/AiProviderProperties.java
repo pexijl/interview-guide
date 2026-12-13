@@ -1,0 +1,101 @@
+package com.manbo.infrastructure.config;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+import org.springframework.validation.annotation.Validated;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * AI 模型与安全配置属性，绑定 {@code application.yaml} 中的 {@code app.ai.*} 前缀。
+ *
+ * <p>集中定义多 AI Provider 初始配置、全局向量维度、API Key 加密策略、以及非数据库模式下的运行时配置文件落盘路径。
+ * 其中 Provider 列表与默认选项在首次启动时由 {@code AiProviderBootstrapService} 播种入库，
+ * 运行期优先以数据库为准，查不到时再回落本配置。
+ */
+@Getter
+@Setter
+@Component
+@Validated
+@ConfigurationProperties(prefix = "app.ai")
+public class AiProviderProperties {
+
+    /**
+     * 默认对话 Provider ID（对应 providers 的键）。
+     */
+    private String defaultProvider;
+
+    /**
+     * 默认向量（Embedding）Provider ID。
+     * <p>解析优先级：数据库全局设置 → 本字段 → {@link #defaultProvider}。
+     * 该解析发生在每次取用时（非启动期），因此修改数据库全局设置后立即生效。
+     */
+    private String defaultEmbeddingProvider;
+
+
+    /**
+     * 全局向量维度，供未单独指定维度的 Provider 回落使用；必须为正整数。
+     */
+    @Min(value = 1, message = "app.ai.embedding-dimensions 必须为正整数")
+    private Integer embeddingDimensions = 1024;
+
+    /**
+     * 静态 Provider 映射表。
+     */
+    private Map<String, @Valid Provider> providers = new LinkedHashMap<>();
+
+    /**
+     * 单个 OpenAI 兼容 AI Provider 的连接与模型配置。
+     */
+    @Getter
+    @Setter
+    @ToString(exclude = "apiKey")
+    public static class Provider {
+
+        /**
+         * OpenAI 兼容 API 根地址；缺少版本号路径时调用层会自动补齐 {@code /v1}。
+         */
+        private String baseUrl;
+
+        /**
+         * Provider 访问密钥（明文配置来源，通常经 {@code .env} 注入；播种入库时会加密存储）。
+         */
+        private String apiKey;
+
+        /**
+         * 对话模型名称。
+         */
+        private String model;
+
+        /**
+         * 向量（Embedding）模型名称；为空表示不单独指定向量模型。
+         */
+        private String embeddingModel;
+
+        /**
+         * 当前 Provider 的向量维度；为空或非正数时回落到全局 {@link AiProviderProperties#embeddingDimensions}。
+         */
+        private Integer embeddingDimensions;
+
+        /**
+         * 对话模型的采样温度参数，仅对对话请求生效。
+         */
+        private Double temperature;
+
+        /**
+         * 当前 Provider 是否具备向量（Embedding）能力。
+         * <p>由 {@link #embeddingModel} 直接推导——配置了模型名即视为支持，
+         * 不提供独立开关，避免出现“声明支持但无模型可用”的无效配置。
+         */
+        public boolean supportsEmbedding() {
+            return embeddingModel != null && !embeddingModel.isBlank();
+        }
+
+    }
+}

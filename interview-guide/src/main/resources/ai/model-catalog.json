@@ -1,0 +1,283 @@
+[
+  {
+    "pattern": "deepseek-chat",
+    "displayName": "DeepSeek Chat (V3)",
+    "group": "DeepSeek",
+    "modelType": "CHAT",
+    "contextWindow": 65536,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "tools": true }
+  },
+  {
+    "pattern": "deepseek-reasoner",
+    "displayName": "DeepSeek Reasoner (R1)",
+    "group": "DeepSeek",
+    "modelType": "CHAT",
+    "contextWindow": 65536,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "reasoning": true, "tools": true }
+  },
+  {
+    "pattern": "deepseek-v3",
+    "displayName": "DeepSeek V3",
+    "group": "DeepSeek",
+    "modelType": "CHAT",
+    "contextWindow": 65536,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "tools": true }
+  },
+  {
+    "pattern": "deepseek-r1",
+    "displayName": "DeepSeek R1",
+    "group": "DeepSeek",
+    "modelType": "CHAT",
+    "contextWindow": 65536,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "reasoning": true }
+  },
+  {
+    "pattern": "qwen-max",
+    "displayName": "Qwen Max",
+    "group": "Qwen 通义千问",
+    "modelType": "CHAT",
+    "contextWindow": 32768,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "tools": true }
+  },
+  {
+    "pattern": "qwen-plus",
+    "displayName": "Qwen Plus",
+    "group": "Qwen 通义千问",
+    "modelType": "CHAT",
+    "contextWindow": 131072,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "tools": true }
+  },
+  {
+    "pattern": "qwen-turbo",
+    "displayName": "Qwen Turbo",
+    "group": "Qwen 通义千问",
+    "modelType": "CHAT",
+    "contextWindow": 131072,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "tools": true }
+  },
+  {
+    "pattern": "qwen3-max",
+    "displayName": "Qwen3 Max",
+    "group": "Qwen 通义千问",
+    "modelType": "CHAT",
+    "contextWindow": 131072,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "reasoning": true, "tools": true }
+  },
+  {
+    "pattern": "qwen3-plus",
+    "displayName": "Qwen3 Plus",
+    "group": "Qwen 通义千问",
+    "modelType": "CHAT",
+    "contextWindow": 131072,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "reasoning": true, "tools": true }
+  },
+  {
+    "pattern": "qwq-plus",
+    "displayName": "QwQ Plus",
+    "group": "Qwen 通义千问",
+    "modelType": "CHAT",
+    "contextWindow": 131072,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "reasoning": true }
+  },
+  {
+    "pattern": "qwen-vl-max",
+    "displayName": "Qwen VL Max",
+    "group": "Qwen 通义千问",
+    "modelType": "CHAT",
+    "contextWindow": 32768,
+    "maxOutputTokens": 8192,
+    "recommended": false,
+    "capabilities": { "vision": true }
+  },
+  {
+    "pattern": "gpt-4.1-mini",
+    "displayName": "GPT-4.1 mini",
+    "group": "OpenAI",
+    "modelType": "CHAT",
+    "contextWindow": 1047576,
+    "maxOutputTokens": 32768,
+    "recommended": true,
+    "capabilities": { "vision": true, "tools": true }
+  },
+  {
+    "pattern": "gpt-4.1",
+    "displayName": "GPT-4.1",
+    "group": "OpenAI",
+    "modelType": "CHAT",
+    "contextWindow": 1047576,
+    "maxOutputTokens": 32768,
+    "recommended": true,
+    "capabilities": { "vision": true, "tools": true }
+  },
+  {
+    "pattern": "gpt-4o-mini",
+    "displayName": "GPT-4o mini",
+    "group": "OpenAI",
+    "modelType": "CHAT",
+    "contextWindow": 128000,
+    "maxOutputTokens": 16384,
+    "recommended": true,
+    "capabilities": { "vision": true, "tools": true }
+  },
+  {
+    "pattern": "gpt-4o",
+    "displayName": "GPT-4o",
+    "group": "OpenAI",
+    "modelType": "CHAT",
+    "contextWindow": 128000,
+    "maxOutputTokens": 16384,
+    "recommended": true,
+    "capabilities": { "vision": true, "tools": true }
+  },
+  {
+    "pattern": "o4-mini",
+    "displayName": "OpenAI o4-mini",
+    "group": "OpenAI",
+    "modelType": "CHAT",
+    "contextWindow": 200000,
+    "maxOutputTokens": 100000,
+    "recommended": true,
+    "capabilities": { "reasoning": true, "vision": true, "tools": true }
+  },
+  {
+    "pattern": "o3-mini",
+    "displayName": "OpenAI o3-mini",
+    "group": "OpenAI",
+    "modelType": "CHAT",
+    "contextWindow": 200000,
+    "maxOutputTokens": 100000,
+    "recommended": true,
+    "capabilities": { "reasoning": true, "tools": true }
+  },
+  {
+    "pattern": "claude-opus-4",
+    "displayName": "Claude Opus 4",
+    "group": "Claude",
+    "modelType": "CHAT",
+    "contextWindow": 200000,
+    "maxOutputTokens": 32000,
+    "recommended": true,
+    "capabilities": { "reasoning": true, "vision": true, "tools": true }
+  },
+  {
+    "pattern": "claude-sonnet-4",
+    "displayName": "Claude Sonnet 4",
+    "group": "Claude",
+    "modelType": "CHAT",
+    "contextWindow": 200000,
+    "maxOutputTokens": 64000,
+    "recommended": true,
+    "capabilities": { "reasoning": true, "vision": true, "tools": true }
+  },
+  {
+    "pattern": "claude-3-7-sonnet",
+    "displayName": "Claude 3.7 Sonnet",
+    "group": "Claude",
+    "modelType": "CHAT",
+    "contextWindow": 200000,
+    "maxOutputTokens": 64000,
+    "recommended": true,
+    "capabilities": { "reasoning": true, "vision": true, "tools": true }
+  },
+  {
+    "pattern": "claude-3-5-sonnet",
+    "displayName": "Claude 3.5 Sonnet",
+    "group": "Claude",
+    "modelType": "CHAT",
+    "contextWindow": 200000,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "vision": true, "tools": true }
+  },
+  {
+    "pattern": "claude-3-5-haiku",
+    "displayName": "Claude 3.5 Haiku",
+    "group": "Claude",
+    "modelType": "CHAT",
+    "contextWindow": 200000,
+    "maxOutputTokens": 8192,
+    "recommended": true,
+    "capabilities": { "tools": true }
+  },
+  {
+    "pattern": "text-embedding-v4",
+    "displayName": "Text Embedding v4",
+    "group": "Embedding 向量",
+    "modelType": "EMBEDDING",
+    "contextWindow": 8192,
+    "recommended": true,
+    "capabilities": {}
+  },
+  {
+    "pattern": "text-embedding-v3",
+    "displayName": "Text Embedding v3",
+    "group": "Embedding 向量",
+    "modelType": "EMBEDDING",
+    "contextWindow": 8192,
+    "recommended": true,
+    "capabilities": {}
+  },
+  {
+    "pattern": "text-embedding-3-small",
+    "displayName": "Text Embedding 3 Small",
+    "group": "Embedding 向量",
+    "modelType": "EMBEDDING",
+    "contextWindow": 8191,
+    "recommended": true,
+    "capabilities": {}
+  },
+  {
+    "pattern": "text-embedding-3-large",
+    "displayName": "Text Embedding 3 Large",
+    "group": "Embedding 向量",
+    "modelType": "EMBEDDING",
+    "contextWindow": 8191,
+    "recommended": true,
+    "capabilities": {}
+  },
+  {
+    "pattern": "bge-m3",
+    "displayName": "BGE-M3",
+    "group": "Embedding 向量",
+    "modelType": "EMBEDDING",
+    "contextWindow": 8192,
+    "recommended": true,
+    "capabilities": {}
+  },
+  {
+    "pattern": "qwen3-asr-flash-realtime",
+    "displayName": "Qwen3 ASR Flash Realtime",
+    "group": "语音能力",
+    "modelType": "ASR",
+    "recommended": true,
+    "capabilities": {}
+  },
+  {
+    "pattern": "qwen3-tts-flash-realtime",
+    "displayName": "Qwen3 TTS Flash Realtime",
+    "group": "语音能力",
+    "modelType": "TTS",
+    "recommended": true,
+    "capabilities": {}
+  }
+]

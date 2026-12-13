@@ -1,0 +1,543 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI 面试平台组件令牌</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root {
+  --color-neutral-50: #F5F5F5;
+  --color-neutral-100: #EBEBEB;
+  --color-neutral-200: #D6D6D6;
+  --color-neutral-300: #B3B3B3;
+  --color-neutral-400: #9B9B9B;
+  --color-neutral-500: #6F6F6F;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3B3B3B;
+  --color-neutral-800: #1E1E1E;
+  --color-neutral-900: #1C1C1C;
+  --color-primary-50: #F2F2F2;
+  --color-primary-100: #E4E4E4;
+  --color-primary-200: #CFCFCF;
+  --color-primary-300: #ABABAB;
+  --color-primary-400: #838383;
+  --color-primary-500: #4A4A4A;
+  --color-primary-600: #111111;
+  --color-primary-700: #0D0D0D;
+  --color-primary-800: #080808;
+  --color-primary-900: #000000;
+  --color-white: #FFFFFF;
+  --color-green-600: #00803C;
+  --color-green-300: #2EE06A;
+  --color-red-600: #C9252D;
+  --color-red-300: #FF6961;
+  --color-rainbow-orange: #FF8A2A;
+  --color-rainbow-pink: #F957A0;
+  --color-rainbow-mint: #2FD9B9;
+  --color-orange-700: #B24700;
+  --color-orange-300: #FF9F4A;
+  --color-black: #000000;
+  --color-graphite: #2D2D2D;
+  --font-display: -apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-body: -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-mono: ui-monospace,"SF Mono",Menlo,"JetBrains Mono",Consolas,monospace;
+  --text-display: 3rem;
+  --leading-display: 1.15;
+  --weight-display: 700;
+  --text-h1: 2.25rem;
+  --leading-h1: 1.2;
+  --weight-h1: 700;
+  --text-h2: 1.75rem;
+  --leading-h2: 1.3;
+  --weight-h2: 600;
+  --text-h3: 1.375rem;
+  --leading-h3: 1.4;
+  --weight-h3: 600;
+  --text-body-lg: 1.125rem;
+  --leading-body-lg: 1.75;
+  --weight-body-lg: 400;
+  --text-body: 1rem;
+  --leading-body: 1.75;
+  --weight-body: 400;
+  --text-small: 0.875rem;
+  --leading-small: 1.6;
+  --weight-small: 400;
+  --text-caption: 0.75rem;
+  --leading-caption: 1.5;
+  --weight-caption: 500;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(.32,.72,0,1);
+  --ease-emphasized: cubic-bezier(.34,1.3,.64,1);
+  --material-blur: saturate(180%) blur(20px);
+  --material-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+  --gradient-ai-soft: linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)));
+  --bg: var(--color-neutral-50);
+  --surface: var(--color-white);
+  --surface-sunken: var(--color-neutral-100);
+  --border: var(--color-neutral-200);
+  --text: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-500);
+  --primary: var(--color-primary-600);
+  --primary-hover: var(--color-primary-500);
+  --primary-text: var(--color-primary-600);
+  --on-primary: var(--color-white);
+  --primary-soft: var(--color-primary-50);
+  --ai: var(--color-neutral-900);
+  --ai-soft: var(--color-neutral-100);
+  --success: var(--color-green-600);
+  --warning: var(--color-orange-700);
+  --danger: var(--color-red-600);
+  --state-speaking: var(--color-neutral-900);
+  --state-listening: var(--color-primary-600);
+  --state-thinking: var(--color-neutral-500);
+  --state-recording: var(--color-red-600);
+  --score-excellent: var(--color-green-600);
+  --score-good: var(--color-primary-600);
+  --score-fair: var(--color-orange-700);
+  --score-weak: var(--color-red-600);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --border: var(--color-neutral-700);
+    --text: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-400);
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --primary-text: var(--color-primary-50);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+    --ai: var(--color-neutral-50);
+    --ai-soft: var(--color-graphite);
+    --success: var(--color-green-300);
+    --warning: var(--color-orange-300);
+    --danger: var(--color-red-300);
+    --state-speaking: var(--color-neutral-50);
+    --state-listening: var(--color-primary-50);
+    --state-thinking: var(--color-neutral-400);
+    --state-recording: var(--color-red-300);
+    --score-excellent: var(--color-green-300);
+    --score-good: var(--color-primary-50);
+    --score-fair: var(--color-orange-300);
+    --score-weak: var(--color-red-300);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-black);
+  --surface: var(--color-neutral-800);
+  --surface-sunken: var(--color-graphite);
+  --border: var(--color-neutral-700);
+  --text: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-400);
+  --primary: var(--color-primary-50);
+  --primary-hover: var(--color-primary-200);
+  --primary-text: var(--color-primary-50);
+  --on-primary: var(--color-black);
+  --primary-soft: var(--color-graphite);
+  --ai: var(--color-neutral-50);
+  --ai-soft: var(--color-graphite);
+  --success: var(--color-green-300);
+  --warning: var(--color-orange-300);
+  --danger: var(--color-red-300);
+  --state-speaking: var(--color-neutral-50);
+  --state-listening: var(--color-primary-50);
+  --state-thinking: var(--color-neutral-400);
+  --state-recording: var(--color-red-300);
+  --score-excellent: var(--color-green-300);
+  --score-good: var(--color-primary-50);
+  --score-fair: var(--color-orange-300);
+  --score-weak: var(--color-red-300);
+  color-scheme: dark;
+}
+:root {
+  --button-height-sm: 32px;
+  --button-height-md: 40px;
+  --button-height-lg: 48px;
+  --button-padding-x: var(--space-5);
+  --button-radius: var(--radius-full);
+  --button-font-size: var(--text-small);
+  --button-font-weight: 600;
+  --button-primary-bg: var(--primary);
+  --button-primary-bg-hover: var(--primary-hover);
+  --button-primary-text: var(--on-primary);
+  --button-secondary-bg: var(--surface-sunken);
+  --button-secondary-text: var(--text);
+  --button-danger-bg: var(--surface-sunken);
+  --button-danger-text: var(--danger);
+  --button-press-scale: 0.96;
+  --button-disabled-opacity: 0.4;
+  --button-transition: var(--duration-base) var(--ease-standard);
+  --input-height: 44px;
+  --input-padding-x: var(--space-4);
+  --input-radius: var(--radius-md);
+  --input-bg: var(--surface);
+  --input-text: var(--text);
+  --input-placeholder: var(--text-muted);
+  --input-border: color-mix(in srgb, var(--text-muted) 80%, var(--surface));
+  --input-border-focus: var(--text);
+  --input-border-error: var(--danger);
+  --input-ring: 0 0 0 3px color-mix(in srgb, var(--text) 18%, transparent);
+  --input-font-size: var(--text-body);
+  --card-bg: var(--surface);
+  --card-radius: var(--radius-lg);
+  --card-padding: var(--space-5);
+  --card-shadow: var(--shadow-md);
+  --card-gap: var(--space-3);
+  --card-title-size: var(--text-h3);
+  --badge-height: 28px;
+  --badge-padding-x: var(--space-3);
+  --badge-radius: var(--radius-full);
+  --badge-font-size: var(--text-caption);
+  --badge-bg: var(--surface-sunken);
+  --badge-text: var(--text);
+  --badge-speaking: var(--state-speaking);
+  --badge-listening: var(--state-listening);
+  --badge-thinking: var(--state-thinking);
+  --badge-recording: var(--state-recording);
+  --bubble-padding: var(--space-3) var(--space-4);
+  --bubble-radius: var(--radius-lg);
+  --bubble-tail-radius: var(--radius-sm);
+  --bubble-max-width: 85%;
+  --bubble-ai-bg: var(--gradient-ai-soft);
+  --bubble-ai-marker: var(--gradient-ai);
+  --bubble-ai-marker-size: 10px;
+  --bubble-user-bg: var(--surface-sunken);
+  --bubble-text: var(--text);
+  --voice-wave-fill: var(--gradient-ai);
+  --voice-wave-bar-width: 4px;
+  --voice-wave-gap: 5px;
+  --voice-wave-height: 40px;
+  --voice-timer-font: var(--font-mono);
+  --voice-timer-size: var(--text-h3);
+  --voice-timer-text: var(--text);
+  --voice-timer-warning: var(--warning);
+  --scorebar-track-height: 8px;
+  --scorebar-track-bg: var(--surface-sunken);
+  --scorebar-radius: var(--radius-full);
+  --scorebar-excellent: var(--score-excellent);
+  --scorebar-good: var(--score-good);
+  --scorebar-fair: var(--score-fair);
+  --scorebar-weak: var(--score-weak);
+  --scorebar-label-size: var(--text-small);
+  --nav-bg: var(--surface-sunken);
+  --nav-padding: var(--space-1);
+  --nav-radius: var(--radius-full);
+  --nav-item-height: 32px;
+  --nav-item-text: var(--text-muted);
+  --nav-active-bg: var(--surface);
+  --nav-active-text: var(--text);
+  --nav-active-shadow: var(--shadow-sm);
+  --dialog-width: 360px;
+  --dialog-padding: var(--space-5);
+  --dialog-radius: var(--radius-lg);
+  --dialog-bg: var(--surface);
+  --dialog-shadow: var(--shadow-lg);
+  --dialog-border: var(--border);
+  --dialog-scrim: rgb(0 0 0 / .4);
+  --dialog-enter-duration: var(--duration-slow);
+  --dialog-enter-ease: var(--ease-emphasized);
+  --toast-bg: var(--text);
+  --toast-text: var(--bg);
+  --toast-radius: var(--radius-md);
+  --toast-padding: var(--space-3) var(--space-4);
+  --toast-shadow: var(--shadow-lg);
+  --toast-duration: 3000ms;
+}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:400 15px/1.7 var(--font-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:980px;margin:auto;padding-block:48px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:var(--font-display);letter-spacing:-.022em;margin:0;line-height:1.25}
+h1{font-size:clamp(2rem,6vw,3rem);text-align:center} h2{font-size:1.5rem}
+header{text-align:center} header::after{content:"";display:block;height:4px;width:120px;margin:20px auto;border-radius:9px;background:var(--gradient-ai)}
+.muted{color:var(--text-muted);margin:4px 0 16px}
+nav{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:5;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;padding:10px 16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--material-fill);-webkit-backdrop-filter:var(--material-blur);backdrop-filter:var(--material-blur)}
+nav a{color:var(--text);text-decoration:none;font-size:13px}
+section{margin-top:56px;scroll-margin-top:80px}
+.pair{display:grid;gap:16px}
+.stage{background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);padding:24px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.scroll{overflow-x:auto;min-width:0}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{text-align:left;padding:6px 16px 6px 0;border-bottom:1px solid var(--border);font-size:13px}
+code,pre{font-family:var(--font-mono);font-size:12px}
+button{font:inherit;color:inherit;cursor:pointer} :focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.link{background:none;border:0;padding:0;font-family:var(--font-mono);font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.b{height:var(--button-height-md);padding:0 var(--button-padding-x);border:0;border-radius:var(--button-radius);font-size:var(--button-font-size);font-weight:var(--button-font-weight);background:var(--button-primary-bg);color:var(--button-primary-text);transition:background var(--button-transition),transform var(--button-transition)}
+.b:hover{background:var(--button-primary-bg-hover)} .b:active{transform:scale(var(--button-press-scale))}
+.b:disabled{opacity:var(--button-disabled-opacity);cursor:not-allowed}
+.b.sec,.b.sec:hover{background:var(--button-secondary-bg);color:var(--button-secondary-text)}
+.b.dan,.b.dan:hover{background:var(--button-danger-bg);color:var(--button-danger-text)}
+.b.sec:hover,.b.dan:hover{filter:brightness(.95)}
+.b.sm{height:var(--button-height-sm)} .b.lg{height:var(--button-height-lg)}
+.in{width:100%;height:var(--input-height);padding:0 var(--input-padding-x);border-radius:var(--input-radius);border:1px solid var(--input-border);background:var(--input-bg);color:var(--input-text);font:inherit;font-size:var(--input-font-size)}
+.in::placeholder{color:var(--input-placeholder)} .in:focus{outline:0;border-color:var(--input-border-focus);box-shadow:var(--input-ring)}
+.in.err{border-color:var(--input-border-error)} .msg{color:var(--input-border-error)}
+.cd{background:var(--card-bg);border-radius:var(--card-radius);padding:var(--card-padding);box-shadow:var(--card-shadow);display:flex;flex-direction:column;gap:var(--card-gap)}
+.cd b{font-size:var(--card-title-size)}
+.bd{display:inline-flex;align-items:center;gap:6px;height:var(--badge-height);padding:0 var(--badge-padding-x);border-radius:var(--badge-radius);font-size:var(--badge-font-size);background:var(--badge-bg);color:var(--badge-text)}
+.bu{max-width:var(--bubble-max-width);padding:var(--bubble-padding);border-radius:var(--bubble-radius);color:var(--bubble-text)}
+.bu.ai{background:var(--bubble-ai-bg);border-bottom-left-radius:var(--bubble-tail-radius);align-self:flex-start}
+.bu.me{background:var(--bubble-user-bg);border-bottom-right-radius:var(--bubble-tail-radius);align-self:flex-end}
+.bu i{display:inline-block;width:var(--bubble-ai-marker-size);height:var(--bubble-ai-marker-size);border-radius:99px;background:var(--bubble-ai-marker);margin-right:8px}
+.wv{display:flex;align-items:center;gap:var(--voice-wave-gap);height:var(--voice-wave-height)}
+.wv i{width:var(--voice-wave-bar-width);border-radius:9px;background:var(--voice-wave-fill)}
+.tm{font-family:var(--voice-timer-font);font-size:var(--voice-timer-size);color:var(--voice-timer-text);margin-right:16px} .tm.warn{color:var(--voice-timer-warning)}
+.sc{display:grid;grid-template-columns:64px minmax(0,1fr) 88px;gap:8px;align-items:center;font-size:var(--scorebar-label-size)}
+.sc div{height:var(--scorebar-track-height);background:var(--scorebar-track-bg);border-radius:var(--scorebar-radius);overflow:hidden} .sc i{display:block;height:100%}
+.sg{display:inline-flex;align-self:flex-start;max-width:100%;flex-wrap:wrap;background:var(--nav-bg);padding:var(--nav-padding);border-radius:var(--nav-radius)}
+.sg button{height:var(--nav-item-height);padding:0 14px;border:0;border-radius:var(--nav-radius);background:none;color:var(--nav-item-text);font-size:13px}
+.sg button[aria-pressed="true"]{background:var(--nav-active-bg);color:var(--nav-active-text);box-shadow:var(--nav-active-shadow)}
+.scrim{background:var(--dialog-scrim);border-radius:var(--radius-md);padding:24px 12px;display:grid;place-items:center}
+.dg{width:100%;max-width:var(--dialog-width);padding:var(--dialog-padding);border:1px solid var(--dialog-border);border-radius:var(--dialog-radius);background:var(--dialog-bg);box-shadow:var(--dialog-shadow)}
+.dg p{color:var(--text-muted);margin:4px 0 16px} .dg .row{justify-content:flex-end}
+.ts{align-self:center;background:var(--toast-bg);color:var(--toast-text);border-radius:var(--toast-radius);padding:var(--toast-padding);box-shadow:var(--toast-shadow)}
+pre{background:var(--surface-sunken);border-radius:var(--radius-md);padding:16px;max-height:320px;overflow:auto;margin:8px 0 24px}
+#note{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:90%;font-size:13px;z-index:9}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<div class="wrap"><header><h1>AI 面试平台组件令牌</h1><p class="muted">10 类组件，92 个令牌。组件令牌引用设计令牌，改设计令牌即可整体换肤。预览内容为示例。</p>
+<button class="b sec" id="theme">切换深色 / 浅色</button></header><nav><a href="#button">按钮</a><a href="#input">输入框</a><a href="#card">卡片</a><a href="#badge">标签与状态</a><a href="#bubble">对话气泡</a><a href="#voice">声波与计时</a><a href="#scorebar">评分条</a><a href="#nav">分段导航</a><a href="#dialog">对话框</a><a href="#toast">轻提示</a><a href="#export">导出</a></nav><section id="button"><h2>按钮 Button</h2><p class="muted">主按钮每屏只放一个。悬停、按下、禁用状态都有对应令牌。</p><div class="pair"><div class="stage"><div class="row"><button class="b">开始面试</button><button class="b sec">再听一遍</button><button class="b dan">结束面试</button><button class="b" disabled>提交中</button></div>
+<div class="row"><button class="b sm">小 32</button><button class="b">中 40</button><button class="b lg">大 48</button></div></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--button-height-sm)">--button-height-sm</button></td><td><code>32px</code></td></tr><tr><td><button class="link" data-copy="var(--button-height-md)">--button-height-md</button></td><td><code>40px</code></td></tr><tr><td><button class="link" data-copy="var(--button-height-lg)">--button-height-lg</button></td><td><code>48px</code></td></tr><tr><td><button class="link" data-copy="var(--button-padding-x)">--button-padding-x</button></td><td><code>var(--space-5)</code></td></tr><tr><td><button class="link" data-copy="var(--button-radius)">--button-radius</button></td><td><code>var(--radius-full)</code></td></tr><tr><td><button class="link" data-copy="var(--button-font-size)">--button-font-size</button></td><td><code>var(--text-small)</code></td></tr><tr><td><button class="link" data-copy="var(--button-font-weight)">--button-font-weight</button></td><td><code>600</code></td></tr><tr><td><button class="link" data-copy="var(--button-primary-bg)">--button-primary-bg</button></td><td><code>var(--primary)</code></td></tr><tr><td><button class="link" data-copy="var(--button-primary-bg-hover)">--button-primary-bg-hover</button></td><td><code>var(--primary-hover)</code></td></tr><tr><td><button class="link" data-copy="var(--button-primary-text)">--button-primary-text</button></td><td><code>var(--on-primary)</code></td></tr><tr><td><button class="link" data-copy="var(--button-secondary-bg)">--button-secondary-bg</button></td><td><code>var(--surface-sunken)</code></td></tr><tr><td><button class="link" data-copy="var(--button-secondary-text)">--button-secondary-text</button></td><td><code>var(--text)</code></td></tr><tr><td><button class="link" data-copy="var(--button-danger-bg)">--button-danger-bg</button></td><td><code>var(--surface-sunken)</code></td></tr><tr><td><button class="link" data-copy="var(--button-danger-text)">--button-danger-text</button></td><td><code>var(--danger)</code></td></tr><tr><td><button class="link" data-copy="var(--button-press-scale)">--button-press-scale</button></td><td><code>0.96</code></td></tr><tr><td><button class="link" data-copy="var(--button-disabled-opacity)">--button-disabled-opacity</button></td><td><code>0.4</code></td></tr><tr><td><button class="link" data-copy="var(--button-transition)">--button-transition</button></td><td><code>var(--duration-base) var(--ease-standard)</code></td></tr></table></div></div></section><section id="input"><h2>输入框 Input</h2><p class="muted">用于登录、岗位信息和文字作答。错误时同时给出文字说明。</p><div class="pair"><div class="stage"><label for="i1">目标岗位</label><input id="i1" class="in" placeholder="例如：前端工程师">
+<label for="i2">邮箱</label><input id="i2" class="in err" value="name@" aria-describedby="e2"><small id="e2" class="msg">请填写完整的邮箱地址</small></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--input-height)">--input-height</button></td><td><code>44px</code></td></tr><tr><td><button class="link" data-copy="var(--input-padding-x)">--input-padding-x</button></td><td><code>var(--space-4)</code></td></tr><tr><td><button class="link" data-copy="var(--input-radius)">--input-radius</button></td><td><code>var(--radius-md)</code></td></tr><tr><td><button class="link" data-copy="var(--input-bg)">--input-bg</button></td><td><code>var(--surface)</code></td></tr><tr><td><button class="link" data-copy="var(--input-text)">--input-text</button></td><td><code>var(--text)</code></td></tr><tr><td><button class="link" data-copy="var(--input-placeholder)">--input-placeholder</button></td><td><code>var(--text-muted)</code></td></tr><tr><td><button class="link" data-copy="var(--input-border)">--input-border</button></td><td><code>color-mix(in srgb, var(--text-muted) 80%, var(--surface))</code></td></tr><tr><td><button class="link" data-copy="var(--input-border-focus)">--input-border-focus</button></td><td><code>var(--text)</code></td></tr><tr><td><button class="link" data-copy="var(--input-border-error)">--input-border-error</button></td><td><code>var(--danger)</code></td></tr><tr><td><button class="link" data-copy="var(--input-ring)">--input-ring</button></td><td><code>0 0 0 3px color-mix(in srgb, var(--text) 18%, transparent)</code></td></tr><tr><td><button class="link" data-copy="var(--input-font-size)">--input-font-size</button></td><td><code>var(--text-body)</code></td></tr></table></div></div></section><section id="card"><h2>卡片 Card</h2><p class="muted">承载题目、报告模块和列表项。</p><div class="pair"><div class="stage"><div class="cd"><b>前端工程师 · 模拟面试</b><span>6 道题，约 20 分钟</span><div class="row"><button class="b sm">进入</button></div></div></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--card-bg)">--card-bg</button></td><td><code>var(--surface)</code></td></tr><tr><td><button class="link" data-copy="var(--card-radius)">--card-radius</button></td><td><code>var(--radius-lg)</code></td></tr><tr><td><button class="link" data-copy="var(--card-padding)">--card-padding</button></td><td><code>var(--space-5)</code></td></tr><tr><td><button class="link" data-copy="var(--card-shadow)">--card-shadow</button></td><td><code>var(--shadow-md)</code></td></tr><tr><td><button class="link" data-copy="var(--card-gap)">--card-gap</button></td><td><code>var(--space-3)</code></td></tr><tr><td><button class="link" data-copy="var(--card-title-size)">--card-title-size</button></td><td><code>var(--text-h3)</code></td></tr></table></div></div></section><section id="badge"><h2>标签与状态 Badge</h2><p class="muted">状态必须带图标和文字，不能只靠颜色。</p><div class="pair"><div class="stage"><div class="row"><span class="bd">第 3 / 6 题</span><span class="bd" style="color:var(--badge-speaking)">◆ AI 提问中</span><span class="bd" style="color:var(--badge-listening)">● 聆听作答</span><span class="bd" style="color:var(--badge-thinking)">◌ AI 分析中</span><span class="bd" style="color:var(--badge-recording)">■ 录制中</span></div></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--badge-height)">--badge-height</button></td><td><code>28px</code></td></tr><tr><td><button class="link" data-copy="var(--badge-padding-x)">--badge-padding-x</button></td><td><code>var(--space-3)</code></td></tr><tr><td><button class="link" data-copy="var(--badge-radius)">--badge-radius</button></td><td><code>var(--radius-full)</code></td></tr><tr><td><button class="link" data-copy="var(--badge-font-size)">--badge-font-size</button></td><td><code>var(--text-caption)</code></td></tr><tr><td><button class="link" data-copy="var(--badge-bg)">--badge-bg</button></td><td><code>var(--surface-sunken)</code></td></tr><tr><td><button class="link" data-copy="var(--badge-text)">--badge-text</button></td><td><code>var(--text)</code></td></tr><tr><td><button class="link" data-copy="var(--badge-speaking)">--badge-speaking</button></td><td><code>var(--state-speaking)</code></td></tr><tr><td><button class="link" data-copy="var(--badge-listening)">--badge-listening</button></td><td><code>var(--state-listening)</code></td></tr><tr><td><button class="link" data-copy="var(--badge-thinking)">--badge-thinking</button></td><td><code>var(--state-thinking)</code></td></tr><tr><td><button class="link" data-copy="var(--badge-recording)">--badge-recording</button></td><td><code>var(--state-recording)</code></td></tr></table></div></div></section><section id="bubble"><h2>对话气泡 Bubble</h2><p class="muted">彩虹渐变只给 AI，候选人的回答用中性底色。</p><div class="pair"><div class="stage"><div class="bu ai"><b><i></i>AI 面试官</b><br>请介绍一个你主导解决过的技术难题。</div><div class="bu me">去年我们的首屏加载很慢，我负责排查和优化。</div></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--bubble-padding)">--bubble-padding</button></td><td><code>var(--space-3) var(--space-4)</code></td></tr><tr><td><button class="link" data-copy="var(--bubble-radius)">--bubble-radius</button></td><td><code>var(--radius-lg)</code></td></tr><tr><td><button class="link" data-copy="var(--bubble-tail-radius)">--bubble-tail-radius</button></td><td><code>var(--radius-sm)</code></td></tr><tr><td><button class="link" data-copy="var(--bubble-max-width)">--bubble-max-width</button></td><td><code>85%</code></td></tr><tr><td><button class="link" data-copy="var(--bubble-ai-bg)">--bubble-ai-bg</button></td><td><code>var(--gradient-ai-soft)</code></td></tr><tr><td><button class="link" data-copy="var(--bubble-ai-marker)">--bubble-ai-marker</button></td><td><code>var(--gradient-ai)</code></td></tr><tr><td><button class="link" data-copy="var(--bubble-ai-marker-size)">--bubble-ai-marker-size</button></td><td><code>10px</code></td></tr><tr><td><button class="link" data-copy="var(--bubble-user-bg)">--bubble-user-bg</button></td><td><code>var(--surface-sunken)</code></td></tr><tr><td><button class="link" data-copy="var(--bubble-text)">--bubble-text</button></td><td><code>var(--text)</code></td></tr></table></div></div></section><section id="voice"><h2>声波与计时 Voice</h2><p class="muted">作答时显示声波和剩余时间，最后 30 秒切换为警告色。</p><div class="pair"><div class="stage"><div class="wv" aria-label="声波示例"><i style="height:20%"></i><i style="height:45%"></i><i style="height:70%"></i><i style="height:35%"></i><i style="height:85%"></i><i style="height:55%"></i><i style="height:25%"></i><i style="height:75%"></i><i style="height:95%"></i><i style="height:50%"></i><i style="height:30%"></i><i style="height:65%"></i><i style="height:80%"></i><i style="height:35%"></i><i style="height:20%"></i><i style="height:55%"></i></div><div class="row"><span class="tm">02:14</span><span class="tm warn">00:28 即将结束</span></div></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--voice-wave-fill)">--voice-wave-fill</button></td><td><code>var(--gradient-ai)</code></td></tr><tr><td><button class="link" data-copy="var(--voice-wave-bar-width)">--voice-wave-bar-width</button></td><td><code>4px</code></td></tr><tr><td><button class="link" data-copy="var(--voice-wave-gap)">--voice-wave-gap</button></td><td><code>5px</code></td></tr><tr><td><button class="link" data-copy="var(--voice-wave-height)">--voice-wave-height</button></td><td><code>40px</code></td></tr><tr><td><button class="link" data-copy="var(--voice-timer-font)">--voice-timer-font</button></td><td><code>var(--font-mono)</code></td></tr><tr><td><button class="link" data-copy="var(--voice-timer-size)">--voice-timer-size</button></td><td><code>var(--text-h3)</code></td></tr><tr><td><button class="link" data-copy="var(--voice-timer-text)">--voice-timer-text</button></td><td><code>var(--text)</code></td></tr><tr><td><button class="link" data-copy="var(--voice-timer-warning)">--voice-timer-warning</button></td><td><code>var(--warning)</code></td></tr></table></div></div></section><section id="scorebar"><h2>评分条 Score</h2><p class="muted">分段沿用设计令牌：85 优秀、70 良好、60 合格。</p><div class="pair"><div class="stage"><div class="sc"><span>专业知识</span><div><i style="width:88%;background:var(--scorebar-excellent)"></i></div><code>88 优秀</code></div><div class="sc"><span>逻辑结构</span><div><i style="width:76%;background:var(--scorebar-good)"></i></div><code>76 良好</code></div><div class="sc"><span>沟通表达</span><div><i style="width:65%;background:var(--scorebar-fair)"></i></div><code>65 合格</code></div><div class="sc"><span>项目深度</span><div><i style="width:54%;background:var(--scorebar-weak)"></i></div><code>54 待提升</code></div></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--scorebar-track-height)">--scorebar-track-height</button></td><td><code>8px</code></td></tr><tr><td><button class="link" data-copy="var(--scorebar-track-bg)">--scorebar-track-bg</button></td><td><code>var(--surface-sunken)</code></td></tr><tr><td><button class="link" data-copy="var(--scorebar-radius)">--scorebar-radius</button></td><td><code>var(--radius-full)</code></td></tr><tr><td><button class="link" data-copy="var(--scorebar-excellent)">--scorebar-excellent</button></td><td><code>var(--score-excellent)</code></td></tr><tr><td><button class="link" data-copy="var(--scorebar-good)">--scorebar-good</button></td><td><code>var(--score-good)</code></td></tr><tr><td><button class="link" data-copy="var(--scorebar-fair)">--scorebar-fair</button></td><td><code>var(--score-fair)</code></td></tr><tr><td><button class="link" data-copy="var(--scorebar-weak)">--scorebar-weak</button></td><td><code>var(--score-weak)</code></td></tr><tr><td><button class="link" data-copy="var(--scorebar-label-size)">--scorebar-label-size</button></td><td><code>var(--text-small)</code></td></tr></table></div></div></section><section id="nav"><h2>分段导航 Segmented</h2><p class="muted">切换报告视图。当前项用浮起的白块表示。</p><div class="pair"><div class="stage"><div class="sg" role="group" aria-label="报告视图"><button aria-pressed="true">总览</button><button aria-pressed="false">逐题分析</button><button aria-pressed="false">改进建议</button></div></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--nav-bg)">--nav-bg</button></td><td><code>var(--surface-sunken)</code></td></tr><tr><td><button class="link" data-copy="var(--nav-padding)">--nav-padding</button></td><td><code>var(--space-1)</code></td></tr><tr><td><button class="link" data-copy="var(--nav-radius)">--nav-radius</button></td><td><code>var(--radius-full)</code></td></tr><tr><td><button class="link" data-copy="var(--nav-item-height)">--nav-item-height</button></td><td><code>32px</code></td></tr><tr><td><button class="link" data-copy="var(--nav-item-text)">--nav-item-text</button></td><td><code>var(--text-muted)</code></td></tr><tr><td><button class="link" data-copy="var(--nav-active-bg)">--nav-active-bg</button></td><td><code>var(--surface)</code></td></tr><tr><td><button class="link" data-copy="var(--nav-active-text)">--nav-active-text</button></td><td><code>var(--text)</code></td></tr><tr><td><button class="link" data-copy="var(--nav-active-shadow)">--nav-active-shadow</button></td><td><code>var(--shadow-sm)</code></td></tr></table></div></div></section><section id="dialog"><h2>对话框 Dialog</h2><p class="muted">结束面试等不可撤销操作需要二次确认。</p><div class="pair"><div class="stage"><div class="scrim"><div class="dg"><b>结束本次面试？</b><p>已回答 3 / 6 题。结束后无法继续作答。</p><div class="row"><button class="b sec sm">继续作答</button><button class="b dan sm">结束面试</button></div></div></div></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--dialog-width)">--dialog-width</button></td><td><code>360px</code></td></tr><tr><td><button class="link" data-copy="var(--dialog-padding)">--dialog-padding</button></td><td><code>var(--space-5)</code></td></tr><tr><td><button class="link" data-copy="var(--dialog-radius)">--dialog-radius</button></td><td><code>var(--radius-lg)</code></td></tr><tr><td><button class="link" data-copy="var(--dialog-bg)">--dialog-bg</button></td><td><code>var(--surface)</code></td></tr><tr><td><button class="link" data-copy="var(--dialog-shadow)">--dialog-shadow</button></td><td><code>var(--shadow-lg)</code></td></tr><tr><td><button class="link" data-copy="var(--dialog-border)">--dialog-border</button></td><td><code>var(--border)</code></td></tr><tr><td><button class="link" data-copy="var(--dialog-scrim)">--dialog-scrim</button></td><td><code>rgb(0 0 0 / .4)</code></td></tr><tr><td><button class="link" data-copy="var(--dialog-enter-duration)">--dialog-enter-duration</button></td><td><code>var(--duration-slow)</code></td></tr><tr><td><button class="link" data-copy="var(--dialog-enter-ease)">--dialog-enter-ease</button></td><td><code>var(--ease-emphasized)</code></td></tr></table></div></div></section><section id="toast"><h2>轻提示 Toast</h2><p class="muted">反馈操作结果，几秒后自动消失。</p><div class="pair"><div class="stage"><div class="ts">✓ 回答已保存</div></div><div class="scroll"><table><tr><th>令牌</th><th>引用值</th></tr><tr><td><button class="link" data-copy="var(--toast-bg)">--toast-bg</button></td><td><code>var(--text)</code></td></tr><tr><td><button class="link" data-copy="var(--toast-text)">--toast-text</button></td><td><code>var(--bg)</code></td></tr><tr><td><button class="link" data-copy="var(--toast-radius)">--toast-radius</button></td><td><code>var(--radius-md)</code></td></tr><tr><td><button class="link" data-copy="var(--toast-padding)">--toast-padding</button></td><td><code>var(--space-3) var(--space-4)</code></td></tr><tr><td><button class="link" data-copy="var(--toast-shadow)">--toast-shadow</button></td><td><code>var(--shadow-lg)</code></td></tr><tr><td><button class="link" data-copy="var(--toast-duration)">--toast-duration</button></td><td><code>3000ms</code></td></tr></table></div></div></section>
+<section id="export"><h2>导出</h2><p class="muted">component-tokens.css 要在设计令牌的 tokens.css 之后引入。</p>
+<button class="b" data-from="css">复制 CSS</button><pre id="css">:root {
+  --button-height-sm: 32px;
+  --button-height-md: 40px;
+  --button-height-lg: 48px;
+  --button-padding-x: var(--space-5);
+  --button-radius: var(--radius-full);
+  --button-font-size: var(--text-small);
+  --button-font-weight: 600;
+  --button-primary-bg: var(--primary);
+  --button-primary-bg-hover: var(--primary-hover);
+  --button-primary-text: var(--on-primary);
+  --button-secondary-bg: var(--surface-sunken);
+  --button-secondary-text: var(--text);
+  --button-danger-bg: var(--surface-sunken);
+  --button-danger-text: var(--danger);
+  --button-press-scale: 0.96;
+  --button-disabled-opacity: 0.4;
+  --button-transition: var(--duration-base) var(--ease-standard);
+  --input-height: 44px;
+  --input-padding-x: var(--space-4);
+  --input-radius: var(--radius-md);
+  --input-bg: var(--surface);
+  --input-text: var(--text);
+  --input-placeholder: var(--text-muted);
+  --input-border: color-mix(in srgb, var(--text-muted) 80%, var(--surface));
+  --input-border-focus: var(--text);
+  --input-border-error: var(--danger);
+  --input-ring: 0 0 0 3px color-mix(in srgb, var(--text) 18%, transparent);
+  --input-font-size: var(--text-body);
+  --card-bg: var(--surface);
+  --card-radius: var(--radius-lg);
+  --card-padding: var(--space-5);
+  --card-shadow: var(--shadow-md);
+  --card-gap: var(--space-3);
+  --card-title-size: var(--text-h3);
+  --badge-height: 28px;
+  --badge-padding-x: var(--space-3);
+  --badge-radius: var(--radius-full);
+  --badge-font-size: var(--text-caption);
+  --badge-bg: var(--surface-sunken);
+  --badge-text: var(--text);
+  --badge-speaking: var(--state-speaking);
+  --badge-listening: var(--state-listening);
+  --badge-thinking: var(--state-thinking);
+  --badge-recording: var(--state-recording);
+  --bubble-padding: var(--space-3) var(--space-4);
+  --bubble-radius: var(--radius-lg);
+  --bubble-tail-radius: var(--radius-sm);
+  --bubble-max-width: 85%;
+  --bubble-ai-bg: var(--gradient-ai-soft);
+  --bubble-ai-marker: var(--gradient-ai);
+  --bubble-ai-marker-size: 10px;
+  --bubble-user-bg: var(--surface-sunken);
+  --bubble-text: var(--text);
+  --voice-wave-fill: var(--gradient-ai);
+  --voice-wave-bar-width: 4px;
+  --voice-wave-gap: 5px;
+  --voice-wave-height: 40px;
+  --voice-timer-font: var(--font-mono);
+  --voice-timer-size: var(--text-h3);
+  --voice-timer-text: var(--text);
+  --voice-timer-warning: var(--warning);
+  --scorebar-track-height: 8px;
+  --scorebar-track-bg: var(--surface-sunken);
+  --scorebar-radius: var(--radius-full);
+  --scorebar-excellent: var(--score-excellent);
+  --scorebar-good: var(--score-good);
+  --scorebar-fair: var(--score-fair);
+  --scorebar-weak: var(--score-weak);
+  --scorebar-label-size: var(--text-small);
+  --nav-bg: var(--surface-sunken);
+  --nav-padding: var(--space-1);
+  --nav-radius: var(--radius-full);
+  --nav-item-height: 32px;
+  --nav-item-text: var(--text-muted);
+  --nav-active-bg: var(--surface);
+  --nav-active-text: var(--text);
+  --nav-active-shadow: var(--shadow-sm);
+  --dialog-width: 360px;
+  --dialog-padding: var(--space-5);
+  --dialog-radius: var(--radius-lg);
+  --dialog-bg: var(--surface);
+  --dialog-shadow: var(--shadow-lg);
+  --dialog-border: var(--border);
+  --dialog-scrim: rgb(0 0 0 / .4);
+  --dialog-enter-duration: var(--duration-slow);
+  --dialog-enter-ease: var(--ease-emphasized);
+  --toast-bg: var(--text);
+  --toast-text: var(--bg);
+  --toast-radius: var(--radius-md);
+  --toast-padding: var(--space-3) var(--space-4);
+  --toast-shadow: var(--shadow-lg);
+  --toast-duration: 3000ms;
+}
+</pre><button class="b" data-from="json">复制 JSON</button><pre id="json">{
+  "button": {
+    "height-sm": "32px",
+    "height-md": "40px",
+    "height-lg": "48px",
+    "padding-x": "var(--space-5)",
+    "radius": "var(--radius-full)",
+    "font-size": "var(--text-small)",
+    "font-weight": "600",
+    "primary-bg": "var(--primary)",
+    "primary-bg-hover": "var(--primary-hover)",
+    "primary-text": "var(--on-primary)",
+    "secondary-bg": "var(--surface-sunken)",
+    "secondary-text": "var(--text)",
+    "danger-bg": "var(--surface-sunken)",
+    "danger-text": "var(--danger)",
+    "press-scale": "0.96",
+    "disabled-opacity": "0.4",
+    "transition": "var(--duration-base) var(--ease-standard)"
+  },
+  "input": {
+    "height": "44px",
+    "padding-x": "var(--space-4)",
+    "radius": "var(--radius-md)",
+    "bg": "var(--surface)",
+    "text": "var(--text)",
+    "placeholder": "var(--text-muted)",
+    "border": "color-mix(in srgb, var(--text-muted) 80%, var(--surface))",
+    "border-focus": "var(--text)",
+    "border-error": "var(--danger)",
+    "ring": "0 0 0 3px color-mix(in srgb, var(--text) 18%, transparent)",
+    "font-size": "var(--text-body)"
+  },
+  "card": {
+    "bg": "var(--surface)",
+    "radius": "var(--radius-lg)",
+    "padding": "var(--space-5)",
+    "shadow": "var(--shadow-md)",
+    "gap": "var(--space-3)",
+    "title-size": "var(--text-h3)"
+  },
+  "badge": {
+    "height": "28px",
+    "padding-x": "var(--space-3)",
+    "radius": "var(--radius-full)",
+    "font-size": "var(--text-caption)",
+    "bg": "var(--surface-sunken)",
+    "text": "var(--text)",
+    "speaking": "var(--state-speaking)",
+    "listening": "var(--state-listening)",
+    "thinking": "var(--state-thinking)",
+    "recording": "var(--state-recording)"
+  },
+  "bubble": {
+    "padding": "var(--space-3) var(--space-4)",
+    "radius": "var(--radius-lg)",
+    "tail-radius": "var(--radius-sm)",
+    "max-width": "85%",
+    "ai-bg": "var(--gradient-ai-soft)",
+    "ai-marker": "var(--gradient-ai)",
+    "ai-marker-size": "10px",
+    "user-bg": "var(--surface-sunken)",
+    "text": "var(--text)"
+  },
+  "voice": {
+    "wave-fill": "var(--gradient-ai)",
+    "wave-bar-width": "4px",
+    "wave-gap": "5px",
+    "wave-height": "40px",
+    "timer-font": "var(--font-mono)",
+    "timer-size": "var(--text-h3)",
+    "timer-text": "var(--text)",
+    "timer-warning": "var(--warning)"
+  },
+  "scorebar": {
+    "track-height": "8px",
+    "track-bg": "var(--surface-sunken)",
+    "radius": "var(--radius-full)",
+    "excellent": "var(--score-excellent)",
+    "good": "var(--score-good)",
+    "fair": "var(--score-fair)",
+    "weak": "var(--score-weak)",
+    "label-size": "var(--text-small)"
+  },
+  "nav": {
+    "bg": "var(--surface-sunken)",
+    "padding": "var(--space-1)",
+    "radius": "var(--radius-full)",
+    "item-height": "32px",
+    "item-text": "var(--text-muted)",
+    "active-bg": "var(--surface)",
+    "active-text": "var(--text)",
+    "active-shadow": "var(--shadow-sm)"
+  },
+  "dialog": {
+    "width": "360px",
+    "padding": "var(--space-5)",
+    "radius": "var(--radius-lg)",
+    "bg": "var(--surface)",
+    "shadow": "var(--shadow-lg)",
+    "border": "var(--border)",
+    "scrim": "rgb(0 0 0 / .4)",
+    "enter-duration": "var(--duration-slow)",
+    "enter-ease": "var(--ease-emphasized)"
+  },
+  "toast": {
+    "bg": "var(--text)",
+    "text": "var(--bg)",
+    "radius": "var(--radius-md)",
+    "padding": "var(--space-3) var(--space-4)",
+    "shadow": "var(--shadow-lg)",
+    "duration": "3000ms"
+  }
+}</pre></section></div>
+<div id="note" class="ts" role="status" hidden></div>
+<script>
+let t;const say=m=>{const e=document.getElementById('note');e.textContent=m;e.hidden=false;clearTimeout(t);t=setTimeout(()=>e.hidden=true,3000)};
+document.addEventListener('click',ev=>{const s=ev.target.closest('.sg button');if(s)s.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===s));
+const b=ev.target.closest('[data-copy],[data-from]');if(!b)return;const el=b.dataset.from&&document.getElementById(b.dataset.from);const v=el?el.textContent:b.dataset.copy;
+const fail=()=>{if(el){getSelection().selectAllChildren(el);say('请按 Ctrl+C 复制选中内容')}else say('请手动复制：'+v)};
+try{navigator.clipboard.writeText(v).then(()=>say(el?'已复制':'已复制 '+v),fail)}catch(e){fail()}});
+document.getElementById('theme').onclick=()=>{const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=d?'light':'dark'};
+</script>
+
+</body></html>

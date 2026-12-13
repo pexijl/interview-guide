@@ -1,0 +1,244 @@
+/* ScheduleCalendar.css — IntGuide 语义令牌化日历样式（自动兼容浅/暗双主题） */
+
+.ig-calendar .rbc-calendar {
+    font-family: var(--font-body);
+    color: var(--text);
+    background: transparent;
+}
+
+/* 外框与分隔线统一走 --border */
+.ig-calendar .rbc-time-view,
+.ig-calendar .rbc-month-view {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: var(--surface);
+}
+
+.ig-calendar .rbc-header {
+    padding: 12px 8px;
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--text-subtle);
+    background: var(--surface-sunken);
+    border-bottom: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+}
+
+.ig-calendar .rbc-header:first-child {
+    border-left: none;
+}
+
+.ig-calendar .rbc-header.rbc-today {
+    color: var(--text);
+    background: color-mix(in srgb, var(--primary) 6%, var(--surface-sunken));
+}
+
+/* 周/日视图结构 */
+.ig-calendar .rbc-time-header {
+    border-bottom: 1px solid var(--border);
+}
+
+.ig-calendar .rbc-time-header.rbc-overflowing {
+    border-right: 1px solid var(--border);
+}
+
+.ig-calendar .rbc-time-header-content {
+    border-left: 1px solid var(--border);
+}
+
+.ig-calendar .rbc-allday-cell {
+    display: none;
+}
+
+.ig-calendar .rbc-time-content {
+    border-top: none;
+    overflow-y: auto;
+}
+
+.ig-calendar .rbc-time-content > * + * > * {
+    border-left: 1px solid var(--border);
+}
+
+.ig-calendar .rbc-time-gutter {
+    background: var(--surface);
+}
+
+.ig-calendar .rbc-time-gutter .rbc-timeslot-group {
+    border-bottom: 1px solid transparent;
+}
+
+.ig-calendar .rbc-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    padding: 0 8px;
+}
+
+.ig-calendar .rbc-timeslot-group {
+    min-height: 62px;
+    border-bottom: 1px solid var(--border);
+}
+
+.ig-calendar .rbc-time-slot {
+    min-height: 31px;
+}
+
+.ig-calendar .rbc-day-slot .rbc-time-slot {
+    border-top: 1px dashed color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.ig-calendar .rbc-day-slot .rbc-time-slot:first-child {
+    border-top: none;
+}
+
+/* 今日列柔和底色 */
+.ig-calendar .rbc-day-slot.rbc-today,
+.ig-calendar .rbc-day-bg.rbc-today {
+    background: color-mix(in srgb, var(--info) 6%, var(--surface));
+}
+
+/* 当前时间指示线 */
+.ig-calendar .rbc-current-time-indicator {
+    background-color: var(--color-rainbow-pink);
+    height: 2px;
+    z-index: 4;
+}
+
+.ig-calendar .rbc-current-time-indicator::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    top: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background-color: var(--color-rainbow-pink);
+}
+
+/* 月视图格子 */
+.ig-calendar .rbc-month-row {
+    min-height: 112px;
+    border-top: 1px solid var(--border);
+}
+
+.ig-calendar .rbc-month-row:first-child {
+    border-top: none;
+}
+
+.ig-calendar .rbc-day-bg + .rbc-day-bg {
+    border-left: 1px solid var(--border);
+}
+
+.ig-calendar .rbc-off-range-bg {
+    background: color-mix(in srgb, var(--surface-sunken) 65%, var(--surface));
+}
+
+.ig-calendar .rbc-off-range {
+    color: var(--text-disabled);
+}
+
+.ig-calendar .rbc-date-cell {
+    padding: 6px 8px 4px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-subtle);
+}
+
+.ig-calendar .rbc-date-cell.rbc-now .rbc-button-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+}
+
+.ig-calendar .rbc-show-more {
+    color: var(--text-subtle);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+    background: var(--surface-sunken);
+    margin: 2px 4px;
+}
+
+.ig-calendar .rbc-show-more:hover {
+    color: var(--text);
+}
+
+/* 事件容器重置（由 InterviewEvent 精细绘制） */
+.ig-calendar .rbc-event {
+    padding: 1px 2px;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    outline: none !important;
+}
+
+.ig-calendar .rbc-event:focus {
+    outline: none;
+}
+
+.ig-calendar .rbc-time-view .rbc-event {
+    min-height: 54px;
+}
+
+.ig-calendar .rbc-month-view .rbc-event {
+    min-height: auto;
+    padding: 1px 4px;
+}
+
+.ig-calendar .rbc-event-label {
+    display: none;
+}
+
+.ig-calendar .rbc-event-content {
+    height: 100%;
+    overflow: visible;
+}
+
+/* 选区高亮 */
+.ig-calendar .rbc-slot-selection {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    border: 1px dashed var(--primary);
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* 拖拽样式 */
+.ig-calendar .rbc-addons-dnd .rbc-addons-dnd-resizable {
+    height: 100%;
+}
+
+.ig-calendar .rbc-addons-dnd-drag-preview {
+    opacity: 0.85;
+}
+
+/* 浮层（月视图“+N 更多”） */
+.rbc-overlay {
+    background: var(--surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    padding: 8px;
+    z-index: var(--z-popover);
+}
+
+.rbc-overlay-header {
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    padding: 4px 6px 8px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 600;
+}

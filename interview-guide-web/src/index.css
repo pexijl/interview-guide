@@ -1,0 +1,189 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap');
+@import "tailwindcss";
+@import "./styles/tokens.css";
+@import "./styles/primitives.css";
+
+@plugin "@tailwindcss/typography";
+
+/* 同时兼容 .dark 与 data-theme="dark" */
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+    --color-primary-50: #F2F2F2;
+    --color-primary-100: #E4E4E4;
+    --color-primary-200: #CFCFCF;
+    --color-primary-300: #ABABAB;
+    --color-primary-400: #838383;
+    --color-primary-500: #4A4A4A;
+    --color-primary-600: #111111;
+    --color-primary-700: #0D0D0D;
+    --color-primary-800: #080808;
+    --color-primary-900: #000000;
+    --color-primary-950: #000000;
+
+    --font-display: var(--font-display);
+    --font-sans: var(--font-body);
+    --font-mono: var(--font-mono);
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        html {
+            scroll-behavior: auto;
+        }
+    }
+
+    html, body, #root {
+        height: 100%;
+        margin: 0;
+        padding: 0;
+    }
+
+    body {
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        font-family: var(--font-body);
+        background-color: var(--bg);
+        color: var(--text);
+    }
+
+    #root {
+        min-height: 100vh;
+    }
+
+    h1, h2, h3, h4, h5, h6 {
+        font-family: var(--font-display);
+        font-weight: 600;
+        letter-spacing: -0.015em;
+    }
+
+    ::selection {
+        background-color: var(--selection-bg);
+        color: var(--text);
+    }
+
+    :focus-visible {
+        outline: none;
+        box-shadow: var(--focus-ring);
+    }
+}
+
+@layer utilities {
+    .scrollbar-thin::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+        background: color-mix(in srgb, var(--text-muted) 32%, transparent);
+        border-radius: var(--radius-full);
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+        background: color-mix(in srgb, var(--text-muted) 55%, transparent);
+    }
+}
+
+/* React Big Calendar 语义令牌适配 */
+@layer components {
+    .rbc-calendar {
+        font-family: var(--font-body);
+        color: var(--text);
+    }
+
+    .rbc-toolbar {
+        margin-bottom: var(--space-5);
+    }
+
+    .rbc-toolbar button {
+        padding: 6px 14px;
+        border-radius: var(--radius-full);
+        font-size: var(--text-small);
+        font-weight: 500;
+        background-color: var(--surface-sunken);
+        color: var(--text);
+        border: var(--stroke-card);
+        transition: background-color var(--duration-fast) var(--ease-standard);
+    }
+
+    .rbc-toolbar button:hover {
+        background-color: color-mix(in srgb, var(--text) 8%, var(--surface-sunken));
+    }
+
+    .rbc-toolbar button.rbc-active {
+        background-color: var(--primary);
+        color: var(--on-primary);
+        border-color: var(--primary);
+    }
+
+    .rbc-toolbar-label {
+        font-family: var(--font-display);
+        font-weight: 600;
+        font-size: 1.125rem;
+        color: var(--text);
+    }
+
+    .rbc-header {
+        padding: 10px 8px;
+        font-size: var(--text-caption);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        background-color: var(--surface-sunken);
+        color: var(--text-subtle);
+        border-bottom: 1px solid var(--border);
+    }
+
+    .rbc-month-view, .rbc-time-view, .rbc-agenda-view {
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        border: var(--stroke-card);
+        background-color: var(--surface);
+    }
+
+    .rbc-day-bg, .rbc-time-header-content, .rbc-time-gutter {
+        background-color: var(--surface);
+    }
+
+    .rbc-off-range-bg {
+        background-color: var(--surface-sunken);
+        color: var(--text-disabled);
+    }
+
+    .rbc-today {
+        background-color: var(--primary-soft);
+    }
+
+    .rbc-month-row,
+    .rbc-time-slot,
+    .rbc-day-slot .rbc-time-slot,
+    .rbc-time-header-content,
+    .rbc-agenda-view table.rbc-agenda-table,
+    .rbc-agenda-view table.rbc-agenda-table tbody > tr > td {
+        border-color: var(--border);
+    }
+
+    .rbc-event {
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow-xs);
+        transition: transform var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+    }
+
+    .rbc-event:hover {
+        transform: translateY(-1px);
+        box-shadow: var(--shadow-sm);
+    }
+
+    .rbc-show-more {
+        font-weight: 600;
+        color: var(--primary-text);
+    }
+}

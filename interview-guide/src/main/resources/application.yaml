@@ -1,0 +1,159 @@
+spring:
+  application:
+    name: interview-guide
+  config:
+    import:
+      - optional:file:.env[.properties]
+  #      - optional:file:./interview-guide/.env[.properties]
+
+  jackson:
+    time-zone: Asia/Shanghai  # 设置时区
+    default-property-inclusion: non_null  # 设置序列化时忽略null值
+
+  ai:
+    vectorstore:
+      pgvector:
+        dimensions: ${APP_AI_EMBEDDING_DIMENSIONS:1024} # Embedding 维度
+        initialize-schema: false # 是否在启动时初始化数据库
+
+  jpa:
+    hibernate:
+      ddl-auto: validate # validate: 校验数据库表结构是否与实体类匹配，create: 启动时创建表，update: 启动时更新表结构，none: 不做任何操作
+    show-sql: false # 是否在控制台打印 SQL 语句
+    properties:
+      hibernate:
+        format_sql: true # 是否格式化 SQL 语句
+    open-in-view: false # 禁用 Open Session In View，避免懒加载问题
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD:}
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB:interview_guide}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  mvc:
+    async:
+      request-timeout: 5m # 5分钟
+
+springdoc:
+  open-api:
+    info:
+      title: 智能 AI 面试官平台 API
+      description: 简历分析、模拟面试、知识库管理 RESTful API 文档
+      version: 1.0.0
+    servers:
+      - url: https://api.yourdomain.com
+        description: 生产环境
+      - url: http://localhost:8080
+        description: 本地开发
+    security:
+      - bearerAuth: [ ]
+  api-docs:
+    enabled: true # 生产环境禁用 JSON 数据接口
+  swagger-ui:
+    enabled: true # 生产环境禁用可视化页面
+
+app:
+  cors:
+    allowed-origins:
+      - http://localhost:5173
+
+  knowledge-base:
+    max-concurrent-uploads: 4
+
+  interview:
+    evaluation:
+      batch-size: 4
+      max-concurrency: 3
+      max-resume-chars: 1500
+      max-batch-reference-chars: 3000
+
+  ai:
+    default-provider: ${APP_AI_DEFAULT_PROVIDER:}
+    default-embedding-provider: ${APP_AI_DEFAULT_EMBEDDING_PROVIDER:}
+    embedding-dimensions: ${APP_AI_EMBEDDING_DIMENSIONS:1024}
+    structured-schema-validation-enabled: false
+    structured-max-attempts: 2
+    providers:
+      # 阿里云
+      aliyun:
+        base-url: ${ALIYUN_BASE_URL:}
+        api-key: ${ALIYUN_API_KEY:}
+        model: ${ALIYUN_MODEL:}
+        embedding-model: ${ALIYUN_EMBEDDING_MODEL:}
+        embedding-dimensions: ${ALIYUN_EMBEDDING_DIMENSIONS:}
+      # 火山引擎
+      volcengine:
+        base-url: ${VOLCENGINE_BASE_URL:}
+        api-key: ${VOLCENGINE_API_KEY:}
+        model: ${VOLCENGINE_MODEL:}
+        embedding-model: ${VOLCENGINE_EMBEDDING_MODEL:}
+        embedding-dimensions: ${VOLCENGINE_EMBEDDING_DIMENSIONS:}
+      # 腾讯云
+      tencent:
+        base-url: ${TENCENT_BASE_URL:}
+        api-key: ${TENCENT_API_KEY:}
+        model: ${TENCENT_MODEL:}
+        embedding-model: ${TENCENT_EMBEDDING_MODEL:}
+        embedding-dimensions: ${TENCENT_EMBEDDING_DIMENSIONS:}
+      # 深度求索
+      deepseek:
+        base-url: ${DEEPSEEK_BASE_URL:}
+        api-key: ${DEEPSEEK_API_KEY:}
+        model: ${DEEPSEEK_MODEL:}
+      ollama:
+        base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+        api-key: ${OLLAMA_API_KEY:not-needed}
+        embedding-model: ${OLLAMA_EMBEDDING_MODEL:bge-m3}
+        embedding-dimensions: ${OLLAMA_EMBEDDING_DIMENSIONS:1024}
+
+    # RAG 精排（可选插拔，默认关闭；配置 endpoint/apiKey 后开启，故障无感降级）
+    rag:
+      rerank:
+        enabled: ${APP_AI_RAG_RERANK_ENABLED:false}
+        endpoint: ${APP_AI_RAG_RERANK_ENDPOINT:}
+        api-key: ${APP_AI_RAG_RERANK_API_KEY:}
+        model: ${APP_AI_RAG_RERANK_MODEL:BAAI/bge-reranker-v2-m3}
+        top-n: ${APP_AI_RAG_RERANK_TOP_N:6}
+        min-score: ${APP_AI_RAG_RERANK_MIN_SCORE:0.30}
+        timeout-ms: ${APP_AI_RAG_RERANK_TIMEOUT_MS:2500}
+
+  crypto:
+    aes-key: ${APP_CRYPTO_AES_KEY}
+
+  redisson:
+    connection-minimum-idle-size: 10
+    connection-pool-size: 64
+    subscription-connection-minimum-idle-size: 1
+    subscription-connection-pool-size: 50
+
+  resume:
+    upload-dir: ./data/resumes
+    allowed-types:
+      - application/pdf
+      - application/msword
+      - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+      - text/plain
+
+  security:
+    jwt-secret: ${APP_SECURITY_JWT_SECRET:}
+    jwt-expiration-seconds: ${APP_SECURITY_JWT_EXPIRATION_SECONDS:86400}
+    bootstrap-admin-username: ${APP_SECURITY_ADMIN_USERNAME:admin}
+    bootstrap-admin-password: ${APP_SECURITY_ADMIN_PASSWORD:}
+
+  storage:
+    endpoint: ${APP_STORAGE_ENDPOINT:}
+    access-key: ${APP_STORAGE_ACCESS_KEY:}
+    secret-key: ${APP_STORAGE_SECRET_KEY:}
+    bucket: ${APP_STORAGE_BUCKET:}
+
+logging:
+  level:
+    root: info
+    com.manbo: debug

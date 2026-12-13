@@ -1,0 +1,45 @@
+# 开发环境配置示例
+
+# compose.override.yaml —— 本地开发专用，docker compose up 时自动加载
+# 检查配置: docker compose --env-file interview-guide/.env config
+# 启动环境: docker compose --env-file interview-guide/.env up -d
+# 停止并删除容器，保留 volumes 数据:
+# docker compose --env-file interview-guide/.env down
+# 连同数据卷一起删除: 
+# docker compose --env-file interview-guide/.env down -v
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+name: interview-guide-dev
+services:
+  postgres:
+    restart: "no"
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_LOG_STATEMENT: all
+    volumes:
+      - ./docker/volumes/postgres:/var/lib/postgresql
+    logging: *default-logging
+
+  redis:
+    restart: "no"
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - ./docker/volumes/redis:/data
+    command: ["sh", "-c", "redis-server --requirepass \"$$REDIS_PASSWORD\" --loglevel verbose"]
+    logging: *default-logging
+
+  rustfs:
+    restart: "no"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - ./docker/volumes/rustfs:/data
+    logging: *default-logging

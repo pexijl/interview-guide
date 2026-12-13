@@ -1,0 +1,43 @@
+package com.manbo.modules.resume.dto;
+
+import com.manbo.common.model.AsyncTaskStatus;
+import com.manbo.modules.interview.dto.InterviewHistoryItemDTO;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 简历详情DTO
+ */
+public record ResumeDetailDTO(
+    Long id,
+    String filename,
+    Long fileSize,
+    String contentType,
+    String storageUrl,
+    LocalDateTime uploadedAt,
+    Integer accessCount,
+    String resumeText,
+    AsyncTaskStatus analyzeStatus,
+    String analyzeError,
+    List<AnalysisHistoryDTO> analyses,
+    List<InterviewHistoryItemDTO> interviews
+) {
+    /**
+     * 分析历史DTO
+     */
+    public record AnalysisHistoryDTO(
+        Long id,
+        Integer overallScore,
+        Integer contentScore,
+        Integer structureScore,
+        Integer skillMatchScore,
+        Integer expressionScore,
+        Integer projectScore,
+        String summary,
+        LocalDateTime analyzedAt,
+        List<String> strengths,
+        List<Object> suggestions
+    ) {}
+}
+

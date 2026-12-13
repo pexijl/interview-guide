@@ -1,0 +1,422 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI 面试平台布局与空间令牌</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root {
+  --color-neutral-50: #F5F5F5;
+  --color-neutral-100: #EBEBEB;
+  --color-neutral-200: #D6D6D6;
+  --color-neutral-300: #B3B3B3;
+  --color-neutral-400: #9B9B9B;
+  --color-neutral-500: #6F6F6F;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3B3B3B;
+  --color-neutral-800: #1E1E1E;
+  --color-neutral-900: #1C1C1C;
+  --color-primary-50: #F2F2F2;
+  --color-primary-100: #E4E4E4;
+  --color-primary-200: #CFCFCF;
+  --color-primary-300: #ABABAB;
+  --color-primary-400: #838383;
+  --color-primary-500: #4A4A4A;
+  --color-primary-600: #111111;
+  --color-primary-700: #0D0D0D;
+  --color-primary-800: #080808;
+  --color-primary-900: #000000;
+  --color-white: #FFFFFF;
+  --color-green-600: #00803C;
+  --color-green-300: #2EE06A;
+  --color-red-600: #C9252D;
+  --color-red-300: #FF6961;
+  --color-rainbow-orange: #FF8A2A;
+  --color-rainbow-pink: #F957A0;
+  --color-rainbow-mint: #2FD9B9;
+  --color-orange-700: #B24700;
+  --color-orange-300: #FF9F4A;
+  --color-black: #000000;
+  --color-graphite: #2D2D2D;
+  --font-display: -apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-body: -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-mono: ui-monospace,"SF Mono",Menlo,"JetBrains Mono",Consolas,monospace;
+  --text-display: 3rem;
+  --leading-display: 1.15;
+  --weight-display: 700;
+  --text-h1: 2.25rem;
+  --leading-h1: 1.2;
+  --weight-h1: 700;
+  --text-h2: 1.75rem;
+  --leading-h2: 1.3;
+  --weight-h2: 600;
+  --text-h3: 1.375rem;
+  --leading-h3: 1.4;
+  --weight-h3: 600;
+  --text-body-lg: 1.125rem;
+  --leading-body-lg: 1.75;
+  --weight-body-lg: 400;
+  --text-body: 1rem;
+  --leading-body: 1.75;
+  --weight-body: 400;
+  --text-small: 0.875rem;
+  --leading-small: 1.6;
+  --weight-small: 400;
+  --text-caption: 0.75rem;
+  --leading-caption: 1.5;
+  --weight-caption: 500;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(.32,.72,0,1);
+  --ease-emphasized: cubic-bezier(.34,1.3,.64,1);
+  --material-blur: saturate(180%) blur(20px);
+  --material-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+  --gradient-ai-soft: linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)));
+  --bg: var(--color-neutral-50);
+  --surface: var(--color-white);
+  --surface-sunken: var(--color-neutral-100);
+  --border: var(--color-neutral-200);
+  --text: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-500);
+  --primary: var(--color-primary-600);
+  --primary-hover: var(--color-primary-500);
+  --primary-text: var(--color-primary-600);
+  --on-primary: var(--color-white);
+  --primary-soft: var(--color-primary-50);
+  --ai: var(--color-neutral-900);
+  --ai-soft: var(--color-neutral-100);
+  --success: var(--color-green-600);
+  --warning: var(--color-orange-700);
+  --danger: var(--color-red-600);
+  --state-speaking: var(--color-neutral-900);
+  --state-listening: var(--color-primary-600);
+  --state-thinking: var(--color-neutral-500);
+  --state-recording: var(--color-red-600);
+  --score-excellent: var(--color-green-600);
+  --score-good: var(--color-primary-600);
+  --score-fair: var(--color-orange-700);
+  --score-weak: var(--color-red-600);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --border: var(--color-neutral-700);
+    --text: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-400);
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --primary-text: var(--color-primary-50);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+    --ai: var(--color-neutral-50);
+    --ai-soft: var(--color-graphite);
+    --success: var(--color-green-300);
+    --warning: var(--color-orange-300);
+    --danger: var(--color-red-300);
+    --state-speaking: var(--color-neutral-50);
+    --state-listening: var(--color-primary-50);
+    --state-thinking: var(--color-neutral-400);
+    --state-recording: var(--color-red-300);
+    --score-excellent: var(--color-green-300);
+    --score-good: var(--color-primary-50);
+    --score-fair: var(--color-orange-300);
+    --score-weak: var(--color-red-300);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-black);
+  --surface: var(--color-neutral-800);
+  --surface-sunken: var(--color-graphite);
+  --border: var(--color-neutral-700);
+  --text: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-400);
+  --primary: var(--color-primary-50);
+  --primary-hover: var(--color-primary-200);
+  --primary-text: var(--color-primary-50);
+  --on-primary: var(--color-black);
+  --primary-soft: var(--color-graphite);
+  --ai: var(--color-neutral-50);
+  --ai-soft: var(--color-graphite);
+  --success: var(--color-green-300);
+  --warning: var(--color-orange-300);
+  --danger: var(--color-red-300);
+  --state-speaking: var(--color-neutral-50);
+  --state-listening: var(--color-primary-50);
+  --state-thinking: var(--color-neutral-400);
+  --state-recording: var(--color-red-300);
+  --score-excellent: var(--color-green-300);
+  --score-good: var(--color-primary-50);
+  --score-fair: var(--color-orange-300);
+  --score-weak: var(--color-red-300);
+  color-scheme: dark;
+}
+:root {
+  --inset-compact: var(--space-3);
+  --inset-default: var(--space-4);
+  --inset-card: var(--space-5);
+  --inset-panel: var(--space-6);
+  --stack-tight: var(--space-2);
+  --stack-default: var(--space-4);
+  --stack-loose: var(--space-6);
+  --stack-section: var(--space-8);
+  --inline-tight: var(--space-2);
+  --inline-default: var(--space-3);
+  --inline-loose: var(--space-5);
+  --container-form: 440px;
+  --container-reading: 720px;
+  --container-stage: 960px;
+  --container-page: 1200px;
+  --size-header: 56px;
+  --size-toolbar: 80px;
+  --size-sidebar: 280px;
+  --size-touch: 44px;
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-overlay: 200;
+  --z-dialog: 300;
+  --z-toast: 400;
+  --ratio-video: 16 / 9;
+  --ratio-avatar: 1 / 1;
+  --grid-columns: 4;
+  --grid-gutter: 12px;
+  --grid-margin: 16px;
+}
+@media (min-width: 768px) {
+  :root { --grid-columns: 8; --grid-gutter: 16px; --grid-margin: 24px; }
+}
+@media (min-width: 1024px) {
+  :root { --grid-columns: 12; --grid-gutter: 24px; --grid-margin: 32px; }
+}
+@media (min-width: 1280px) {
+  :root { --grid-columns: 12; --grid-gutter: 24px; --grid-margin: 48px; }
+}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:400 15px/1.7 var(--font-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:980px;margin:auto;padding-block:48px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-display);margin:0;line-height:1.25;letter-spacing:-.01em}
+h1{font-size:clamp(2rem,6vw,3rem)} h2{font-size:1.5rem;margin-bottom:12px} h3{font-size:1rem;margin-top:24px}
+header{text-align:center} header::after{content:"";display:block;height:4px;width:120px;margin:20px auto;border-radius:9px;background:var(--gradient-ai)}
+.muted{color:var(--text-muted);margin:4px 0 12px}
+nav{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:var(--z-sticky);display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;padding:10px 16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--material-fill);-webkit-backdrop-filter:var(--material-blur);backdrop-filter:var(--material-blur)}
+nav a{color:var(--text);text-decoration:none;font-size:13px}
+section{margin-top:56px;scroll-margin-top:80px}
+button{font:inherit;color:inherit;cursor:pointer} :focus-visible{outline:2px solid var(--text);outline-offset:2px}
+code,pre{font-family:var(--font-mono);font-size:12px}
+.btn{border:0;border-radius:var(--radius-full);min-height:36px;padding:6px 18px;background:var(--surface-sunken);font-weight:600;font-size:13px}
+.btn[aria-pressed="true"],.primary{background:var(--primary);color:var(--on-primary)}
+.link{background:none;border:0;padding:0;font-family:var(--font-mono);font-size:12px;text-decoration:underline;text-underline-offset:3px;text-align:left}
+.bar-row{display:grid;grid-template-columns:72px 96px 48px;gap:12px;align-items:center;padding-block:4px} .bar-row span{height:14px;border-radius:3px;background:var(--gradient-ai)}
+.scroll{overflow-x:auto} table{width:100%;border-collapse:collapse;white-space:nowrap} th,td{text-align:left;padding:8px 16px 8px 0;border-bottom:1px solid var(--border);font-size:13px}
+.cols{display:grid;grid-template-columns:repeat(var(--grid-columns),minmax(0,1fr));gap:calc(var(--grid-gutter) / 2);margin-top:16px}
+.cols i{height:72px;border-radius:var(--radius-sm);background:var(--gradient-ai-soft);border:1px solid var(--border)}
+.cols i:nth-child(n+5){display:none}
+@media(min-width:768px){.cols i:nth-child(n+5){display:block} .cols i:nth-child(n+9){display:none}}
+@media(min-width:1024px){.cols i:nth-child(n+9){display:block}}
+.switch{display:flex;flex-wrap:wrap;gap:var(--inline-tight);margin-bottom:var(--stack-default)}
+.frame{margin:auto;max-width:100%;border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden;background:var(--bg);box-shadow:var(--shadow-md);font-size:12px;transition:width var(--duration-slow) var(--ease-standard)}
+.frame{width:100%} .frame[data-w="tablet"]{width:600px} .frame[data-w="phone"]{width:340px}
+.top{height:var(--size-header);display:flex;align-items:center;justify-content:space-between;gap:8px;padding-inline:var(--inset-default);background:var(--surface);border-bottom:1px solid var(--border)}
+.body{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--inset-default);padding:var(--inset-default)}
+.box{background:var(--surface);border-radius:var(--radius-md);padding:var(--inset-compact);min-width:0}
+.main{display:flex;flex-direction:column;gap:var(--stack-default);min-width:0}
+.video{aspect-ratio:var(--ratio-video);max-width:100%;display:grid;place-items:center;background:var(--surface-sunken);border-radius:var(--radius-md);color:var(--text-muted)}
+.aib{background:var(--gradient-ai-soft);border-radius:var(--radius-md);padding:var(--inset-default)}
+.tool{min-height:var(--size-toolbar);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--inline-default);padding:var(--inset-compact);background:var(--surface);border-top:1px solid var(--border)}
+.frame[data-w="phone"] .body{grid-template-columns:minmax(0,1fr)} .frame[data-w="phone"] .side{order:2}
+.frame[data-w="tablet"] .body{grid-template-columns:140px minmax(0,1fr)}
+@media(max-width:600px){.body,.frame[data-w] .body{grid-template-columns:minmax(0,1fr)} .side{order:2}}
+pre{background:var(--surface-sunken);border-radius:var(--radius-md);padding:16px;max-height:320px;overflow:auto;margin:8px 0 24px}
+#note{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:90%;background:var(--text);color:var(--bg);border-radius:var(--radius-md);padding:8px 16px;font-size:13px;z-index:var(--z-toast)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<div class="wrap">
+<header><h1>AI 面试平台布局与空间令牌</h1><p class="muted">4px 基准，手机优先。点击令牌名即可复制变量。</p><button class="btn" id="theme">切换深色 / 浅色</button></header>
+<nav><a href="#scale">间距阶梯</a><a href="#semantic">语义间距</a><a href="#grid">栅格</a><a href="#size">尺寸与层级</a><a href="#pages">页面布局</a><a href="#export">导出</a></nav>
+<section id="scale"><h2>间距阶梯</h2><div class="bar-row"><button class="link" data-copy="var(--space-1)">space-1</button><span style="width:4px"></span><code>4px</code></div><div class="bar-row"><button class="link" data-copy="var(--space-2)">space-2</button><span style="width:8px"></span><code>8px</code></div><div class="bar-row"><button class="link" data-copy="var(--space-3)">space-3</button><span style="width:12px"></span><code>12px</code></div><div class="bar-row"><button class="link" data-copy="var(--space-4)">space-4</button><span style="width:16px"></span><code>16px</code></div><div class="bar-row"><button class="link" data-copy="var(--space-5)">space-5</button><span style="width:24px"></span><code>24px</code></div><div class="bar-row"><button class="link" data-copy="var(--space-6)">space-6</button><span style="width:32px"></span><code>32px</code></div><div class="bar-row"><button class="link" data-copy="var(--space-7)">space-7</button><span style="width:48px"></span><code>48px</code></div><div class="bar-row"><button class="link" data-copy="var(--space-8)">space-8</button><span style="width:64px"></span><code>64px</code></div><div class="bar-row"><button class="link" data-copy="var(--space-9)">space-9</button><span style="width:96px"></span><code>96px</code></div></section>
+<section id="semantic"><h2>语义间距</h2><p class="muted">页面和组件优先用这一层，不直接写阶梯值。</p><h3>内边距</h3><p class="muted">组件和容器内部留白</p><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--inset-compact)">--inset-compact</button></td><td><code>var(--space-3)</code></td><td>标签、列表项</td></tr><tr><td><button class="link" data-copy="var(--inset-default)">--inset-default</button></td><td><code>var(--space-4)</code></td><td>输入区、气泡</td></tr><tr><td><button class="link" data-copy="var(--inset-card)">--inset-card</button></td><td><code>var(--space-5)</code></td><td>卡片、对话框</td></tr><tr><td><button class="link" data-copy="var(--inset-panel)">--inset-panel</button></td><td><code>var(--space-6)</code></td><td>大面板</td></tr></table></div><h3>纵向间距</h3><p class="muted">上下元素之间</p><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--stack-tight)">--stack-tight</button></td><td><code>var(--space-2)</code></td><td>标题与说明</td></tr><tr><td><button class="link" data-copy="var(--stack-default)">--stack-default</button></td><td><code>var(--space-4)</code></td><td>表单项、段落</td></tr><tr><td><button class="link" data-copy="var(--stack-loose)">--stack-loose</button></td><td><code>var(--space-6)</code></td><td>卡片之间</td></tr><tr><td><button class="link" data-copy="var(--stack-section)">--stack-section</button></td><td><code>var(--space-8)</code></td><td>页面分区</td></tr></table></div><h3>横向间距</h3><p class="muted">同一行元素之间</p><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--inline-tight)">--inline-tight</button></td><td><code>var(--space-2)</code></td><td>图标与文字</td></tr><tr><td><button class="link" data-copy="var(--inline-default)">--inline-default</button></td><td><code>var(--space-3)</code></td><td>按钮组</td></tr><tr><td><button class="link" data-copy="var(--inline-loose)">--inline-loose</button></td><td><code>var(--space-5)</code></td><td>工具栏分组</td></tr></table></div></section>
+<section id="grid"><h2>响应式栅格</h2><div class="scroll"><table><tr><th>档位</th><th>窗口宽度</th><th>列数</th><th>列间距</th><th>页边距</th></tr><tr><td>手机</td><td>≥ 0</td><td>4</td><td>12px</td><td>16px</td></tr><tr><td>平板 md</td><td>≥ 768px</td><td>8</td><td>16px</td><td>24px</td></tr><tr><td>桌面 lg</td><td>≥ 1024px</td><td>12</td><td>24px</td><td>32px</td></tr><tr><td>宽屏 xl</td><td>≥ 1280px</td><td>12</td><td>24px</td><td>48px</td></tr></table></div><p class="muted">下面的色块按当前窗口宽度显示列数（间距缩小一半示意）。</p><div class="cols"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></section>
+<section id="size"><h2>尺寸与层级</h2><h3>容器宽度</h3><p class="muted">内容最大宽度</p><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--container-form)">--container-form</button></td><td><code>440px</code></td><td>登录、设备检测</td></tr><tr><td><button class="link" data-copy="var(--container-reading)">--container-reading</button></td><td><code>720px</code></td><td>评估报告正文</td></tr><tr><td><button class="link" data-copy="var(--container-stage)">--container-stage</button></td><td><code>960px</code></td><td>面试间主区域</td></tr><tr><td><button class="link" data-copy="var(--container-page)">--container-page</button></td><td><code>1200px</code></td><td>列表与后台</td></tr></table></div><h3>固定尺寸</h3><p class="muted">结构性高度与宽度</p><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--size-header)">--size-header</button></td><td><code>56px</code></td><td>顶部栏</td></tr><tr><td><button class="link" data-copy="var(--size-toolbar)">--size-toolbar</button></td><td><code>80px</code></td><td>面试间底部操作栏</td></tr><tr><td><button class="link" data-copy="var(--size-sidebar)">--size-sidebar</button></td><td><code>280px</code></td><td>题目列表 / 报告目录</td></tr><tr><td><button class="link" data-copy="var(--size-touch)">--size-touch</button></td><td><code>44px</code></td><td>最小点击区域</td></tr></table></div><h3>层级</h3><p class="muted">数值越大越靠上</p><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--z-base)">--z-base</button></td><td><code>0</code></td><td>页面内容</td></tr><tr><td><button class="link" data-copy="var(--z-sticky)">--z-sticky</button></td><td><code>100</code></td><td>顶部栏、操作栏</td></tr><tr><td><button class="link" data-copy="var(--z-overlay)">--z-overlay</button></td><td><code>200</code></td><td>遮罩</td></tr><tr><td><button class="link" data-copy="var(--z-dialog)">--z-dialog</button></td><td><code>300</code></td><td>对话框</td></tr><tr><td><button class="link" data-copy="var(--z-toast)">--z-toast</button></td><td><code>400</code></td><td>轻提示</td></tr></table></div><h3>画面比例</h3><div class="scroll"><table><tr><th>令牌</th><th>值</th><th>用途</th></tr><tr><td><button class="link" data-copy="var(--ratio-video)">--ratio-video</button></td><td><code>16 / 9</code></td><td>候选人摄像头画面</td></tr><tr><td><button class="link" data-copy="var(--ratio-avatar)">--ratio-avatar</button></td><td><code>1 / 1</code></td><td>头像、AI 形象</td></tr></table></div></section>
+<section id="pages"><h2>页面布局示意</h2><p class="muted">缩略示意，内容为示例。切换宽度查看重排方式。</p>
+<div class="switch" role="group" aria-label="预览宽度"><button class="btn" data-w="desktop" aria-pressed="true">桌面</button><button class="btn" data-w="tablet" aria-pressed="false">平板</button><button class="btn" data-w="phone" aria-pressed="false">手机</button></div>
+<h3>面试间</h3><p class="muted">顶部栏 + 题目侧栏 + 主舞台 + 固定操作栏。手机上侧栏移到主内容下方。</p>
+<div class="frame"><div class="top"><b>前端工程师 · 模拟面试</b><code>02:14</code></div><div class="body"><div class="box side"><b>题目列表</b><br>✓ 自我介绍<br>✓ 技术基础<br>● 项目经历<br>○ 反问环节</div><div class="main"><div class="aib"><b>AI 面试官</b><br>请介绍一个你主导解决过的技术难题。</div><div class="video">摄像头画面 16:9</div></div></div><div class="tool"><span class="btn">再听一遍</span><span class="btn primary">完成回答</span></div></div>
+<h3>评估报告</h3><p class="muted">目录侧栏 + 阅读宽度正文。</p>
+<div class="frame"><div class="top"><b>面试评估报告</b><span class="btn">分享</span></div><div class="body"><div class="box side"><b>目录</b><br>总览<br>逐题分析<br>改进建议</div><div class="main"><div class="box"><b>总分 78 / 100</b><br>良好</div><div class="box"><b>能力维度</b><br>专业知识 88 · 逻辑结构 76</div><div class="aib"><b>AI 评语</b><br>思路清楚，建议用数据说明改进效果。</div></div></div></div></section>
+<section id="export"><h2>导出</h2><p class="muted">layout.css 包含间距阶梯、语义令牌、栅格和 .layout-grid 类。</p><button class="btn primary" data-from="css">复制 CSS</button><pre id="css">/* layout.css */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+}
+:root {
+  --inset-compact: var(--space-3);
+  --inset-default: var(--space-4);
+  --inset-card: var(--space-5);
+  --inset-panel: var(--space-6);
+  --stack-tight: var(--space-2);
+  --stack-default: var(--space-4);
+  --stack-loose: var(--space-6);
+  --stack-section: var(--space-8);
+  --inline-tight: var(--space-2);
+  --inline-default: var(--space-3);
+  --inline-loose: var(--space-5);
+  --container-form: 440px;
+  --container-reading: 720px;
+  --container-stage: 960px;
+  --container-page: 1200px;
+  --size-header: 56px;
+  --size-toolbar: 80px;
+  --size-sidebar: 280px;
+  --size-touch: 44px;
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-overlay: 200;
+  --z-dialog: 300;
+  --z-toast: 400;
+  --ratio-video: 16 / 9;
+  --ratio-avatar: 1 / 1;
+  --grid-columns: 4;
+  --grid-gutter: 12px;
+  --grid-margin: 16px;
+}
+@media (min-width: 768px) {
+  :root { --grid-columns: 8; --grid-gutter: 16px; --grid-margin: 24px; }
+}
+@media (min-width: 1024px) {
+  :root { --grid-columns: 12; --grid-gutter: 24px; --grid-margin: 32px; }
+}
+@media (min-width: 1280px) {
+  :root { --grid-columns: 12; --grid-gutter: 24px; --grid-margin: 48px; }
+}
+.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
+  gap: var(--grid-gutter);
+  padding-inline: var(--grid-margin);
+  max-width: var(--container-page);
+  margin-inline: auto;
+}
+</pre><button class="btn primary" data-from="json">复制 JSON</button><pre id="json">{
+  "space": {
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 24,
+    "6": 32,
+    "7": 48,
+    "8": 64,
+    "9": 96
+  },
+  "inset": {
+    "compact": "var(--space-3)",
+    "default": "var(--space-4)",
+    "card": "var(--space-5)",
+    "panel": "var(--space-6)"
+  },
+  "stack": {
+    "tight": "var(--space-2)",
+    "default": "var(--space-4)",
+    "loose": "var(--space-6)",
+    "section": "var(--space-8)"
+  },
+  "inline": {
+    "tight": "var(--space-2)",
+    "default": "var(--space-3)",
+    "loose": "var(--space-5)"
+  },
+  "container": {
+    "form": "440px",
+    "reading": "720px",
+    "stage": "960px",
+    "page": "1200px"
+  },
+  "size": {
+    "header": "56px",
+    "toolbar": "80px",
+    "sidebar": "280px",
+    "touch": "44px"
+  },
+  "z": {
+    "base": "0",
+    "sticky": "100",
+    "overlay": "200",
+    "dialog": "300",
+    "toast": "400"
+  },
+  "ratio": {
+    "video": "16 / 9",
+    "avatar": "1 / 1"
+  },
+  "breakpoint": {
+    "sm": 640,
+    "md": 768,
+    "lg": 1024,
+    "xl": 1280
+  },
+  "grid": [
+    {
+      "minWidth": "0",
+      "columns": 4,
+      "gutter": 12,
+      "margin": 16
+    },
+    {
+      "minWidth": "768px",
+      "columns": 8,
+      "gutter": 16,
+      "margin": 24
+    },
+    {
+      "minWidth": "1024px",
+      "columns": 12,
+      "gutter": 24,
+      "margin": 32
+    },
+    {
+      "minWidth": "1280px",
+      "columns": 12,
+      "gutter": 24,
+      "margin": 48
+    }
+  ]
+}</pre></section>
+</div>
+<div id="note" role="status" hidden></div>
+<script>
+let t;const say=m=>{const e=document.getElementById('note');e.textContent=m;e.hidden=false;clearTimeout(t);t=setTimeout(()=>e.hidden=true,2000)};
+document.addEventListener('click',ev=>{const w=ev.target.closest('.switch button');if(w){document.querySelectorAll('.switch button').forEach(x=>x.setAttribute('aria-pressed',x===w));document.querySelectorAll('.frame').forEach(f=>f.dataset.w=w.dataset.w);return}
+const b=ev.target.closest('[data-copy],[data-from]');if(!b)return;const el=b.dataset.from&&document.getElementById(b.dataset.from);const v=el?el.textContent:b.dataset.copy;
+const fail=()=>{if(el){getSelection().selectAllChildren(el);say('请按 Ctrl+C 复制选中内容')}else say('请手动复制：'+v)};
+try{navigator.clipboard.writeText(v).then(()=>say(el?'已复制':'已复制 '+v),fail)}catch(e){fail()}});
+document.getElementById('theme').onclick=()=>{const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=d?'light':'dark'};
+</script>
+
+</body></html>

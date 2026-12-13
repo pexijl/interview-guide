@@ -1,0 +1,134 @@
+package com.manbo.modules.interviewschedule.controller;
+
+import com.manbo.common.annotation.RateLimit;
+import com.manbo.common.api.Result;
+import com.manbo.modules.interviewschedule.dto.CreateInterviewScheduleRequest;
+import com.manbo.modules.interviewschedule.dto.InterviewScheduleDTO;
+import com.manbo.modules.interviewschedule.dto.ParseRequest;
+import com.manbo.modules.interviewschedule.dto.ParseResponse;
+import com.manbo.modules.interviewschedule.model.InterviewStatus;
+import com.manbo.modules.interviewschedule.service.InterviewParseService;
+import com.manbo.modules.interviewschedule.service.InterviewScheduleService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/interview-schedule")
+@RequiredArgsConstructor
+public class InterviewScheduleController {
+
+    private final InterviewScheduleService scheduleService;
+    private final InterviewParseService parseService;
+
+    /**
+     * 解析面试邀约文本
+     *
+     * @param request 解析请求
+     * @return 解析结果
+     */
+    @PostMapping("/parse")
+    @RateLimit(dimension = RateLimit.Dimension.USER, count = 10, interval = 1, timeUnit = RateLimit.TimeUnit.MINUTES)
+    @RateLimit(dimension = RateLimit.Dimension.GLOBAL, count = 60, interval = 1, timeUnit = RateLimit.TimeUnit.MINUTES)
+    public Result<ParseResponse> parse(@Valid @RequestBody ParseRequest request) {
+        log.info("接收到解析请求，来源: {}", request.getSource());
+        ParseResponse response = parseService.parse(request.getRawText(), request.getSource());
+        return Result.success(response);
+    }
+
+    /**
+     * 创建面试记录
+     *
+     * @param request 创建请求
+     * @return 创建的面试记录
+     */
+    @PostMapping
+    public Result<InterviewScheduleDTO> create(@Valid @RequestBody CreateInterviewScheduleRequest request) {
+        log.info("创建面试记录: {} - {}", request.getCompanyName(), request.getPosition());
+        InterviewScheduleDTO dto = scheduleService.create(request);
+        return Result.success(dto);
+    }
+
+    /**
+     * 根据ID获取面试记录
+     *
+     * @param id 面试记录ID
+     * @return 面试记录详情
+     */
+    @GetMapping("/{id}")
+    public Result<InterviewScheduleDTO> getById(@PathVariable Long id) {
+        InterviewScheduleDTO dto = scheduleService.getById(id);
+        return Result.success(dto);
+    }
+
+    /**
+     * 获取面试记录列表
+     *
+     * @param status 状态过滤（可选）
+     * @param start  开始时间（可选）
+     * @param end    结束时间（可选）
+     * @return 面试记录列表
+     */
+    @GetMapping
+    public Result<List<InterviewScheduleDTO>> getAll(
+            @RequestParam(required = false) InterviewStatus status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end
+    ) {
+        List<InterviewScheduleDTO> list = scheduleService.getAll(status, start, end);
+        return Result.success(list);
+    }
+
+    /**
+     * 更新面试记录
+     *
+     * @param id      面试记录ID
+     * @param request 更新请求
+     * @return 更新后的面试记录
+     */
+    @PutMapping("/{id}")
+    public Result<InterviewScheduleDTO> update(
+            @PathVariable Long id,
+            @Valid @RequestBody CreateInterviewScheduleRequest request
+    ) {
+        log.info("更新面试记录: ID={}", id);
+        InterviewScheduleDTO dto = scheduleService.update(id, request);
+        return Result.success(dto);
+    }
+
+    /**
+     * 删除面试记录
+     *
+     * @param id 面试记录ID
+     * @return 成功响应
+     */
+    @DeleteMapping("/{id}")
+    public Result<Void> delete(@PathVariable Long id) {
+        log.info("删除面试记录: ID={}", id);
+        scheduleService.delete(id);
+        return Result.success(null);
+    }
+
+    /**
+     * 更新面试状态
+     *
+     * @param id     面试记录ID
+     * @param status 新状态
+     * @return 更新后的面试记录
+     */
+    @RequestMapping(path = "/{id}/status", method = {RequestMethod.PATCH, RequestMethod.PUT})
+    public Result<InterviewScheduleDTO> updateStatus(
+            @PathVariable Long id,
+            @RequestParam InterviewStatus status
+    ) {
+        log.info("更新面试状态: ID={}, status={}", id, status);
+        InterviewScheduleDTO dto = scheduleService.updateStatus(id, status);
+        return Result.success(dto);
+    }
+}

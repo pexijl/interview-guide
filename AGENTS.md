@@ -1,109 +1,86 @@
-# AI Interview Platform Agent Rules
+# AGENTS.md
 
-Spring Boot 4.1.0 + Java 25 + Spring AI 2.0.0 + React 面试平台。
+本文件为在 `IntGuide` 仓库中协作的 AI Coding Agent 与开发者提供工程约定、构建命令与架构红线。
 
-本文件是跨工具 Agent 入口，只放长期有效、代码里不容易直接推断、猜错会影响结果的规则。更细的目录规则放在 `.claude/rules/`，需要时再读取。
+---
 
-## Tech Stack
+## 1. 仓库结构
 
-- Backend: Spring Boot 4.1.0 / Java 25 / Gradle / Spring AI 2.0.0
-- Database: PostgreSQL + pgvector，向量维度 1024，距离类型 COSINE
-- Cache & async: Redis / Redisson / Redis Stream
-- Storage & parsing: RustFS/S3 / Apache Tika
-- Mapping & export: MapStruct / iText 8 / SpringDoc OpenAPI
-- Frontend: React 18 / TypeScript / Vite / TailwindCSS 4，代码在 `frontend/`
+- `interview-guide/` — Spring Boot 后端（Java 27、Spring Boot 4.2、Spring AI 2.1、Gradle）
+- `interview-guide-web/` — React 前端（React 19、TypeScript 7、Vite 8、Tailwind CSS 4、pnpm 12）
+- `docker/postgres/init.sql` — PostgreSQL 初始化脚本
+- `compose.yaml` / `compose.override.yaml.example` / `compose.prod.yaml.example` — 中间件与生产环境容器编排
+- `docs/PRD.md` — 现状基线产品需求文档（M1~M8）
+- `README.md` — 项目总览与快速开始
 
-## Commands
+---
 
-```bash
-./gradlew :app:compileJava
-./gradlew :app:test --no-daemon
-./gradlew :app:bootRun
-```
+## 2. 构建、检查与测试命令
+
+### 后端（`interview-guide/`）
 
 ```bash
-cd frontend && pnpm run dev
-cd frontend && pnpm run build
+./gradlew test           # 运行单测与集成测试（Windows: .\gradlew.bat test）
+./gradlew bootJar        # 打包可执行 Jar
+./gradlew bootRun        # 本地启动后端（默认 :8080）
 ```
+
+### 前端（`interview-guide-web/`）
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d
+pnpm run lint            # Oxlint 静态检查
+pnpm run typecheck       # TypeScript 类型检查（tsc -b）
+pnpm run build           # 生产构建（tsc -b && vite build）
+pnpm run test:e2e        # 运行 Playwright E2E 测试
+# 单模块逻辑单测见 package.json 中的 test:* 脚本（基于 node --test）
 ```
 
-## Project Structure
+### 容器编排（根目录）
 
-- `app/src/main/java/interview/guide/common/`: 通用能力，包括限流、AI 调用、异步模板、配置、异常、统一响应。
-- `app/src/main/java/interview/guide/infrastructure/`: 技术基础设施，包括文件、导出、Redis、MapStruct 映射。
-- `app/src/main/java/interview/guide/modules/`: 业务模块，每个模块自包含 MVC 分层。
-- `app/src/main/resources/prompts/`: StringTemplate Prompt 模板。
-- `frontend/src/`: React 前端页面、组件、API 客户端和类型定义。
+```bash
+# 本地开发中间件（Postgres / Redis / RustFS）
+docker compose --env-file interview-guide/.env up -d
 
-## Architecture
+# 生产全栈构建与启动
+docker compose -f compose.yaml -f compose.prod.yaml --env-file interview-guide/.env up -d --build
+```
 
-- 后端遵循 `Controller -> Service -> Repository`，Controller 只做路由、校验和委托。
-- Service 承担业务编排；`@Transactional` 只放 Service 层，并保持事务范围最小。
-- Repository 继承 Spring Data JPA `JpaRepository`，自定义查询用方法名或 `@Query`。
-- 基础设施能力优先放在 `common/` 或 `infrastructure/`，不要散落到业务 Service。
-- 对外响应统一使用 `Result<T>`，禁止直接返回 Entity。
+---
 
-## Backend Rules
+## 3. 核心架构与开发红线
 
-- 业务异常必须使用 `BusinessException(ErrorCode.XXX, "描述信息")`。
-- 全局异常处理器返回 HTTP 200 + `Result.error(code, message)`。
-- 请求体优先用不可变 `record`，命名后缀使用 `XxxRequest` / `XxxResponse` / `XxxDTO` / `XxxEntity`。
-- Entity 到 DTO/Response 的映射优先使用 MapStruct。
-- 使用构造器注入，优先配合 Lombok `@RequiredArgsConstructor`。
-- 代码使用 2 空格缩进、无通配符导入、避免内联全限定类名。
-- 日志使用 SLF4J 占位符，异常必须作为最后一个参数传入。
+### 后端（`interview-guide/src/main/java/com/manbo/`）
 
-## AI And Async Rules
+- **模块划分**：
+  - `common/`：`BusinessException` 与分段 `ErrorCode`（2xxx 简历 / 3xxx 面试 / 4xxx 存储 / 5xxx 导出 / 6xxx 知识库 / 7xxx AI / 8xxx 限流 / 9xxx 日程 / 10xxx 语音 / 11xxx 配置管理）。
+  - `infrastructure/`：AI 多协议适配与运行时（`AiConfigResolver`、`AiClientFactory`、`ModelBuildContext`、`AiExceptionTranslator`）、AES-GCM 加密、JWT + RBAC 安全、S3 存储、限流。
+  - `modules/`：业务模块（`auth`、`resume`、`interview`、`knowledgebase`、`ragchat`、`interviewschedule`、`voiceinterview`、`aiprovider` 等）。
+- **数据库变更必须走 Flyway**：
+  - `application.yaml` 配置了 `spring.jpa.hibernate.ddl-auto: validate`。
+  - 任何表结构变更都必须在 `interview-guide/src/main/resources/db/migration/` 新增递增版本的 SQL 迁移脚本（当前已有 `V1`~`V7`）。
+- **严格租户隔离与权限边界**：
+  - 业务数据归属当前登录用户（`CurrentUserContext`），所有读写操作必须校验资源归属，禁止水平越权。
+  - AI 配置区分 `SYSTEM`（仅 `ADMIN` 可写）与 `USER`（BYOK 私有）。`AiVendorType.OLLAMA` 及 `OLLAMA_CHAT` / `OLLAMA_EMBED` 协议仅允许 `SYSTEM` 作用域配置；`USER` 作用域禁止访问内网/回环地址以防 SSRF。
+- **密钥与日志安全**：
+  - 供应商 API Key 必须经 `AesGcmCryptoService` 加密落盘，列表与详情仅返回掩码 `api_key_mask`。
+  - 严禁在日志或异常响应中打印明文密钥、用户敏感正文或完整上游异常体。
 
-- 获取聊天模型统一走 `LlmProviderRegistry.getChatClientOrDefault(provider)`。
-- 结构化输出统一走 `StructuredOutputInvoker`，不要在业务代码里复制重试逻辑。
-- Prompt 模板放在 `resources/prompts/`，使用 StringTemplate `.st`。
-- LLM、S3、外部 HTTP 调用不得放在数据库事务内。
-- Redis Stream 生产/消费使用 `AbstractStreamProducer` / `AbstractStreamConsumer` 模板。
-- 异步处理前先校验实体是否存在；实体已删除时 ACK 丢弃。
-- 限流使用可重复 `@RateLimit`，不要手写散落的 Redis 限流逻辑。
+### 前端（`interview-guide-web/src/`）
 
-## Config And Data
+- 路由与懒加载页面集中维护在 `src/App.tsx` 与 `src/constants/routes.ts`，受 `ErrorBoundary`、`Suspense` 与 `ProtectedRoute` 保护。
+- 视觉规范与令牌定义在 `interview-guide-web/design/`，新增 UI 优先复用 `src/components/ui/` 与既有令牌。
+- 页面的纯计算/状态转换逻辑建议抽离到同目录 `<name>.ts` 并配 `<name>.test.ts`（使用 `node --test` 验证）。
+- 生产环境 `nginx.conf` 将 `/api/` 与 `/ws/` 代理至 `http://app:8080`，调整 Compose 编排时须保持后端服务名为 `app`。
 
-- 配置集中在 `application.yml`、`.env` 和 `@ConfigurationProperties` 类中。
-- API Key、数据库密码等敏感信息只放 `.env`，不得提交到 Git。
-- 不要在 Service 中散落 `@Value`。
-- 本地默认后端端口是 `8080`：`server.port: ${SERVER_PORT:8080}`。
-- 开发环境 `ddl-auto` 可为 `update`，生产环境不能依赖自动建表。
+---
 
-## Frontend Rules
+## 4. 修改与提交规范
 
-- API 调用集中在 `frontend/src/api/`，复用 `request.ts` 的 Axios 实例。
-- 类型定义放在 `frontend/src/types/`，不要在页面里重复定义共享接口。
-- 页面放在 `frontend/src/pages/`，可复用 UI 放在 `frontend/src/components/`。
-- 路由常量放在 `frontend/src/constants/routes.ts`。
-- 组件交互优先使用现有设计语言和 `lucide-react` 图标。
-
-## Testing
-
-- 后端测试使用 JUnit 5 + Mockito + AssertJ。
-- 测试意图用中文 `@DisplayName` 描述，复杂场景用 `@Nested` 分组。
-- 集成测试使用 H2 配置；限流相关测试需要真实 Redis。
-- 改后端公共能力时至少运行 `./gradlew :app:test --no-daemon`。
-- 改前端时至少运行 `cd frontend && pnpm run build`。
-
-## Never Do
-
-- 不要 `throw new RuntimeException(...)`，业务失败必须用 `BusinessException`。
-- 不要直接返回 Entity 给前端。
-- 不要把 `@Value` 散落在 Service 中。
-- 不要在事务内调用 LLM、S3 或外部 HTTP。
-- 不要同类内部调用 `@Transactional` 方法。
-- 不要 `catch (Exception e) {}` 静默忽略。
-- 不要循环调用 DB，优先批量查询或批量写入。
-- 不要硬编码密钥、Token、数据库密码。
-- 不要使用 `Executors.newXxxThreadPool()`，需要线程池时显式配置 `ThreadPoolExecutor`。
-
-## More Rules
-
-- 后端 Java 细则：`.claude/rules/backend.md`
-- AI、限流、异步细则：`.claude/rules/ai-and-async.md`
-- 前端细则：`.claude/rules/frontend.md`
+- **改完必验**：
+  - 修改后端代码后至少运行受影响的 `./gradlew test`；修改前端代码后至少运行 `pnpm run lint`、`pnpm run typecheck` 及相关单测。
+- **敏感文件保护**：
+  - 禁止提交 `.env`、`docker/volumes/` 及包含真实密钥的文件；调整生产编排模板时修改 `compose.prod.yaml.example`。
+- **文档同步**：
+  - 新增/变更模块、接口契约或环境变量时，同步更新 `interview-guide/.env.example`、`README.md` 或 `docs/PRD.md`。
+- **Commit 风格**：
+  - 遵循 Conventional Commits，格式为 `<type>(<scope>): <简短中文描述>`（如 `feat(...)`、`fix(...)`、`refactor(...)`、`docs(...)`、`chore(...)`）。

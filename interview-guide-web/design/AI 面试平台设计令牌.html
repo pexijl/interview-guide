@@ -1,0 +1,670 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI 面试平台设计令牌 · 总控台</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ===== 基座语义令牌（与 11 份专题规范同源） ===== */
+:root {
+  --color-neutral-50: #F5F5F5;
+  --color-neutral-100: #EBEBEB;
+  --color-neutral-200: #D6D6D6;
+  --color-neutral-300: #B3B3B3;
+  --color-neutral-400: #9B9B9B;
+  --color-neutral-500: #6F6F6F;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3B3B3B;
+  --color-neutral-800: #1E1E1E;
+  --color-neutral-900: #1C1C1C;
+  --color-primary-50: #F2F2F2;
+  --color-primary-200: #CFCFCF;
+  --color-primary-500: #4A4A4A;
+  --color-primary-600: #111111;
+  --color-white: #FFFFFF;
+  --color-black: #000000;
+  --color-graphite: #2D2D2D;
+  --color-green-600: #00803C;
+  --color-green-300: #2EE06A;
+  --color-red-600: #C9252D;
+  --color-red-300: #FF6961;
+  --color-orange-700: #B24700;
+  --color-orange-300: #FF9F4A;
+  --color-blue-600: #1D5FD6;
+  --color-blue-300: #60A5FA;
+  --color-rainbow-orange: #FF8A2A;
+  --color-rainbow-pink: #F957A0;
+  --color-rainbow-mint: #2FD9B9;
+
+  --font-display: -apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-body: -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-mono: ui-monospace,"SF Mono",Menlo,"JetBrains Mono",Consolas,monospace;
+
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 20px; --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+  --duration-fast: 120ms; --duration-base: 200ms; --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(.32,.72,0,1);
+  --ease-emphasized: cubic-bezier(.34,1.3,.64,1);
+  --material-blur: saturate(180%) blur(20px);
+  --material-fill: color-mix(in srgb, var(--surface) 76%, transparent);
+  --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+  --gradient-ai-soft: linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)));
+  --glow-ai: 0 0 28px color-mix(in srgb, #F957A0 38%, transparent);
+
+  /* 语义色 */
+  --bg: var(--color-neutral-50);
+  --surface: var(--color-white);
+  --surface-sunken: var(--color-neutral-100);
+  --border: var(--color-neutral-200);
+  --text: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-500);
+  --primary: var(--color-primary-600);
+  --primary-hover: var(--color-primary-500);
+  --on-primary: var(--color-white);
+  --primary-soft: var(--color-primary-50);
+  --success: var(--color-green-600);
+  --warning: var(--color-orange-700);
+  --danger: var(--color-red-600);
+  --info: var(--color-blue-600);
+  --score-excellent: var(--color-green-600);
+  --score-good: var(--color-primary-600);
+  --score-fair: var(--color-orange-700);
+  --score-weak: var(--color-red-600);
+
+  /* 动态联调参数（由总控台实时驱动） */
+  --density-control-height: 40px;
+  --density-card-pad: 24px;
+  --density-gap: 14px;
+  --density-font: 15px;
+  --platform-radius-scale: 1;
+  --sandbox-card-radius: calc(var(--radius-lg) * var(--platform-radius-scale));
+  --sandbox-ctrl-radius: calc(var(--radius-md) * var(--platform-radius-scale));
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --border: var(--color-neutral-700);
+    --text: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-400);
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+    --success: var(--color-green-300);
+    --warning: var(--color-orange-300);
+    --danger: var(--color-red-300);
+    --info: var(--color-blue-300);
+    --score-excellent: var(--color-green-300);
+    --score-good: var(--color-primary-50);
+    --score-fair: var(--color-orange-300);
+    --score-weak: var(--color-red-300);
+    --shadow-sm: 0 1px 3px rgb(0 0 0 / .45);
+    --shadow-md: 0 8px 24px rgb(0 0 0 / .55);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-black);
+  --surface: var(--color-neutral-800);
+  --surface-sunken: var(--color-graphite);
+  --border: var(--color-neutral-700);
+  --text: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-400);
+  --primary: var(--color-primary-50);
+  --primary-hover: var(--color-primary-200);
+  --on-primary: var(--color-black);
+  --primary-soft: var(--color-graphite);
+  --success: var(--color-green-300);
+  --warning: var(--color-orange-300);
+  --danger: var(--color-red-300);
+  --info: var(--color-blue-300);
+  --score-excellent: var(--color-green-300);
+  --score-good: var(--color-primary-50);
+  --score-fair: var(--color-orange-300);
+  --score-weak: var(--color-red-300);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .45);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .55);
+  color-scheme: dark;
+}
+[data-density="compact"] { --density-control-height: 32px; --density-card-pad: 16px; --density-gap: 8px; --density-font: 14px; }
+[data-density="comfortable"] { --density-control-height: 40px; --density-card-pad: 24px; --density-gap: 14px; --density-font: 15px; }
+[data-density="spacious"] { --density-control-height: 48px; --density-card-pad: 30px; --density-gap: 20px; --density-font: 17px; }
+[data-platform="ios"] { --platform-radius-scale: 1.15; }
+[data-platform="web"] { --platform-radius-scale: 1; }
+[data-platform="windows"] { --platform-radius-scale: 0.7; }
+
+/* ===== 页面骨架 ===== */
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:400 15px/1.7 var(--font-body);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:auto;padding-block:44px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-display);margin:0;line-height:1.22;letter-spacing:-.02em}
+h1{font-size:clamp(2.1rem,5.5vw,3.25rem)}
+h2{font-size:1.45rem;margin-bottom:6px}
+h3{font-size:1rem;margin:0}
+.muted{color:var(--text-muted);margin:4px 0 12px}
+code,pre{font-family:var(--font-mono);font-size:12px}
+button,input{font:inherit;color:inherit} button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:0;box-shadow:0 0 0 3px color-mix(in srgb,var(--text) 48%,transparent)}
+section{margin-top:52px;scroll-margin-top:96px}
+
+/* Hero */
+header{text-align:center}
+.kicker{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:var(--radius-full);background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:600;margin-bottom:14px}
+.kicker i{width:8px;height:8px;border-radius:99px;background:var(--gradient-ai)}
+header::after{content:"";display:block;height:4px;width:128px;margin:20px auto 0;border-radius:9px;background:var(--gradient-ai)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:680px;margin:20px auto 0}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 10px}
+.kpi b{display:block;font:700 1.35rem var(--font-display);font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--text-muted)}
+
+/* 吸顶总控条 */
+.dock{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:100;margin-top:24px;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--material-fill);-webkit-backdrop-filter:var(--material-blur);backdrop-filter:var(--material-blur);box-shadow:var(--shadow-sm);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
+.dock-nav{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;font-weight:500}
+.dock-nav a:hover{text-decoration:underline;text-underline-offset:4px}
+.dock-ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.seg{display:inline-flex;background:var(--surface-sunken);padding:3px;border-radius:var(--radius-full);gap:2px}
+.seg button{border:0;background:none;height:28px;padding:0 10px;border-radius:var(--radius-full);font-size:12px;color:var(--text-muted);font-weight:500;transition:background var(--duration-fast),color var(--duration-fast)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm);font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:34px;padding:0 14px;border:1px solid var(--border);border-radius:var(--radius-full);background:var(--surface);font-size:12px;font-weight:600;transition:background var(--duration-fast),transform var(--duration-fast)}
+.btn:active{transform:scale(.96)}
+.btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.btn.primary:hover{background:var(--primary-hover)}
+
+/* 快速检索 */
+.finder{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px;box-shadow:var(--shadow-sm)}
+.search-row{display:flex;gap:8px;align-items:center}
+.search-row input{flex:1;height:44px;padding:0 16px;border-radius:var(--radius-md);border:1px solid color-mix(in srgb,var(--text-muted) 65%,var(--surface));background:var(--bg);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{border:1px solid var(--border);background:var(--surface-sunken);border-radius:var(--radius-full);padding:3px 11px;font-size:12px}
+.chip:hover{border-color:var(--text)}
+.hits{margin-top:12px;display:grid;gap:6px;max-height:290px;overflow:auto}
+.hit{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) auto;gap:10px;align-items:center;padding:8px 12px;border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);font-size:13px}
+@media(max-width:640px){.hit{grid-template-columns:minmax(0,1fr)}}
+.hit .vbtn{background:none;border:0;padding:0;text-align:left;font-family:var(--font-mono);font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.hit .src{font-size:12px;color:var(--text-muted);white-space:nowrap}
+.hit .src:hover{color:var(--text);text-decoration:underline}
+
+/* 分层目录卡片 */
+.layer-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px}
+.group-title{display:flex;align-items:center;gap:10px;margin:28px 0 12px}
+.group-title .ltag{font-family:var(--font-mono);font-size:11px;font-weight:600;padding:2px 8px;border-radius:var(--radius-full);background:var(--surface-sunken);color:var(--text-muted)}
+.hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:14px}
+.hub-card{display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px;box-shadow:var(--shadow-sm);transition:transform var(--duration-base) var(--ease-standard),box-shadow var(--duration-base) var(--ease-standard),border-color var(--duration-fast);min-width:0}
+@media(hover:hover){.hub-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-md);border-color:color-mix(in srgb,var(--text) 45%,var(--border))}}
+.hub-card:active{transform:scale(.98)}
+.glyph{height:52px;border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);padding:8px 10px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.hub-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.hub-head code{color:var(--text-muted);font-size:11px}
+.hub-desc{font-size:13px;color:var(--text-muted);margin:0;line-height:1.55;flex:1}
+.hub-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px;border-top:1px solid var(--border);font-size:12px}
+.hub-foot .tags{color:var(--text-muted);font-family:var(--font-mono);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hub-foot .go{font-weight:600;white-space:nowrap}
+
+/* 卡片内置微缩示意图 */
+.g-colors{display:flex;gap:4px;width:100%;height:100%}
+.g-colors i{flex:1;border-radius:5px}
+.g-type{display:flex;align-items:baseline;gap:8px;font-family:var(--font-display)}
+.g-bars{display:flex;align-items:flex-end;gap:5px;height:100%}
+.g-bars i{width:10px;border-radius:3px;background:var(--text)}
+.g-bp{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%}
+.g-bp i{height:24px;border-radius:4px;background:var(--gradient-ai-soft);border:1px solid var(--border)}
+.g-shadow{width:56px;height:30px;border-radius:8px;background:var(--surface);border:2px solid transparent;background-image:linear-gradient(var(--surface),var(--surface)),var(--gradient-ai);background-origin:border-box;background-clip:padding-box,border-box;box-shadow:var(--shadow-md)}
+.g-layers{position:relative;width:84px;height:34px}
+.g-layers i{position:absolute;width:48px;height:18px;border-radius:5px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow-sm)}
+.g-glass{position:relative;width:100%;height:100%;border-radius:6px;background:var(--gradient-ai);display:grid;place-items:center}
+.g-glass span{padding:2px 12px;border-radius:99px;background:var(--material-fill);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:11px;font-weight:600}
+.g-pills{display:flex;gap:5px;align-items:center}
+.g-pills i{display:inline-block;height:18px;border-radius:99px}
+
+/* 全链路联调沙盒 */
+.sandbox-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.sandbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.s-card{background:var(--surface);border:2px solid var(--border);border-radius:var(--sandbox-card-radius);padding:var(--density-card-pad);box-shadow:var(--shadow-md);display:flex;flex-direction:column;gap:var(--density-gap);font-size:var(--density-font);transition:padding var(--duration-base) var(--ease-standard),border-radius var(--duration-base) var(--ease-standard),box-shadow var(--duration-base) var(--ease-standard),border-color var(--duration-base) var(--ease-standard)}
+.s-card[data-ai="speaking"]{border-color:transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--gradient-ai) border-box;box-shadow:var(--glow-ai)}
+.s-card[data-ai="listening"]{border-color:var(--text)}
+.s-card[data-ai="recording"]{border-color:var(--danger)}
+.s-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.s-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--radius-full);background:var(--surface-sunken);font-size:12px;font-weight:600}
+.s-bubble{background:var(--gradient-ai-soft);border-radius:var(--sandbox-ctrl-radius);padding:12px 14px}
+.s-bubble b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:99px;margin-right:7px;background:var(--gradient-ai)}
+.s-wave{display:flex;align-items:center;gap:4px;height:30px}
+.s-wave i{width:4px;border-radius:9px;background:var(--gradient-ai);animation:wave 900ms ease-in-out infinite}
+@keyframes wave{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.s-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
+.s-btn{height:var(--density-control-height);padding:0 16px;border:0;border-radius:var(--radius-full);background:var(--surface-sunken);font-weight:600;font-size:13px;transition:height var(--duration-base) var(--ease-standard)}
+.s-btn.p{background:var(--primary);color:var(--on-primary)}
+.s-btn.d{color:var(--danger)}
+.s-score{display:grid;grid-template-columns:64px minmax(0,1fr) 72px;gap:8px;align-items:center;font-size:13px}
+.s-track{height:8px;border-radius:99px;background:var(--surface-sunken);overflow:hidden}
+.s-track b{display:block;height:100%;border-radius:99px}
+
+/* 工程依赖流水线 */
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px}
+@media(max-width:760px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pipe-step{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px;display:flex;flex-direction:column;gap:6px}
+.pipe-step .num{font:700 11px var(--font-mono);color:var(--text-muted)}
+.pipe-step ul{margin:0;padding-left:16px;font-size:12px;color:var(--text-muted)}
+
+pre{background:var(--surface-sunken);border:1px solid var(--border);border-radius:var(--radius-md);padding:16px;max-height:300px;overflow:auto;margin:8px 0 20px}
+.code-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;border-radius:var(--radius-md);max-width:90%;font-size:13px;z-index:400}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+<header>
+  <span class="kicker"><i></i>IntGuide Design System · Token Hub</span>
+  <h1>AI 面试平台设计令牌总控台</h1>
+  <p class="muted">黑白主导界面秩序，彩虹渐变专属于 AI。统一索引全部 11 份专题规范，支持跨文档检索、主题/密度/平台联调与一键接入。</p>
+  <div class="kpis">
+    <div class="kpi"><b>11</b><span>专题令牌手册</span></div>
+    <div class="kpi"><b>4 层</b><span>依赖分层架构</span></div>
+    <div class="kpi"><b>10 类</b><span>组件装配规范</span></div>
+    <div class="kpi"><b>AA ✓</b><span>浅/深双主题合规</span></div>
+  </div>
+</header>
+
+<div class="dock" role="region" aria-label="全局控制与导航">
+  <nav class="dock-nav" aria-label="章节导航">
+    <a href="#directory">专题索引</a>
+    <a href="#finder">快速检索</a>
+    <a href="#sandbox">联调沙盒</a>
+    <a href="#pipeline">引入顺序</a>
+    <a href="#entry">总入口导出</a>
+  </nav>
+  <div class="dock-ctrl">
+    <div class="seg" id="densityCtrl" role="group" aria-label="全局密度">
+      <button data-d="compact" aria-pressed="false">紧凑</button>
+      <button data-d="comfortable" aria-pressed="true">标准</button>
+      <button data-d="spacious" aria-pressed="false">宽松</button>
+    </div>
+    <div class="seg" id="platCtrl" role="group" aria-label="平台圆角气质">
+      <button data-p="web" aria-pressed="true">Web</button>
+      <button data-p="ios" aria-pressed="false">iOS</button>
+      <button data-p="windows" aria-pressed="false">Win</button>
+    </div>
+    <button class="btn" id="themeBtn">深色 / 浅色</button>
+  </div>
+</div>
+
+<section id="directory">
+  <div class="layer-bar">
+    <div>
+      <h2>专题令牌索引（11 份）</h2>
+      <p class="muted" style="margin:0">按设计系统四层架构组织，点击任意卡片进入对应专题规格手册。</p>
+    </div>
+    <div class="seg" id="layerFilter" role="group" aria-label="按层级筛选">
+      <button data-l="all" aria-pressed="true">全部 11</button>
+      <button data-l="L1" aria-pressed="false">基础层 4</button>
+      <button data-l="L2" aria-pressed="false">表现层 4</button>
+      <button data-l="L3" aria-pressed="false">行为与适配 2</button>
+      <button data-l="L4" aria-pressed="false">组件层 1</button>
+    </div>
+  </div>
+  <div id="catalogMount"></div>
+</section>
+
+<section id="finder">
+  <h2>跨文档令牌快速检索</h2>
+  <p class="muted">输入 CSS 变量名或中文用途（例如 <code>score</code>、<code>z-</code>、<code>safe</code>、<code>焦点</code>、<code>阴影</code>），点击结果直接复制变量或跳转出处。</p>
+  <div class="finder">
+    <div class="search-row">
+      <input id="q" type="search" placeholder="搜索令牌名或用途，如：gradient-ai / focus / radius / density / button..." autocomplete="off">
+      <button class="btn" id="clearQ">清空</button>
+    </div>
+    <div class="chips" id="quickChips">
+      <button class="chip" data-q="ai">AI 彩虹</button>
+      <button class="chip" data-q="score">评分色</button>
+      <button class="chip" data-q="type-">排版</button>
+      <button class="chip" data-q="space">间距</button>
+      <button class="chip" data-q="z-">层级 z-index</button>
+      <button class="chip" data-q="shadow">阴影</button>
+      <button class="chip" data-q="focus">焦点环</button>
+      <button class="chip" data-q="session">面试状态机</button>
+      <button class="chip" data-q="density">信息密度</button>
+      <button class="chip" data-q="button">按钮组件</button>
+    </div>
+    <div class="hits" id="hits"></div>
+  </div>
+</section>
+
+<section id="sandbox">
+  <div class="sandbox-bar">
+    <div>
+      <h2>全链路实时联调沙盒</h2>
+      <p class="muted" style="margin:0">受顶部控制栏的「主题 × 密度 × 平台」实时驱动，验证跨层令牌协同效果。</p>
+    </div>
+    <div class="seg" id="aiStateCtrl" role="group" aria-label="面试状态切换">
+      <button data-s="speaking" aria-pressed="true">◆ AI 提问</button>
+      <button data-s="listening" aria-pressed="false">● 聆听作答</button>
+      <button data-s="thinking" aria-pressed="false">◌ AI 分析</button>
+      <button data-s="recording" aria-pressed="false">■ 录制中</button>
+    </div>
+  </div>
+  <div class="sandbox" id="sandboxRoot" data-density="comfortable" data-platform="web">
+    <article class="s-card" id="simRoom" data-ai="speaking">
+      <div class="s-head">
+        <span class="s-badge" id="simBadge">◆ AI 提问中</span>
+        <span style="color:var(--warning);font-family:var(--font-mono);font-size:13px">剩余 00:28</span>
+      </div>
+      <div class="s-bubble">
+        <b>AI 面试官</b><br>
+        请介绍一个你主导解决过的生产级性能瓶颈，以及最终的量化收益。
+      </div>
+      <div class="s-wave" aria-label="AI 语音波形">
+        <i style="height:35%;animation-delay:-0ms"></i><i style="height:65%;animation-delay:-120ms"></i><i style="height:95%;animation-delay:-240ms"></i><i style="height:50%;animation-delay:-360ms"></i><i style="height:85%;animation-delay:-480ms"></i><i style="height:40%;animation-delay:-600ms"></i><i style="height:75%;animation-delay:-720ms"></i><i style="height:100%;animation-delay:-840ms"></i><i style="height:55%;animation-delay:-200ms"></i><i style="height:30%;animation-delay:-400ms"></i>
+      </div>
+      <div class="s-actions">
+        <button class="s-btn p" id="simPrimary">完成回答</button>
+        <button class="s-btn">再听一遍</button>
+        <button class="s-btn d">结束面试</button>
+      </div>
+    </article>
+
+    <article class="s-card">
+      <div class="s-head">
+        <h3>AI 评估报告</h3>
+        <span style="font:700 1.65rem var(--font-display);font-variant-numeric:tabular-nums">82 <small style="font-size:12px;color:var(--text-muted)">/ 100 良好</small></span>
+      </div>
+      <div class="seg" role="group" aria-label="报告视图">
+        <button aria-pressed="true" class="tab-demo">总览</button>
+        <button aria-pressed="false" class="tab-demo">逐题分析</button>
+        <button aria-pressed="false" class="tab-demo">改进建议</button>
+      </div>
+      <div class="s-score"><span>专业知识</span><div class="s-track"><b style="width:88%;background:var(--score-excellent)"></b></div><code>88 优秀</code></div>
+      <div class="s-score"><span>逻辑结构</span><div class="s-track"><b style="width:78%;background:var(--score-good)"></b></div><code>78 良好</code></div>
+      <div class="s-score"><span>沟通表达</span><div class="s-track"><b style="width:66%;background:var(--score-fair)"></b></div><code>66 合格</code></div>
+      <div class="s-score"><span>项目深度</span><div class="s-track"><b style="width:54%;background:var(--score-weak)"></b></div><code>54 待提升</code></div>
+      <div class="s-bubble"><b>AI 评语</b><br>架构取舍清晰，建议补充压测基线与团队协同角色。</div>
+    </article>
+  </div>
+</section>
+
+<section id="pipeline">
+  <h2>工程依赖与引入顺序</h2>
+  <p class="muted">严格遵循自底向上的单向依赖：后层只引用前层语义变量，不跨层硬编码原始 HEX 或像素。</p>
+  <div class="pipe">
+    <div class="pipe-step">
+      <span class="num">STEP 01 · 基础层</span>
+      <h3>Foundation</h3>
+      <ul>
+        <li><code>colors.css</code></li>
+        <li><code>typography.css</code></li>
+        <li><code>layout.css</code></li>
+        <li><code>breakpoints.css</code></li>
+      </ul>
+    </div>
+    <div class="pipe-step">
+      <span class="num">STEP 02 · 表现层</span>
+      <h3>Surface & Motion</h3>
+      <ul>
+        <li><code>border-shadow.css</code></li>
+        <li><code>layering.css</code></li>
+        <li><code>effects.css</code></li>
+        <li><code>motion.css</code></li>
+      </ul>
+    </div>
+    <div class="pipe-step">
+      <span class="num">STEP 03 · 行为适配</span>
+      <h3>Behavior & Platform</h3>
+      <ul>
+        <li><code>interactions.css</code></li>
+        <li><code>platform.css</code></li>
+      </ul>
+    </div>
+    <div class="pipe-step">
+      <span class="num">STEP 04 · 组件层</span>
+      <h3>Components</h3>
+      <ul>
+        <li><code>component-tokens.css</code></li>
+        <li>业务组件只消费语义与组件令牌</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="entry">
+  <h2>总入口导出</h2>
+  <p class="muted">将各专题导出的 CSS 放入 <code>src/styles/tokens/</code> 目录，并通过下方 <code>index.css</code> 按顺序聚合引入。</p>
+  <div class="code-head">
+    <h3>tokens/index.css</h3>
+    <button class="btn primary" data-from="entryCss">复制 index.css</button>
+  </div>
+  <pre id="entryCss">/* AI 面试平台设计令牌总入口 — 按依赖顺序引入 */
+
+/* 1. 基础层（Foundation） */
+@import "./colors.css";
+@import "./typography.css";
+@import "./layout.css";
+@import "./breakpoints.css";
+
+/* 2. 表面与表现层（Surface & Expression） */
+@import "./border-shadow.css";
+@import "./layering.css";
+@import "./effects.css";
+@import "./motion.css";
+
+/* 3. 行为与平台适配层（Behavior & Platform） */
+@import "./interactions.css";
+@import "./platform.css";
+
+/* 4. 组件层（Component） */
+@import "./component-tokens.css";
+</pre>
+
+  <div class="code-head">
+    <h3>tokens/manifest.json</h3>
+    <button class="btn primary" data-from="manifestJson">复制 manifest.json</button>
+  </div>
+  <pre id="manifestJson">{
+  "system": "IntGuide AI Interview Design System",
+  "themeAttribute": "data-theme",
+  "densityAttribute": "data-density",
+  "platformAttribute": "data-platform",
+  "modules": [
+    { "order": 1,  "layer": "L1-Foundation", "name": "颜色令牌", "css": "colors.css", "doc": "AI 面试平台颜色令牌.html" },
+    { "order": 2,  "layer": "L1-Foundation", "name": "排版令牌", "css": "typography.css", "doc": "AI 面试平台排版令牌.html" },
+    { "order": 3,  "layer": "L1-Foundation", "name": "布局与空间令牌", "css": "layout.css", "doc": "AI 面试平台布局与空间令牌.html" },
+    { "order": 4,  "layer": "L1-Foundation", "name": "断点令牌", "css": "breakpoints.css", "doc": "AI 面试平台断点令牌.html" },
+    { "order": 5,  "layer": "L2-Surface",    "name": "边框阴影令牌", "css": "border-shadow.css", "doc": "AI 面试平台边框阴影令牌.html" },
+    { "order": 6,  "layer": "L2-Surface",    "name": "层级令牌", "css": "layering.css", "doc": "AI 面试平台层级令牌.html" },
+    { "order": 7,  "layer": "L2-Surface",    "name": "效果令牌", "css": "effects.css", "doc": "AI 面试平台效果令牌.html" },
+    { "order": 8,  "layer": "L2-Surface",    "name": "动效令牌", "css": "motion.css", "doc": "AI 面试平台动效令牌.html" },
+    { "order": 9,  "layer": "L3-Behavior",   "name": "交互与状态令牌", "css": "interactions.css", "doc": "AI 面试平台交互与状态令牌.html" },
+    { "order": 10, "layer": "L3-Behavior",   "name": "密度与平台适配令牌", "css": "platform.css", "doc": "AI 面试平台密度与平台适配令牌.html" },
+    { "order": 11, "layer": "L4-Component",  "name": "组件令牌", "css": "component-tokens.css", "doc": "AI 面试平台组件令牌.html" }
+  ]
+}</pre>
+</section>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+const $=i=>document.getElementById(i);
+let toastTimer;
+const say=m=>{const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.hidden=true,1800)};
+
+const LAYERS=[
+  {id:'L1',label:'L1 · 基础层（Foundation）',hint:'色彩、排版、间距栅格与断点底座'},
+  {id:'L2',label:'L2 · 表面与表现层（Surface & Expression）',hint:'边框阴影、z-index 层级、毛玻璃与动效'},
+  {id:'L3',label:'L3 · 行为与适配层（Behavior & Platform）',hint:'交互状态机、信息密度与跨端平台适配'},
+  {id:'L4',label:'L4 · 组件层（Component）',hint:'面向 10 类核心面试 UI 组件的装配变量'}
+];
+
+const MODULES=[
+  {layer:'L1',title:'颜色令牌',css:'colors.css',file:'AI 面试平台颜色令牌.html',desc:'三层色阶（中性/主色/功能色）、AI 彩虹光谱、浅深色语义、四档评分与 6 色数据图表。',tags:'--bg · --gradient-ai · --chart-*',
+   glyph:'<div class="g-colors"><i style="background:#111111"></i><i style="background:#6F6F6F"></i><i style="background:#EBEBEB"></i><i style="background:var(--gradient-ai);flex:2"></i><i style="background:#00803C"></i><i style="background:#C9252D"></i></div>'},
+  {layer:'L1',title:'排版令牌',css:'typography.css',file:'AI 面试平台排版令牌.html',desc:'中英混排字体栈、桌面/手机双字号阶梯、行宽段距、等宽数字与 10 个 .type-* 场景类。',tags:'--font-display · .type-question',
+   glyph:'<div class="g-type"><b style="font-size:24px">Aa</b><span style="font-size:15px;font-weight:600">面试</span><code style="color:var(--text-muted)">02:14</code></div>'},
+  {layer:'L1',title:'布局与空间令牌',css:'layout.css',file:'AI 面试平台布局与空间令牌.html',desc:'4px 基准阶梯、inset/stack/inline 语义间距、容器最大宽度、固定栏尺寸与 4/8/12 列栅格。',tags:'--inset-card · --container-stage',
+   glyph:'<div class="g-bars"><i style="height:28%"></i><i style="height:45%"></i><i style="height:65%"></i><i style="height:85%"></i><i style="height:100%;background:var(--gradient-ai)"></i></div>'},
+  {layer:'L1',title:'断点令牌',css:'breakpoints.css',file:'AI 面试平台断点令牌.html',desc:'sm/md/lg/xl 四断点与五区间规则、面试间侧栏重排策略及 short/touch/hover 设备能力查询。',tags:'640 / 768 / 1024 / 1280',
+   glyph:'<div class="g-bp"><i></i><i></i><i></i><i></i></div>'},
+  {layer:'L2',title:'边框阴影令牌',css:'border-shadow.css',file:'AI 面试平台边框阴影令牌.html',desc:'线宽、边框色、组合描边 --stroke-*、.border-ai 彩虹描边、完整圆角与深浅双阴影阶梯。',tags:'--stroke-card · --shadow-md',
+   glyph:'<div class="g-shadow"></div>'},
+  {layer:'L2',title:'层级令牌',css:'layering.css',file:'AI 面试平台层级令牌.html',desc:'10 级 --z-* 层叠顺序（0–500）、elevation-0~3 高度体系（含深色提亮）、3 档遮罩与隔离类。',tags:'--z-dialog · --elevation-2-*',
+   glyph:'<div class="g-layers"><i style="left:0;bottom:0;opacity:.5"></i><i style="left:16px;bottom:7px;opacity:.8"></i><i style="left:32px;bottom:14px"></i></div>'},
+  {layer:'L2',title:'效果令牌',css:'effects.css',file:'AI 面试平台效果令牌.html',desc:'不透明度阶梯、.state-layer 状态叠加、3 档毛玻璃材质（含减弱透明度降级）、焦点环与光晕。',tags:'--material-regular · --focus-ring',
+   glyph:'<div class="g-glass"><span>Blur 20px</span></div>'},
+  {layer:'L2',title:'动效令牌',css:'motion.css',file:'AI 面试平台动效令牌.html',desc:'5 档时长、5 条缓动曲线、位移缩放、转场组合与 5 种面试状态循环动画（支持减弱动效）。',tags:'--ease-standard · @keyframes',
+   glyph:'<svg viewBox="0 0 110 38" width="110" height="36" aria-hidden="true"><path d="M8 32C34 10 22 6 102 6" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="102" cy="6" r="3.5" fill="#F957A0"/></svg>'},
+  {layer:'L3',title:'交互与状态令牌',css:'interactions.css',file:'AI 面试平台交互与状态令牌.html',desc:'指针与 44px 热区、状态叠加与按压回弹、键盘焦点与校验态、骨架屏及 7 态面试会话状态机。',tags:'--session-speaking · --skeleton',
+   glyph:'<div class="g-pills"><i style="width:28px;background:var(--primary)"></i><i style="width:28px;background:var(--gradient-ai)"></i><i style="width:20px;background:var(--danger)"></i></div>'},
+  {layer:'L3',title:'密度与平台适配令牌',css:'platform.css',file:'AI 面试平台密度与平台适配令牌.html',desc:'紧凑/标准/宽松三档密度、刘海安全区与 100dvh、触屏/高分屏、OS 圆角系数与 PDF 打印。',tags:'data-density · --safe-bottom',
+   glyph:'<div style="display:flex;flex-direction:column;gap:4px;width:72%"><i style="height:4px;border-radius:9px;background:var(--text)"></i><i style="height:7px;border-radius:9px;background:var(--text-muted)"></i><i style="height:10px;border-radius:9px;background:var(--gradient-ai)"></i></div>'},
+  {layer:'L4',title:'组件令牌',css:'component-tokens.css',file:'AI 面试平台组件令牌.html',desc:'Button / Input / Card / Badge / Bubble / Voice / Scorebar / Nav / Dialog / Toast 共 92 个令牌。',tags:'10 类组件 · 92 tokens',
+   glyph:'<div class="g-pills"><span style="padding:2px 10px;border-radius:99px;background:var(--primary);color:var(--on-primary);font-size:11px;font-weight:600">开始面试</span><span style="padding:2px 8px;border-radius:99px;background:var(--surface-sunken);font-size:11px">88 优秀</span></div>'}
+];
+
+/* 渲染分层索引目录 */
+function renderCatalog(filter='all'){
+  const mount=$('catalogMount');
+  const groups=filter==='all'?LAYERS:LAYERS.filter(l=>l.id===filter);
+  mount.innerHTML=groups.map(g=>{
+    const items=MODULES.filter(m=>m.layer===g.id);
+    return `<div class="group-title"><h3>${g.label}</h3><span class="ltag">${g.hint}</span></div>
+      <div class="hub-grid">${items.map(m=>`
+        <a class="hub-card" href="${encodeURI(m.file)}">
+          <div class="glyph">${m.glyph}</div>
+          <div class="hub-head"><h3>${m.title}</h3><code>${m.css}</code></div>
+          <p class="hub-desc">${m.desc}</p>
+          <div class="hub-foot"><span class="tags">${m.tags}</span><span class="go">查看规范 →</span></div>
+        </a>`).join('')}</div>`;
+  }).join('');
+}
+renderCatalog();
+
+$('layerFilter').addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-l]');if(!b)return;
+  document.querySelectorAll('#layerFilter button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  renderCatalog(b.dataset.l);
+});
+
+/* 跨文档核心令牌索引（高频检索） */
+const INDEX=[
+  ['--bg','页面画布背景（浅 #F5F5F5 / 深 #000）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--surface','卡片表面背景（浅 #FFF / 深 #1E1E1E）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--surface-sunken','凹陷区域 / 次级底色','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--text','主正文文字（对比度 ≥15:1）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--text-muted','次要辅助文字（AA 合规）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--primary','主操作按钮填充（石墨黑 / 亮白）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--gradient-ai','AI 专属彩虹渐变（#FF8A2A → #F957A0 → #2FD9B9）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--gradient-ai-soft','AI 气泡与评语卡片浅底','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--gradient-ai-ring','AI 头像与思考态锥形光环','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--score-excellent','评分 85–100 优秀色（绿）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--score-good','评分 70–84 良好色（石墨黑/白）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--score-fair','评分 60–69 合格色（橙）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--score-weak','评分 0–59 待提升色（红）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--chart-1','数据可视化主序列（当前得分）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--chart-2','数据可视化对比序列（岗位均值蓝）','颜色令牌','AI 面试平台颜色令牌.html'],
+  ['--font-display','标题字体栈（SF Pro Display / 苹方 / Inter）','排版令牌','AI 面试平台排版令牌.html'],
+  ['--font-mono','计时器与数据等宽字体栈','排版令牌','AI 面试平台排版令牌.html'],
+  ['.type-question','面试题目排版类（28px / 600）','排版令牌','AI 面试平台排版令牌.html'],
+  ['.type-score','总分大数字排版类（tabular-nums）','排版令牌','AI 面试平台排版令牌.html'],
+  ['.type-timer','倒计时等宽数字类','排版令牌','AI 面试平台排版令牌.html'],
+  ['--space-4','基础间距 16px（4px 基准）','布局与空间令牌','AI 面试平台布局与空间令牌.html'],
+  ['--inset-card','卡片内边距 var(--space-5) 24px','布局与空间令牌','AI 面试平台布局与空间令牌.html'],
+  ['--stack-section','页面大分区纵向间距 64px','布局与空间令牌','AI 面试平台布局与空间令牌.html'],
+  ['--container-stage','面试间主舞台最大宽度 960px','布局与空间令牌','AI 面试平台布局与空间令牌.html'],
+  ['--size-touch','最小触控点击区域 44px','布局与空间令牌','AI 面试平台布局与空间令牌.html'],
+  ['--breakpoint-md','平板断点 768px（8 列栅格）','断点令牌','AI 面试平台断点令牌.html'],
+  ['--breakpoint-lg','桌面断点 1024px（12 列栅格 + 280px 侧栏）','断点令牌','AI 面试平台断点令牌.html'],
+  ['--radius-lg','卡片与对话框圆角 20px','边框阴影令牌','AI 面试平台边框阴影令牌.html'],
+  ['--stroke-card','默认卡片 1px 描边组合','边框阴影令牌','AI 面试平台边框阴影令牌.html'],
+  ['.border-ai','正在提问 AI 卡片 2px 彩虹渐变描边','边框阴影令牌','AI 面试平台边框阴影令牌.html'],
+  ['--shadow-md','悬停卡片与下拉阴影（深浅双适配）','边框阴影令牌','AI 面试平台边框阴影令牌.html'],
+  ['--shadow-lg','对话框与抽屉阴影','边框阴影令牌','AI 面试平台边框阴影令牌.html'],
+  ['--z-sticky','吸顶顶部栏 / 操作栏层级 100','层级令牌','AI 面试平台层级令牌.html'],
+  ['--z-dialog','模态对话框层级 300','层级令牌','AI 面试平台层级令牌.html'],
+  ['--z-toast','轻提示层级 400','层级令牌','AI 面试平台层级令牌.html'],
+  ['--scrim-default','对话框遮罩 rgb(0 0 0 / .4)','层级令牌','AI 面试平台层级令牌.html'],
+  ['--material-regular-filter','导航栏毛玻璃 saturate(180%) blur(20px)','效果令牌','AI 面试平台效果令牌.html'],
+  ['--focus-ring','键盘焦点环 3px 半透明光圈','效果令牌','AI 面试平台效果令牌.html'],
+  ['--glow-ai','AI 提问光晕 32px 粉红扩散','效果令牌','AI 面试平台效果令牌.html'],
+  ['--duration-base','标准过渡时长 200ms','动效令牌','AI 面试平台动效令牌.html'],
+  ['--ease-standard','标准苹果感缓动 cubic-bezier(.32,.72,0,1)','动效令牌','AI 面试平台动效令牌.html'],
+  ['--motion-dialog-in','对话框入场 360ms emphasized','动效令牌','AI 面试平台动效令牌.html'],
+  ['--state-hover-overlay','通用悬停叠加层 currentColor 6%','交互与状态令牌','AI 面试平台交互与状态令牌.html'],
+  ['--session-speaking-bg','面试状态机：AI 提问中渐变浅底','交互与状态令牌','AI 面试平台交互与状态令牌.html'],
+  ['--session-recording-color','面试状态机：录制中警示红','交互与状态令牌','AI 面试平台交互与状态令牌.html'],
+  ['--skeleton-shimmer','骨架屏扫光渐变（深浅适配）','交互与状态令牌','AI 面试平台交互与状态令牌.html'],
+  ['--density-control-height','三档密度按钮高度（32 / 40 / 48px）','密度与平台适配令牌','AI 面试平台密度与平台适配令牌.html'],
+  ['--safe-bottom','底部安全区 env(safe-area-inset-bottom)','密度与平台适配令牌','AI 面试平台密度与平台适配令牌.html'],
+  ['--viewport-height','动态视口高度 100dvh（规避地址栏裁切）','密度与平台适配令牌','AI 面试平台密度与平台适配令牌.html'],
+  ['--platform-hairline','高分屏 0.5px 精细分隔线','密度与平台适配令牌','AI 面试平台密度与平台适配令牌.html'],
+  ['--button-height-md','标准按钮高度 40px（胶囊圆角）','组件令牌','AI 面试平台组件令牌.html'],
+  ['--bubble-ai-bg','AI 面试官对话气泡底色','组件令牌','AI 面试平台组件令牌.html'],
+  ['--voice-wave-fill','实时语音声波彩虹填充','组件令牌','AI 面试平台组件令牌.html'],
+  ['--scorebar-track-height','评估报告评分条高度 8px','组件令牌','AI 面试平台组件令牌.html']
+];
+
+function renderHits(kw){
+  const q=kw.trim().toLowerCase(), box=$('hits');
+  if(!q){box.innerHTML='';return}
+  const res=INDEX.filter(([k,d,src])=>k.toLowerCase().includes(q)||d.toLowerCase().includes(q)||src.toLowerCase().includes(q));
+  if(!res.length){box.innerHTML='<div class="muted" style="padding:8px 4px">未找到匹配令牌，可尝试搜索 color / type / z- / shadow / density / button</div>';return}
+  box.innerHTML=res.map(([k,d,src,file])=>{
+    const copyVal=k.startsWith('--')?`var(${k})`:k;
+    return `<div class="hit"><button class="vbtn" data-copy="${copyVal}">${k}</button><span>${d}</span><a class="src" href="${encodeURI(file)}">${src} ↗</a></div>`;
+  }).join('');
+}
+$('q').addEventListener('input',e=>renderHits(e.target.value));
+$('clearQ').onclick=()=>{$('q').value='';renderHits('');$('q').focus()};
+$('quickChips').addEventListener('click',ev=>{
+  const c=ev.target.closest('[data-q]');if(!c)return;
+  $('q').value=c.dataset.q;renderHits(c.dataset.q);
+});
+
+/* 总控台联动（主题 / 密度 / 平台 / AI 状态） */
+$('themeBtn').onclick=()=>{
+  const r=document.documentElement;
+  const d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme=d?'light':'dark';
+  say(r.dataset.theme==='dark'?'已切换至深色主题':'已切换至浅色主题');
+};
+$('densityCtrl').addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-d]');if(!b)return;
+  document.querySelectorAll('#densityCtrl button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  $('sandboxRoot').dataset.density=b.dataset.d;
+  say('联调密度：'+b.textContent);
+});
+$('platCtrl').addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-p]');if(!b)return;
+  document.querySelectorAll('#platCtrl button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  $('sandboxRoot').dataset.platform=b.dataset.p;
+  say('联调平台圆角：'+b.textContent);
+});
+
+const AI_STATES={
+  speaking:{badge:'◆ AI 提问中',btn:'跳过并作答'},
+  listening:{badge:'● 聆听作答',btn:'完成回答'},
+  thinking:{badge:'◌ AI 分析中',btn:'评估生成中…'},
+  recording:{badge:'■ 录制中',btn:'结束并提交'}
+};
+$('aiStateCtrl').addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-s]');if(!b)return;
+  const s=b.dataset.s;
+  document.querySelectorAll('#aiStateCtrl button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  $('simRoom').dataset.ai=s;
+  $('simBadge').textContent=AI_STATES[s].badge;
+  $('simPrimary').textContent=AI_STATES[s].btn;
+});
+
+/* 通用事件（分段切换 + 复制） */
+document.addEventListener('click',ev=>{
+  const tb=ev.target.closest('.tab-demo');
+  if(tb){tb.parentNode.querySelectorAll('.tab-demo').forEach(x=>x.setAttribute('aria-pressed',String(x===tb)));return}
+  const b=ev.target.closest('[data-copy],[data-from]');if(!b)return;
+  const el=b.dataset.from&&$(b.dataset.from);
+  const v=el?el.textContent:b.dataset.copy;
+  const fail=()=>{if(el){getSelection().selectAllChildren(el);say('请按 Ctrl+C 复制选中内容')}else say('请手动复制：'+v)};
+  try{navigator.clipboard.writeText(v).then(()=>say(el?'已复制代码块':'已复制 '+v),fail)}catch(e){fail()}
+});
+</script>
+</body></html>

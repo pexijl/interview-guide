@@ -1,0 +1,155 @@
+package com.manbo.modules.voiceinterview.controller;
+
+import com.manbo.common.api.Result;
+import com.manbo.common.exception.BusinessException;
+import com.manbo.common.exception.ErrorCode;
+import com.manbo.common.model.AsyncTaskStatus;
+import com.manbo.modules.voiceinterview.dto.*;
+import com.manbo.modules.voiceinterview.model.VoiceInterviewSession;
+import com.manbo.modules.voiceinterview.service.VoiceInterviewEvaluationService;
+import com.manbo.modules.voiceinterview.service.VoiceInterviewService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/voice-interview")
+@RequiredArgsConstructor
+@Slf4j
+public class VoiceInterviewController {
+
+    private final VoiceInterviewService voiceInterviewService;
+    private final VoiceInterviewEvaluationService evaluationService;
+
+    @PostMapping("/sessions")
+    public Result<SessionResponseDTO> createSession(@Valid @RequestBody CreateSessionRequest request) {
+        log.info("Creating voice interview session for role: {}", request.getRoleType());
+        SessionResponseDTO session = voiceInterviewService.createSession(request);
+        return Result.success(session);
+    }
+
+    @GetMapping("/sessions/{sessionId}")
+    public Result<SessionResponseDTO> getSession(@PathVariable Long sessionId) {
+        log.info("Getting session details for: {}", sessionId);
+        SessionResponseDTO session = voiceInterviewService.getSessionDTO(sessionId);
+        if (session == null) {
+            return Result.error("Session not found: " + sessionId);
+        }
+        return Result.success(session);
+    }
+
+    @PostMapping("/sessions/{sessionId}/end")
+    public Result<Void> endSession(@PathVariable Long sessionId) {
+        log.info("Ending session: {}", sessionId);
+        voiceInterviewService.endSession(sessionId.toString());
+        return Result.success();
+    }
+
+    @PutMapping("/sessions/{sessionId}/pause")
+    public Result<Void> pauseSession(
+            @PathVariable Long sessionId,
+            @RequestBody Map<String, String> request
+    ) {
+        log.info("Pausing session: {}", sessionId);
+        String reason = request.getOrDefault("reason", "user_initiated");
+        voiceInterviewService.pauseSession(sessionId.toString(), reason);
+        return Result.success();
+    }
+
+    @PutMapping("/sessions/{sessionId}/resume")
+    public Result<SessionResponseDTO> resumeSession(@PathVariable Long sessionId) {
+        log.info("Resuming session: {}", sessionId);
+        SessionResponseDTO session = voiceInterviewService.resumeSession(sessionId.toString());
+        return Result.success(session);
+    }
+
+    @GetMapping("/sessions")
+    public Result<List<SessionMetaDTO>> getAllSessions(
+            @RequestParam(required = false) String status
+    ) {
+        List<SessionMetaDTO> sessions = voiceInterviewService.getAllSessions(status);
+        return Result.success(sessions);
+    }
+
+    @DeleteMapping("/sessions/{sessionId}")
+    public Result<Void> deleteSession(@PathVariable Long sessionId) {
+        log.info("Deleting voice interview session: {}", sessionId);
+        voiceInterviewService.deleteSession(sessionId);
+        return Result.success();
+    }
+
+    @GetMapping("/sessions/{sessionId}/messages")
+    public Result<List<VoiceInterviewMessageDTO>> getMessages(@PathVariable Long sessionId) {
+        log.info("Getting messages for session: {}", sessionId);
+        List<VoiceInterviewMessageDTO> messages =
+                voiceInterviewService.getConversationHistoryDTO(sessionId.toString());
+        return Result.success(messages);
+    }
+
+    @GetMapping("/sessions/{sessionId}/evaluation")
+    public Result<VoiceEvaluationStatusDTO> getEvaluation(@PathVariable Long sessionId) {
+        log.info("Getting evaluation status for session: {}", sessionId);
+
+        VoiceInterviewSession session = voiceInterviewService.getOwnedSessionOrThrow(sessionId);
+        if (session == null) {
+            throw new BusinessException(ErrorCode.VOICE_SESSION_NOT_FOUND, "会话不存在: " + sessionId);
+        }
+
+        AsyncTaskStatus status = session.getEvaluateStatus();
+        VoiceEvaluationStatusDTO.VoiceEvaluationStatusDTOBuilder builder = VoiceEvaluationStatusDTO.builder()
+                .evaluateStatus(status != null ? status.name() : null)
+                .evaluateError(session.getEvaluateError())
+                .evaluateStatusUpdatedAt(session.getUpdatedAt());
+
+        if (status == AsyncTaskStatus.COMPLETED) {
+            VoiceEvaluationDetailDTO evaluation = evaluationService.getEvaluation(sessionId);
+            builder.evaluation(evaluation);
+        }
+
+        return Result.success(builder.build());
+    }
+
+    @PostMapping("/sessions/{sessionId}/evaluation")
+    public Result<VoiceEvaluationStatusDTO> generateEvaluation(
+            @PathVariable Long sessionId,
+            @RequestParam(name = "force", defaultValue = "false") boolean force) {
+        log.info("Triggering async evaluation for session: {}, force={}", sessionId, force);
+
+        VoiceInterviewSession session = voiceInterviewService.getOwnedSessionOrThrow(sessionId);
+        if (session == null) {
+            throw new BusinessException(ErrorCode.VOICE_SESSION_NOT_FOUND, "会话不存在: " + sessionId);
+        }
+
+        // If already completed, return cached result unless an explicit regeneration is requested
+        if (session.getEvaluateStatus() == AsyncTaskStatus.COMPLETED && !force) {
+            VoiceEvaluationDetailDTO evaluation = evaluationService.getEvaluation(sessionId);
+            return Result.success(VoiceEvaluationStatusDTO.builder()
+                    .evaluateStatus(AsyncTaskStatus.COMPLETED.name())
+                    .evaluateStatusUpdatedAt(session.getUpdatedAt())
+                    .evaluation(evaluation)
+                    .build());
+        }
+
+        // A POST is an explicit retry. Requeue PENDING tasks instead of returning
+        // the same stuck state; PROCESSING tasks keep their current worker.
+        if (session.getEvaluateStatus() == AsyncTaskStatus.PROCESSING) {
+            return Result.success(VoiceEvaluationStatusDTO.builder()
+                    .evaluateStatus(session.getEvaluateStatus().name())
+                    .evaluateStatusUpdatedAt(session.getUpdatedAt())
+                    .build());
+        }
+
+        // Trigger new async evaluation via service
+        voiceInterviewService.triggerEvaluation(sessionId);
+
+        return Result.success(VoiceEvaluationStatusDTO.builder()
+                .evaluateStatus(AsyncTaskStatus.PENDING.name())
+                .evaluateStatusUpdatedAt(LocalDateTime.now())
+                .build());
+    }
+}

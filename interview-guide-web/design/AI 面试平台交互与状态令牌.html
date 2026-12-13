@@ -1,0 +1,883 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>AI 面试平台交互与状态令牌</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root {
+  --color-neutral-50: #F5F5F5;
+  --color-neutral-100: #EBEBEB;
+  --color-neutral-200: #D6D6D6;
+  --color-neutral-300: #B3B3B3;
+  --color-neutral-400: #9B9B9B;
+  --color-neutral-500: #6F6F6F;
+  --color-neutral-600: #525252;
+  --color-neutral-700: #3B3B3B;
+  --color-neutral-800: #1E1E1E;
+  --color-neutral-900: #1C1C1C;
+  --color-primary-50: #F2F2F2;
+  --color-primary-100: #E4E4E4;
+  --color-primary-200: #CFCFCF;
+  --color-primary-300: #ABABAB;
+  --color-primary-400: #838383;
+  --color-primary-500: #4A4A4A;
+  --color-primary-600: #111111;
+  --color-primary-700: #0D0D0D;
+  --color-primary-800: #080808;
+  --color-primary-900: #000000;
+  --color-white: #FFFFFF;
+  --color-green-600: #00803C;
+  --color-green-300: #2EE06A;
+  --color-red-600: #C9252D;
+  --color-red-300: #FF6961;
+  --color-rainbow-orange: #FF8A2A;
+  --color-rainbow-pink: #F957A0;
+  --color-rainbow-mint: #2FD9B9;
+  --color-orange-700: #B24700;
+  --color-orange-300: #FF9F4A;
+  --color-black: #000000;
+  --color-graphite: #2D2D2D;
+  --font-display: -apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-body: -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Inter","Noto Sans SC",system-ui,sans-serif;
+  --font-mono: ui-monospace,"SF Mono",Menlo,"JetBrains Mono",Consolas,monospace;
+  --text-display: 3rem;
+  --leading-display: 1.15;
+  --weight-display: 700;
+  --text-h1: 2.25rem;
+  --leading-h1: 1.2;
+  --weight-h1: 700;
+  --text-h2: 1.75rem;
+  --leading-h2: 1.3;
+  --weight-h2: 600;
+  --text-h3: 1.375rem;
+  --leading-h3: 1.4;
+  --weight-h3: 600;
+  --text-body-lg: 1.125rem;
+  --leading-body-lg: 1.75;
+  --weight-body-lg: 400;
+  --text-body: 1rem;
+  --leading-body: 1.75;
+  --weight-body: 400;
+  --text-small: 0.875rem;
+  --leading-small: 1.6;
+  --weight-small: 400;
+  --text-caption: 0.75rem;
+  --leading-caption: 1.5;
+  --weight-caption: 500;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / .06);
+  --shadow-md: 0 8px 24px rgb(0 0 0 / .08);
+  --shadow-lg: 0 24px 60px rgb(0 0 0 / .14);
+  --duration-instant: 80ms;
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
+  --ease-standard: cubic-bezier(.32,.72,0,1);
+  --ease-emphasized: cubic-bezier(.34,1.3,.64,1);
+  --material-blur: saturate(180%) blur(20px);
+  --material-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  --gradient-ai: linear-gradient(120deg, #FF8A2A, #F957A0 55%, #2FD9B9);
+  --gradient-ai-soft: linear-gradient(120deg, color-mix(in srgb, #FF8A2A 13%, var(--surface)), color-mix(in srgb, #F957A0 11%, var(--surface)), color-mix(in srgb, #2FD9B9 13%, var(--surface)));
+  --size-touch: 44px;
+  --scale-press: 0.96;
+  --opacity-disabled: 0.4;
+  --opacity-hover: 0.06;
+  --opacity-pressed: 0.12;
+  --opacity-selected: 0.1;
+  --opacity-skeleton: 0.08;
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--text) 56%, transparent);
+  --focus-ring-error: 0 0 0 3px color-mix(in srgb, var(--danger) 56%, transparent);
+  --glow-ai: 0 0 32px color-mix(in srgb, var(--color-rainbow-pink) 45%, transparent);
+  --bg: var(--color-neutral-50);
+  --surface: var(--color-white);
+  --surface-sunken: var(--color-neutral-100);
+  --border: var(--color-neutral-200);
+  --text: var(--color-neutral-900);
+  --text-muted: var(--color-neutral-500);
+  --primary: var(--color-primary-600);
+  --primary-hover: var(--color-primary-500);
+  --primary-text: var(--color-primary-600);
+  --on-primary: var(--color-white);
+  --primary-soft: var(--color-primary-50);
+  --ai: var(--color-neutral-900);
+  --ai-soft: var(--color-neutral-100);
+  --success: var(--color-green-600);
+  --warning: var(--color-orange-700);
+  --danger: var(--color-red-600);
+  --state-speaking: var(--color-neutral-900);
+  --state-listening: var(--color-primary-600);
+  --state-thinking: var(--color-neutral-500);
+  --state-recording: var(--color-red-600);
+  --score-excellent: var(--color-green-600);
+  --score-good: var(--color-primary-600);
+  --score-fair: var(--color-orange-700);
+  --score-weak: var(--color-red-600);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: var(--color-black);
+    --surface: var(--color-neutral-800);
+    --surface-sunken: var(--color-graphite);
+    --border: var(--color-neutral-700);
+    --text: var(--color-neutral-50);
+    --text-muted: var(--color-neutral-400);
+    --primary: var(--color-primary-50);
+    --primary-hover: var(--color-primary-200);
+    --primary-text: var(--color-primary-50);
+    --on-primary: var(--color-black);
+    --primary-soft: var(--color-graphite);
+    --ai: var(--color-neutral-50);
+    --ai-soft: var(--color-graphite);
+    --success: var(--color-green-300);
+    --warning: var(--color-orange-300);
+    --danger: var(--color-red-300);
+    --state-speaking: var(--color-neutral-50);
+    --state-listening: var(--color-primary-50);
+    --state-thinking: var(--color-neutral-400);
+    --state-recording: var(--color-red-300);
+    --score-excellent: var(--color-green-300);
+    --score-good: var(--color-primary-50);
+    --score-fair: var(--color-orange-300);
+    --score-weak: var(--color-red-300);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: var(--color-black);
+  --surface: var(--color-neutral-800);
+  --surface-sunken: var(--color-graphite);
+  --border: var(--color-neutral-700);
+  --text: var(--color-neutral-50);
+  --text-muted: var(--color-neutral-400);
+  --primary: var(--color-primary-50);
+  --primary-hover: var(--color-primary-200);
+  --primary-text: var(--color-primary-50);
+  --on-primary: var(--color-black);
+  --primary-soft: var(--color-graphite);
+  --ai: var(--color-neutral-50);
+  --ai-soft: var(--color-graphite);
+  --success: var(--color-green-300);
+  --warning: var(--color-orange-300);
+  --danger: var(--color-red-300);
+  --state-speaking: var(--color-neutral-50);
+  --state-listening: var(--color-primary-50);
+  --state-thinking: var(--color-neutral-400);
+  --state-recording: var(--color-red-300);
+  --score-excellent: var(--color-green-300);
+  --score-good: var(--color-primary-50);
+  --score-fair: var(--color-orange-300);
+  --score-weak: var(--color-red-300);
+  color-scheme: dark;
+}
+
+/* ===== 交互与状态令牌 (interactions.css) ===== */
+:root {
+  /* 指针与触控热区 */
+  --cursor-interactive: pointer;
+  --cursor-disabled: not-allowed;
+  --cursor-text: text;
+  --cursor-grab: grab;
+  --cursor-grabbing: grabbing;
+  --cursor-progress: progress;
+  --cursor-wait: wait;
+  --touch-target-min: var(--size-touch);
+  --touch-target-compact: 36px;
+  --tap-highlight: transparent;
+
+  /* 交互状态层与微反馈 */
+  --state-hover-overlay: color-mix(in srgb, currentColor 6%, transparent);
+  --state-active-overlay: color-mix(in srgb, currentColor 12%, transparent);
+  --state-selected-overlay: color-mix(in srgb, currentColor 10%, transparent);
+  --state-drag-overlay: color-mix(in srgb, currentColor 16%, transparent);
+  --state-hover-lift: translateY(-2px);
+  --state-press-scale: scale(var(--scale-press));
+  --state-disabled-opacity: var(--opacity-disabled);
+  --state-transition-color: color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+  --state-transition-transform: transform var(--duration-instant) var(--ease-standard), box-shadow var(--duration-base) var(--ease-standard);
+
+  /* 焦点与文本选中 */
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+  --focus-outline: 2px solid var(--text);
+  --focus-shadow: var(--focus-ring);
+  --focus-shadow-error: var(--focus-ring-error);
+  --focus-shadow-ai: 0 0 0 3px color-mix(in srgb, var(--color-rainbow-pink) 42%, transparent);
+  --selection-bg: color-mix(in srgb, var(--text) 16%, transparent);
+  --selection-text: var(--text);
+
+  /* 控件与校验反馈态 */
+  --control-selected-bg: var(--primary-soft);
+  --control-selected-border: var(--text);
+  --control-readonly-bg: var(--surface-sunken);
+  --control-readonly-text: var(--text-muted);
+  --feedback-success-bg: color-mix(in srgb, var(--success) 10%, var(--surface));
+  --feedback-success-border: color-mix(in srgb, var(--success) 40%, transparent);
+  --feedback-warning-bg: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  --feedback-warning-border: color-mix(in srgb, var(--warning) 40%, transparent);
+  --feedback-danger-bg: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  --feedback-danger-border: color-mix(in srgb, var(--danger) 40%, transparent);
+  --dropzone-active-bg: var(--gradient-ai-soft);
+  --dropzone-active-border: var(--text);
+
+  /* 加载与骨架屏状态 */
+  --skeleton-bg: color-mix(in srgb, var(--text) 8%, transparent);
+  --skeleton-shimmer: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-white) 70%, transparent), transparent);
+  --skeleton-duration: 1500ms;
+  --spinner-size-sm: 14px;
+  --spinner-size-md: 20px;
+  --spinner-size-lg: 32px;
+  --spinner-stroke: 2px;
+  --spinner-duration: 750ms;
+
+  /* 面试会话交互状态 */
+  --session-idle-bg: var(--surface-sunken);
+  --session-idle-color: var(--text-muted);
+  --session-speaking-bg: var(--gradient-ai-soft);
+  --session-speaking-color: var(--state-speaking);
+  --session-speaking-glow: var(--glow-ai);
+  --session-listening-bg: var(--primary-soft);
+  --session-listening-color: var(--state-listening);
+  --session-listening-border: var(--text);
+  --session-thinking-bg: var(--surface-sunken);
+  --session-thinking-color: var(--state-thinking);
+  --session-recording-bg: color-mix(in srgb, var(--state-recording) 10%, var(--surface));
+  --session-recording-color: var(--state-recording);
+  --session-recording-border: color-mix(in srgb, var(--state-recording) 45%, transparent);
+  --session-reconnecting-bg: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  --session-reconnecting-color: var(--warning);
+  --session-completed-bg: color-mix(in srgb, var(--success) 10%, var(--surface));
+  --session-completed-color: var(--success);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --skeleton-shimmer: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-white) 10%, transparent), transparent);
+  }
+}
+:root[data-theme="dark"] {
+  --skeleton-shimmer: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-white) 10%, transparent), transparent);
+}
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+::selection { background: var(--selection-bg); color: var(--selection-text); }
+
+/* ===== 页面展示样式 ===== */
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font:400 15px/1.7 var(--font-body);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:var(--tap-highlight)}
+.wrap{max-width:980px;margin:auto;padding-block:48px 96px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-display);margin:0;line-height:1.25;letter-spacing:-.01em}
+h1{font-size:clamp(2rem,6vw,3rem)} h2{font-size:1.5rem;margin-bottom:8px} h3{font-size:1rem;margin:20px 0 8px}
+header{text-align:center} header::after{content:"";display:block;height:4px;width:120px;margin:20px auto;border-radius:9px;background:var(--gradient-ai)}
+.muted{color:var(--text-muted);margin:4px 0 12px}
+nav{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:100;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;padding:10px 16px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--material-fill);-webkit-backdrop-filter:var(--material-blur);backdrop-filter:var(--material-blur)}
+nav a{color:var(--text);text-decoration:none;font-size:13px}
+nav a:focus-visible{outline:var(--focus-outline);outline-offset:var(--focus-ring-offset);border-radius:4px}
+section{margin-top:56px;scroll-margin-top:80px}
+button{font:inherit;color:inherit;cursor:var(--cursor-interactive)}
+:focus-visible{outline:0;box-shadow:var(--focus-shadow)}
+code,pre{font-family:var(--font-mono);font-size:12px}
+.link{background:none;border:0;padding:0;font-family:var(--font-mono);font-size:12px;text-decoration:underline;text-underline-offset:3px;text-align:left;overflow-wrap:anywhere}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;border:0;border-radius:var(--radius-full);padding:8px 20px;background:var(--surface-sunken);font-weight:600;font-size:13px;position:relative;overflow:hidden;transition:var(--state-transition-color),var(--state-transition-transform)}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.btn.danger{background:var(--surface-sunken);color:var(--danger)}
+.btn.ai-btn{border:2px solid transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--gradient-ai) border-box;color:var(--text)}
+.btn.ai-btn:focus-visible{box-shadow:var(--focus-shadow-ai)}
+@media (hover:hover){.btn:not(:disabled):not([aria-busy="true"]):hover::after{content:"";position:absolute;inset:0;background:var(--state-hover-overlay);pointer-events:none}}
+.btn:not(:disabled):not([aria-busy="true"]):active{transform:var(--state-press-scale)}
+.btn:disabled{opacity:var(--state-disabled-opacity);cursor:var(--cursor-disabled)}
+.btn[aria-busy="true"]{cursor:var(--cursor-progress);opacity:.85}
+
+.spin{width:var(--spinner-size-sm);height:var(--spinner-size-sm);border:var(--spinner-stroke) solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:currentColor;border-radius:99px;display:inline-block;animation:spin var(--spinner-duration) linear infinite}
+.spin.md{width:var(--spinner-size-md);height:var(--spinner-size-md)}
+.spin.lg{width:var(--spinner-size-lg);height:var(--spinner-size-lg)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;margin-bottom:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-bottom:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;min-width:0}
+.scroll{overflow-x:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{text-align:left;padding:8px 16px 8px 0;border-bottom:1px solid var(--border);font-size:13px}
+
+/* 指针演示卡片 */
+.cur-tile{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:16px;display:flex;flex-direction:column;gap:4px;user-select:none;transition:var(--state-transition-color),var(--state-transition-transform)}
+@media (hover:hover){.cur-tile:hover{border-color:var(--text)}}
+
+/* 状态矩阵演示 */
+.matrix{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px}
+.demo-pill{min-height:var(--touch-target-min);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);padding:10px 14px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:500;position:relative;overflow:hidden;transition:var(--state-transition-color),var(--state-transition-transform)}
+.demo-pill.s-hover::after{content:"";position:absolute;inset:0;background:var(--state-hover-overlay)}
+.demo-pill.s-hover{transform:var(--state-hover-lift);box-shadow:var(--shadow-sm)}
+.demo-pill.s-focus{box-shadow:var(--focus-shadow)}
+.demo-pill.s-active::after{content:"";position:absolute;inset:0;background:var(--state-active-overlay)}
+.demo-pill.s-active{transform:var(--state-press-scale)}
+.demo-pill.s-selected{background:var(--control-selected-bg);border:2px solid var(--control-selected-border);font-weight:600}
+.demo-pill.s-loading{cursor:var(--cursor-progress)}
+.demo-pill.s-disabled{opacity:var(--state-disabled-opacity);cursor:var(--cursor-disabled)}
+
+/* 可交互卡片与选项 */
+.opt-list{display:flex;flex-direction:column;gap:8px}
+.opt{width:100%;min-height:var(--touch-target-min);text-align:left;padding:10px 14px;border-radius:var(--radius-md);border:1px solid var(--border);background:var(--surface);display:flex;justify-content:space-between;align-items:center;position:relative;overflow:hidden;transition:var(--state-transition-color),var(--state-transition-transform)}
+@media (hover:hover){.opt:hover{transform:var(--state-hover-lift);box-shadow:var(--shadow-sm)} .opt:hover::after{content:"";position:absolute;inset:0;background:var(--state-hover-overlay);pointer-events:none}}
+.opt:active{transform:var(--state-press-scale)}
+.opt[aria-pressed="true"]{background:var(--control-selected-bg);border:2px solid var(--control-selected-border);padding:9px 13px;font-weight:600}
+
+/* 表单与反馈态 */
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.field input{width:100%;height:44px;padding:0 14px;border-radius:var(--radius-md);border:1px solid color-mix(in srgb,var(--text-muted) 80%,var(--surface));background:var(--surface);color:var(--text);font:inherit;transition:var(--state-transition-color),box-shadow var(--duration-fast) var(--ease-standard)}
+.field input:focus-visible{border-color:var(--text);box-shadow:var(--focus-shadow)}
+.field input[readonly]{background:var(--control-readonly-bg);color:var(--control-readonly-text);border-color:var(--border);cursor:default}
+.field input[aria-invalid="true"]{border-color:var(--danger);background:var(--feedback-danger-bg)}
+.field input[aria-invalid="true"]:focus-visible{box-shadow:var(--focus-shadow-error)}
+.banner{border-radius:var(--radius-md);padding:10px 14px;font-size:13px;border:1px solid;display:flex;align-items:center;gap:8px}
+.banner.ok{background:var(--feedback-success-bg);border-color:var(--feedback-success-border);color:var(--success)}
+.banner.warn{background:var(--feedback-warning-bg);border-color:var(--feedback-warning-border);color:var(--warning)}
+.banner.err{background:var(--feedback-danger-bg);border-color:var(--feedback-danger-border);color:var(--danger)}
+
+/* 拖拽上传区 */
+.drop{min-height:112px;border:2px dashed color-mix(in srgb,var(--text-muted) 80%,var(--surface));border-radius:var(--radius-lg);padding:20px;display:grid;place-items:center;text-align:center;cursor:var(--cursor-interactive);transition:var(--state-transition-color),var(--state-transition-transform)}
+.drop[data-dragover="true"]{background:var(--dropzone-active-bg);border-color:var(--dropzone-active-border);border-style:solid;transform:scale(1.01)}
+
+/* 骨架屏 */
+.sk-wrap{display:flex;flex-direction:column;gap:10px}
+.sk{height:14px;border-radius:99px;background:var(--skeleton-bg);position:relative;overflow:hidden}
+.sk::after{content:"";position:absolute;inset:0;background:var(--skeleton-shimmer);animation:shimmer var(--skeleton-duration) linear infinite}
+
+/* 面试状态机演示 */
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.tabs button{min-height:36px;padding:6px 14px;border:1px solid var(--border);border-radius:var(--radius-full);background:var(--surface);font-size:13px;transition:var(--state-transition-color)}
+.tabs button[aria-pressed="true"]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.room-card{border-radius:var(--radius-lg);padding:24px;border:2px solid var(--border);background:var(--surface);transition:background var(--duration-base) var(--ease-standard),border-color var(--duration-base) var(--ease-standard),box-shadow var(--duration-base) var(--ease-standard)}
+.room-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.badge{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:var(--radius-full);font-size:12px;font-weight:600}
+.room-card[data-state="idle"]{background:var(--surface);border-color:var(--border)}
+.room-card[data-state="idle"] .badge{background:var(--session-idle-bg);color:var(--session-idle-color)}
+.room-card[data-state="speaking"]{border-color:transparent;background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--gradient-ai) border-box;box-shadow:var(--session-speaking-glow)}
+.room-card[data-state="speaking"] .badge{background:var(--session-speaking-bg);color:var(--session-speaking-color)}
+.room-card[data-state="listening"]{background:var(--surface);border-color:var(--session-listening-border)}
+.room-card[data-state="listening"] .badge{background:var(--session-listening-bg);color:var(--session-listening-color)}
+.room-card[data-state="thinking"]{background:var(--surface);border-color:var(--border)}
+.room-card[data-state="thinking"] .badge{background:var(--session-thinking-bg);color:var(--session-thinking-color)}
+.room-card[data-state="recording"]{background:var(--session-recording-bg);border-color:var(--session-recording-border)}
+.room-card[data-state="recording"] .badge{background:var(--session-recording-bg);color:var(--session-recording-color);border:1px solid var(--session-recording-border)}
+.room-card[data-state="reconnecting"]{background:var(--session-reconnecting-bg);border-color:var(--feedback-warning-border)}
+.room-card[data-state="reconnecting"] .badge{background:var(--surface);color:var(--session-reconnecting-color)}
+.room-card[data-state="completed"]{background:var(--session-completed-bg);border-color:var(--feedback-success-border)}
+.room-card[data-state="completed"] .badge{background:var(--surface);color:var(--session-completed-color)}
+
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+ul{padding-left:20px}
+pre{background:var(--surface-sunken);border-radius:var(--radius-md);padding:16px;max-height:320px;overflow:auto;margin:8px 0 24px}
+#note{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:90%;background:var(--text);color:var(--bg);border-radius:var(--radius-md);padding:8px 16px;font-size:13px;z-index:400}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+</style>
+<div class="wrap">
+<header>
+  <h1>AI 面试平台交互与状态令牌</h1>
+  <p class="muted">统一指针、触控热区、状态叠加、键盘焦点、校验反馈与面试会话状态机。点击令牌名即可复制变量。</p>
+  <button class="btn" id="theme">切换深色 / 浅色</button>
+</header>
+<nav>
+  <a href="#cursor">指针与热区</a>
+  <a href="#states">状态层</a>
+  <a href="#focus">焦点与选中</a>
+  <a href="#feedback">表单与拖拽</a>
+  <a href="#loading">加载与骨架</a>
+  <a href="#session">面试状态机</a>
+  <a href="#rules">使用规则</a>
+  <a href="#export">导出</a>
+</nav>
+
+<section id="cursor">
+  <h2>指针与触控热区</h2>
+  <p class="muted">悬停下方卡片体验对应光标形态；触控设备交互区域不得小于 44px。</p>
+  <div class="grid">
+    <div class="cur-tile" style="cursor:var(--cursor-interactive)"><b>可交互</b><button class="link" data-copy="var(--cursor-interactive)">--cursor-interactive</button><code>pointer</code></div>
+    <div class="cur-tile" style="cursor:var(--cursor-disabled);opacity:var(--state-disabled-opacity)"><b>禁用态</b><button class="link" data-copy="var(--cursor-disabled)">--cursor-disabled</button><code>not-allowed</code></div>
+    <div class="cur-tile" style="cursor:var(--cursor-text)"><b>文本编辑</b><button class="link" data-copy="var(--cursor-text)">--cursor-text</button><code>text</code></div>
+    <div class="cur-tile" style="cursor:var(--cursor-grab)" id="grabDemo"><b>可拖拽（按住）</b><button class="link" data-copy="var(--cursor-grab)">--cursor-grab</button><code>grab / grabbing</code></div>
+    <div class="cur-tile" style="cursor:var(--cursor-progress)"><b>后台处理</b><button class="link" data-copy="var(--cursor-progress)">--cursor-progress</button><code>progress</code></div>
+    <div class="cur-tile" style="cursor:var(--cursor-wait)"><b>阻塞等待</b><button class="link" data-copy="var(--cursor-wait)">--cursor-wait</button><code>wait</code></div>
+  </div>
+  <div class="scroll">
+    <table>
+      <tr><th>令牌</th><th>值</th><th>用途</th></tr>
+      <tr><td><button class="link" data-copy="var(--touch-target-min)">--touch-target-min</button></td><td><code>var(--size-touch)</code> (44px)</td><td>触屏按钮、选项、开关最小点击区域</td></tr>
+      <tr><td><button class="link" data-copy="var(--touch-target-compact)">--touch-target-compact</button></td><td><code>36px</code></td><td>仅限桌面精确指针的紧凑工具栏图标</td></tr>
+      <tr><td><button class="link" data-copy="var(--tap-highlight)">--tap-highlight</button></td><td><code>transparent</code></td><td>关闭移动端系统蓝框，改用统一按压态</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="states">
+  <h2>交互状态层与微反馈</h2>
+  <p class="muted">基于 <code>currentColor</code> 与效果令牌不透明度叠加，浅色深色自动成立。</p>
+  <div class="matrix">
+    <div class="demo-pill">默认 Default</div>
+    <div class="demo-pill s-hover">悬停 Hover</div>
+    <div class="demo-pill s-focus">焦点 Focus</div>
+    <div class="demo-pill s-active">按下 Active</div>
+    <div class="demo-pill s-selected">选中 Selected</div>
+    <div class="demo-pill s-loading"><span class="spin" aria-hidden="true"></span>加载中</div>
+    <div class="demo-pill s-disabled">禁用 Disabled</div>
+  </div>
+  <div class="cards" style="margin-top:16px">
+    <div class="card">
+      <h3 style="margin-top:0">实时按钮演练</h3>
+      <p class="muted">点击“提交回答”可预览异步加载锁定态。</p>
+      <div class="row">
+        <button class="btn primary" id="submitBtn">提交回答</button>
+        <button class="btn ai-btn">AI 提示</button>
+        <button class="btn danger">放弃本题</button>
+        <button class="btn" disabled>不可用</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">单选卡片演练</h3>
+      <div class="opt-list" role="group" aria-label="面试模式">
+        <button class="opt" aria-pressed="true"><span>语音 + 视频模拟</span><code>推荐</code></button>
+        <button class="opt" aria-pressed="false"><span>纯语音模拟</span><code>低带宽</code></button>
+        <button class="opt" aria-pressed="false"><span>文字问答练习</span><code>静音环境</code></button>
+      </div>
+    </div>
+  </div>
+  <div class="scroll">
+    <table>
+      <tr><th>令牌</th><th>值</th><th>用途</th></tr>
+      <tr><td><button class="link" data-copy="var(--state-hover-overlay)">--state-hover-overlay</button></td><td><code>color-mix(in srgb, currentColor 6%, transparent)</code></td><td>悬停半透明叠加层</td></tr>
+      <tr><td><button class="link" data-copy="var(--state-active-overlay)">--state-active-overlay</button></td><td><code>color-mix(in srgb, currentColor 12%, transparent)</code></td><td>按下瞬时叠加层</td></tr>
+      <tr><td><button class="link" data-copy="var(--state-selected-overlay)">--state-selected-overlay</button></td><td><code>color-mix(in srgb, currentColor 10%, transparent)</code></td><td>选中列表项底色叠加</td></tr>
+      <tr><td><button class="link" data-copy="var(--state-drag-overlay)">--state-drag-overlay</button></td><td><code>color-mix(in srgb, currentColor 16%, transparent)</code></td><td>拖拽高亮与排序目标叠加</td></tr>
+      <tr><td><button class="link" data-copy="var(--state-hover-lift)">--state-hover-lift</button></td><td><code>translateY(-2px)</code></td><td>可点击卡片悬停轻微上浮</td></tr>
+      <tr><td><button class="link" data-copy="var(--state-press-scale)">--state-press-scale</button></td><td><code>scale(var(--scale-press))</code></td><td>按钮与卡片按压回弹（0.96）</td></tr>
+      <tr><td><button class="link" data-copy="var(--state-disabled-opacity)">--state-disabled-opacity</button></td><td><code>var(--opacity-disabled)</code></td><td>禁用控件整体不透明度（0.4）</td></tr>
+      <tr><td><button class="link" data-copy="var(--state-transition-color)">--state-transition-color</button></td><td><code>color / bg / border 120ms standard</code></td><td>颜色与边框状态切换过渡</td></tr>
+      <tr><td><button class="link" data-copy="var(--state-transition-transform)">--state-transition-transform</button></td><td><code>transform 80ms, box-shadow 200ms</code></td><td>按压缩放与悬浮阴影过渡</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="focus">
+  <h2>焦点与文本选中</h2>
+  <p class="muted">按键盘 <code>Tab</code> 键测试焦点环可见性；拖动选中下方示例文本查看 <code>::selection</code> 令牌。</p>
+  <div class="card">
+    <div class="row" style="margin-bottom:12px">
+      <button class="btn primary">标准焦点环</button>
+      <button class="btn ai-btn">AI 焦点环</button>
+      <button class="btn danger" style="box-shadow:var(--focus-shadow-error)">错误态焦点环示例</button>
+    </div>
+    <p style="margin:0">请试着用鼠标划选这段回答转写文字：去年我主导重构了前端构建链路，将 CI 平均构建耗时从 8 分钟压缩到 2 分 10 秒。</p>
+  </div>
+  <div class="scroll">
+    <table>
+      <tr><th>令牌</th><th>值</th><th>用途</th></tr>
+      <tr><td><button class="link" data-copy="var(--focus-ring-width)">--focus-ring-width</button></td><td><code>3px</code></td><td>焦点环扩展宽度</td></tr>
+      <tr><td><button class="link" data-copy="var(--focus-ring-offset)">--focus-ring-offset</button></td><td><code>2px</code></td><td>焦点外描边偏移</td></tr>
+      <tr><td><button class="link" data-copy="var(--focus-outline)">--focus-outline</button></td><td><code>2px solid var(--text)</code></td><td>文字链接与高对比度键盘焦点</td></tr>
+      <tr><td><button class="link" data-copy="var(--focus-shadow)">--focus-shadow</button></td><td><code>var(--focus-ring)</code></td><td>按钮、输入框、卡片默认焦点环</td></tr>
+      <tr><td><button class="link" data-copy="var(--focus-shadow-error)">--focus-shadow-error</button></td><td><code>var(--focus-ring-error)</code></td><td>校验失败输入框焦点环</td></tr>
+      <tr><td><button class="link" data-copy="var(--focus-shadow-ai)">--focus-shadow-ai</button></td><td><code>0 0 0 3px color-mix(..., rainbow-pink 42%)</code></td><td>AI 提问/润色专属入口焦点环</td></tr>
+      <tr><td><button class="link" data-copy="var(--selection-bg)">--selection-bg</button></td><td><code>color-mix(in srgb, var(--text) 16%, transparent)</code></td><td>文本划选高亮背景</td></tr>
+      <tr><td><button class="link" data-copy="var(--selection-text)">--selection-text</button></td><td><code>var(--text)</code></td><td>文本划选文字色</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="feedback">
+  <h2>表单校验与拖拽状态</h2>
+  <p class="muted">状态底色由语义色与表面色 10% 混合生成，深浅模式均保持清晰对比。</p>
+  <div class="cards">
+    <div class="card">
+      <div class="field">
+        <label for="f-ro">已锁定岗位（只读态）</label>
+        <input id="f-ro" value="高级前端工程师 · 技术二面" readonly>
+      </div>
+      <div class="field">
+        <label for="f-err">联系邮箱（输入含 @ 验证错误态切换）</label>
+        <input id="f-err" value="candidate" aria-invalid="true" aria-describedby="f-msg">
+        <small id="f-msg" style="color:var(--danger)">请输入有效的邮箱格式</small>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div class="banner ok">✓ 麦克风与摄像头检测通过</div>
+        <div class="banner warn">⚠ 当前网络延迟 240ms，建议关闭高清画质</div>
+        <div class="banner err">✕ 未检测到音频输入设备，请检查浏览器权限</div>
+      </div>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:12px">
+      <h3 style="margin:0">简历拖拽上传区</h3>
+      <p class="muted" style="margin:0">将任意文件拖入下方区域，或点击切换拖拽激活态预览。</p>
+      <div class="drop" id="dropzone" tabindex="0" role="button" aria-pressed="false" data-dragover="false">
+        <div>
+          <b id="dropTitle">拖拽 PDF / Word 简历到此处</b><br>
+          <span class="muted">或点击此处切换 <code>data-dragover</code> 状态</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="scroll">
+    <table>
+      <tr><th>令牌</th><th>值</th><th>用途</th></tr>
+      <tr><td><button class="link" data-copy="var(--control-selected-bg)">--control-selected-bg</button></td><td><code>var(--primary-soft)</code></td><td>选中控件背景</td></tr>
+      <tr><td><button class="link" data-copy="var(--control-selected-border)">--control-selected-border</button></td><td><code>var(--text)</code></td><td>选中控件边框</td></tr>
+      <tr><td><button class="link" data-copy="var(--control-readonly-bg)">--control-readonly-bg</button></td><td><code>var(--surface-sunken)</code></td><td>只读输入框背景</td></tr>
+      <tr><td><button class="link" data-copy="var(--control-readonly-text)">--control-readonly-text</button></td><td><code>var(--text-muted)</code></td><td>只读输入框文字</td></tr>
+      <tr><td><button class="link" data-copy="var(--feedback-success-bg)">--feedback-success-bg</button></td><td><code>color-mix(in srgb, var(--success) 10%, var(--surface))</code></td><td>成功提示条 / 校验通过浅底</td></tr>
+      <tr><td><button class="link" data-copy="var(--feedback-warning-bg)">--feedback-warning-bg</button></td><td><code>color-mix(in srgb, var(--warning) 10%, var(--surface))</code></td><td>警告提示条 / 弱网提示浅底</td></tr>
+      <tr><td><button class="link" data-copy="var(--feedback-danger-bg)">--feedback-danger-bg</button></td><td><code>color-mix(in srgb, var(--danger) 10%, var(--surface))</code></td><td>错误提示条 / 校验失败输入框浅底</td></tr>
+      <tr><td><button class="link" data-copy="var(--dropzone-active-bg)">--dropzone-active-bg</button></td><td><code>var(--gradient-ai-soft)</code></td><td>拖拽文件悬停于上传区时的背景</td></tr>
+      <tr><td><button class="link" data-copy="var(--dropzone-active-border)">--dropzone-active-border</button></td><td><code>var(--text)</code></td><td>拖拽文件悬停于上传区时的实线边框</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="loading">
+  <h2>加载与骨架屏状态</h2>
+  <p class="muted">短等待（&lt;1s）用内联旋转器，结构化报告与题目加载用骨架屏占位避免布局跳动。</p>
+  <div class="cards">
+    <div class="card">
+      <h3 style="margin-top:0">旋转器尺寸</h3>
+      <div class="row" style="gap:24px;margin-top:16px">
+        <div style="display:flex;align-items:center;gap:8px"><span class="spin"></span><code>sm 14px</code></div>
+        <div style="display:flex;align-items:center;gap:8px"><span class="spin md"></span><code>md 20px</code></div>
+        <div style="display:flex;align-items:center;gap:8px"><span class="spin lg"></span><code>lg 32px</code></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">评估报告骨架屏</h3>
+      <div class="sk-wrap" aria-label="内容加载中">
+        <div class="sk" style="width:42%;height:18px"></div>
+        <div class="sk" style="width:100%"></div>
+        <div class="sk" style="width:86%"></div>
+        <div class="sk" style="width:64%"></div>
+      </div>
+    </div>
+  </div>
+  <div class="scroll">
+    <table>
+      <tr><th>令牌</th><th>值</th><th>用途</th></tr>
+      <tr><td><button class="link" data-copy="var(--skeleton-bg)">--skeleton-bg</button></td><td><code>color-mix(in srgb, var(--text) 8%, transparent)</code></td><td>骨架屏占位块底色</td></tr>
+      <tr><td><button class="link" data-copy="var(--skeleton-shimmer)">--skeleton-shimmer</button></td><td><code>linear-gradient(90deg, ...)</code></td><td>骨架屏扫光高光层（深浅色分别适配）</td></tr>
+      <tr><td><button class="link" data-copy="var(--skeleton-duration)">--skeleton-duration</button></td><td><code>1500ms</code></td><td>骨架屏扫光循环时长</td></tr>
+      <tr><td><button class="link" data-copy="var(--spinner-size-sm)">--spinner-size-sm</button></td><td><code>14px</code></td><td>按钮与标签内联加载图标</td></tr>
+      <tr><td><button class="link" data-copy="var(--spinner-size-md)">--spinner-size-md</button></td><td><code>20px</code></td><td>卡片与下拉列表加载图标</td></tr>
+      <tr><td><button class="link" data-copy="var(--spinner-size-lg)">--spinner-size-lg</button></td><td><code>32px</code></td><td>全屏 / 报告生成加载图标</td></tr>
+      <tr><td><button class="link" data-copy="var(--spinner-duration)">--spinner-duration</button></td><td><code>750ms</code></td><td>旋转器单圈周期</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="session">
+  <h2>AI 面试会话状态机</h2>
+  <p class="muted">切换 7 种业务状态，预览面试间主卡片底色、边框、光晕与操作权限的联动变化。</p>
+  <div class="tabs" id="sessionTabs" role="group" aria-label="面试会话状态">
+    <button data-s="idle" aria-pressed="false">待机准备</button>
+    <button data-s="speaking" aria-pressed="true">AI 提问中</button>
+    <button data-s="listening" aria-pressed="false">聆听作答</button>
+    <button data-s="thinking" aria-pressed="false">AI 分析中</button>
+    <button data-s="recording" aria-pressed="false">录制中</button>
+    <button data-s="reconnecting" aria-pressed="false">网络重连</button>
+    <button data-s="completed" aria-pressed="false">已完成</button>
+  </div>
+  <div class="room-card" id="roomCard" data-state="speaking">
+    <div class="room-head">
+      <span class="badge" id="roomBadge">◆ AI 提问中</span>
+      <code id="roomHint">主按钮暂停，允许“再听一遍”</code>
+    </div>
+    <p id="roomText" style="margin:0 0 16px;font-weight:500">请介绍一个你在生产环境中排查并解决的复杂性能瓶颈，以及量化收益。</p>
+    <div class="row">
+      <button class="btn primary" id="roomPrimary">开始作答</button>
+      <button class="btn" id="roomSecondary">再听一遍</button>
+    </div>
+  </div>
+  <div class="scroll">
+    <table>
+      <tr><th>会话状态</th><th>背景令牌</th><th>前景 / 强调令牌</th><th>交互权限约束</th></tr>
+      <tr><td>待机 <code>idle</code></td><td><button class="link" data-copy="var(--session-idle-bg)">--session-idle-bg</button></td><td><button class="link" data-copy="var(--session-idle-color)">--session-idle-color</button></td><td>允许设备检测与“开始面试”</td></tr>
+      <tr><td>提问 <code>speaking</code></td><td><button class="link" data-copy="var(--session-speaking-bg)">--session-speaking-bg</button></td><td><button class="link" data-copy="var(--session-speaking-glow)">--session-speaking-glow</button></td><td>彩虹描边 + 光晕，支持打断或跳过播报</td></tr>
+      <tr><td>聆听 <code>listening</code></td><td><button class="link" data-copy="var(--session-listening-bg)">--session-listening-bg</button></td><td><button class="link" data-copy="var(--session-listening-border)">--session-listening-border</button></td><td>高对比边框高亮，主按钮为“完成回答”</td></tr>
+      <tr><td>分析 <code>thinking</code></td><td><button class="link" data-copy="var(--session-thinking-bg)">--session-thinking-bg</button></td><td><button class="link" data-copy="var(--session-thinking-color)">--session-thinking-color</button></td><td>提交按钮置为 <code>aria-busy="true"</code>，防止重复提交</td></tr>
+      <tr><td>录制 <code>recording</code></td><td><button class="link" data-copy="var(--session-recording-bg)">--session-recording-bg</button></td><td><button class="link" data-copy="var(--session-recording-color)">--session-recording-color</button></td><td>红点常驻提示，切页/关闭需弹窗二次确认</td></tr>
+      <tr><td>重连 <code>reconnecting</code></td><td><button class="link" data-copy="var(--session-reconnecting-bg)">--session-reconnecting-bg</button></td><td><button class="link" data-copy="var(--session-reconnecting-color)">--session-reconnecting-color</button></td><td>暂停倒计时，本地缓存未上传语音分片</td></tr>
+      <tr><td>完成 <code>completed</code></td><td><button class="link" data-copy="var(--session-completed-bg)">--session-completed-bg</button></td><td><button class="link" data-copy="var(--session-completed-color)">--session-completed-color</button></td><td>锁定作答，引导查看 AI 评估报告</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="rules">
+  <h2>使用规则</h2>
+  <ul>
+    <li>所有悬停效果包裹在 <code>@media (hover: hover)</code> 内，防止触屏点击后出现悬停态粘滞。</li>
+    <li>键盘焦点统一使用 <code>:focus-visible</code> 而非 <code>:focus</code>，避免鼠标点击时闪烁多余外环。</li>
+    <li>不要仅靠颜色表达状态：必须同时提供图标、文案或 <code>aria-pressed</code> / <code>aria-selected</code> / <code>aria-invalid</code> / <code>aria-busy</code> 属性。</li>
+    <li>按钮进入加载态时保持原有宽度，设置 <code>aria-busy="true"</code> 并拦截重复点击；完全不可交互时才用 <code>disabled</code>。</li>
+    <li>在 <code>prefers-reduced-motion: reduce</code> 下，停用骨架扫光与旋转动画，保留静态文字或边框状态。</li>
+  </ul>
+</section>
+
+<section id="export">
+  <h2>导出</h2>
+  <p class="muted">interactions.css 需在 tokens.css、effects.css、motion.css 与 layout.css 之后引入。</p>
+  <button class="btn primary" data-from="css">复制 CSS</button>
+  <pre id="css">/* interactions.css：在 tokens.css / effects.css / motion.css / layout.css 之后引入 */
+:root {
+  /* 指针与触控热区 */
+  --cursor-interactive: pointer;
+  --cursor-disabled: not-allowed;
+  --cursor-text: text;
+  --cursor-grab: grab;
+  --cursor-grabbing: grabbing;
+  --cursor-progress: progress;
+  --cursor-wait: wait;
+  --touch-target-min: var(--size-touch);
+  --touch-target-compact: 36px;
+  --tap-highlight: transparent;
+
+  /* 交互状态层与微反馈 */
+  --state-hover-overlay: color-mix(in srgb, currentColor 6%, transparent);
+  --state-active-overlay: color-mix(in srgb, currentColor 12%, transparent);
+  --state-selected-overlay: color-mix(in srgb, currentColor 10%, transparent);
+  --state-drag-overlay: color-mix(in srgb, currentColor 16%, transparent);
+  --state-hover-lift: translateY(-2px);
+  --state-press-scale: scale(var(--scale-press));
+  --state-disabled-opacity: var(--opacity-disabled);
+  --state-transition-color: color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+  --state-transition-transform: transform var(--duration-instant) var(--ease-standard), box-shadow var(--duration-base) var(--ease-standard);
+
+  /* 焦点与文本选中 */
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+  --focus-outline: 2px solid var(--text);
+  --focus-shadow: var(--focus-ring);
+  --focus-shadow-error: var(--focus-ring-error);
+  --focus-shadow-ai: 0 0 0 3px color-mix(in srgb, var(--color-rainbow-pink) 42%, transparent);
+  --selection-bg: color-mix(in srgb, var(--text) 16%, transparent);
+  --selection-text: var(--text);
+
+  /* 控件与校验反馈态 */
+  --control-selected-bg: var(--primary-soft);
+  --control-selected-border: var(--text);
+  --control-readonly-bg: var(--surface-sunken);
+  --control-readonly-text: var(--text-muted);
+  --feedback-success-bg: color-mix(in srgb, var(--success) 10%, var(--surface));
+  --feedback-success-border: color-mix(in srgb, var(--success) 40%, transparent);
+  --feedback-warning-bg: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  --feedback-warning-border: color-mix(in srgb, var(--warning) 40%, transparent);
+  --feedback-danger-bg: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  --feedback-danger-border: color-mix(in srgb, var(--danger) 40%, transparent);
+  --dropzone-active-bg: var(--gradient-ai-soft);
+  --dropzone-active-border: var(--text);
+
+  /* 加载与骨架屏状态 */
+  --skeleton-bg: color-mix(in srgb, var(--text) 8%, transparent);
+  --skeleton-shimmer: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-white) 70%, transparent), transparent);
+  --skeleton-duration: 1500ms;
+  --spinner-size-sm: 14px;
+  --spinner-size-md: 20px;
+  --spinner-size-lg: 32px;
+  --spinner-stroke: 2px;
+  --spinner-duration: 750ms;
+
+  /* 面试会话交互状态 */
+  --session-idle-bg: var(--surface-sunken);
+  --session-idle-color: var(--text-muted);
+  --session-speaking-bg: var(--gradient-ai-soft);
+  --session-speaking-color: var(--state-speaking);
+  --session-speaking-glow: var(--glow-ai);
+  --session-listening-bg: var(--primary-soft);
+  --session-listening-color: var(--state-listening);
+  --session-listening-border: var(--text);
+  --session-thinking-bg: var(--surface-sunken);
+  --session-thinking-color: var(--state-thinking);
+  --session-recording-bg: color-mix(in srgb, var(--state-recording) 10%, var(--surface));
+  --session-recording-color: var(--state-recording);
+  --session-recording-border: color-mix(in srgb, var(--state-recording) 45%, transparent);
+  --session-reconnecting-bg: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  --session-reconnecting-color: var(--warning);
+  --session-completed-bg: color-mix(in srgb, var(--success) 10%, var(--surface));
+  --session-completed-color: var(--success);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --skeleton-shimmer: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-white) 10%, transparent), transparent);
+  }
+}
+:root[data-theme="dark"] {
+  --skeleton-shimmer: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-white) 10%, transparent), transparent);
+}
+
+/* 通用交互基类 */
+.interactive {
+  cursor: var(--cursor-interactive);
+  -webkit-tap-highlight-color: var(--tap-highlight);
+  transition: var(--state-transition-color), var(--state-transition-transform);
+}
+.interactive:focus-visible { outline: 0; box-shadow: var(--focus-shadow); }
+.interactive:active:not(:disabled):not([aria-busy="true"]) { transform: var(--state-press-scale); }
+.interactive:disabled { opacity: var(--state-disabled-opacity); cursor: var(--cursor-disabled); }
+.interactive[aria-busy="true"] { cursor: var(--cursor-progress); }
+::selection { background: var(--selection-bg); color: var(--selection-text); }
+
+@keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+</pre>
+  <button class="btn primary" data-from="json">复制 JSON</button>
+  <pre id="json">{
+  "cursor": {
+    "interactive": "pointer",
+    "disabled": "not-allowed",
+    "text": "text",
+    "grab": "grab",
+    "grabbing": "grabbing",
+    "progress": "progress",
+    "wait": "wait"
+  },
+  "touch": {
+    "targetMin": "var(--size-touch)",
+    "targetCompact": "36px",
+    "tapHighlight": "transparent"
+  },
+  "state": {
+    "hoverOverlay": "color-mix(in srgb, currentColor 6%, transparent)",
+    "activeOverlay": "color-mix(in srgb, currentColor 12%, transparent)",
+    "selectedOverlay": "color-mix(in srgb, currentColor 10%, transparent)",
+    "dragOverlay": "color-mix(in srgb, currentColor 16%, transparent)",
+    "hoverLift": "translateY(-2px)",
+    "pressScale": "scale(var(--scale-press))",
+    "disabledOpacity": "var(--opacity-disabled)",
+    "transitionColor": "color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard)",
+    "transitionTransform": "transform var(--duration-instant) var(--ease-standard), box-shadow var(--duration-base) var(--ease-standard)"
+  },
+  "focus": {
+    "ringWidth": "3px",
+    "ringOffset": "2px",
+    "outline": "2px solid var(--text)",
+    "shadow": "var(--focus-ring)",
+    "shadowError": "var(--focus-ring-error)",
+    "shadowAi": "0 0 0 3px color-mix(in srgb, var(--color-rainbow-pink) 42%, transparent)",
+    "selectionBg": "color-mix(in srgb, var(--text) 16%, transparent)",
+    "selectionText": "var(--text)"
+  },
+  "control": {
+    "selectedBg": "var(--primary-soft)",
+    "selectedBorder": "var(--text)",
+    "readonlyBg": "var(--surface-sunken)",
+    "readonlyText": "var(--text-muted)",
+    "dropzoneActiveBg": "var(--gradient-ai-soft)",
+    "dropzoneActiveBorder": "var(--text)"
+  },
+  "feedback": {
+    "successBg": "color-mix(in srgb, var(--success) 10%, var(--surface))",
+    "successBorder": "color-mix(in srgb, var(--success) 40%, transparent)",
+    "warningBg": "color-mix(in srgb, var(--warning) 10%, var(--surface))",
+    "warningBorder": "color-mix(in srgb, var(--warning) 40%, transparent)",
+    "dangerBg": "color-mix(in srgb, var(--danger) 10%, var(--surface))",
+    "dangerBorder": "color-mix(in srgb, var(--danger) 40%, transparent)"
+  },
+  "loading": {
+    "skeletonBg": "color-mix(in srgb, var(--text) 8%, transparent)",
+    "skeletonDuration": "1500ms",
+    "spinnerSizeSm": "14px",
+    "spinnerSizeMd": "20px",
+    "spinnerSizeLg": "32px",
+    "spinnerStroke": "2px",
+    "spinnerDuration": "750ms"
+  },
+  "session": {
+    "idle": { "bg": "var(--surface-sunken)", "color": "var(--text-muted)" },
+    "speaking": { "bg": "var(--gradient-ai-soft)", "color": "var(--state-speaking)", "glow": "var(--glow-ai)" },
+    "listening": { "bg": "var(--primary-soft)", "color": "var(--state-listening)", "border": "var(--text)" },
+    "thinking": { "bg": "var(--surface-sunken)", "color": "var(--state-thinking)" },
+    "recording": { "bg": "color-mix(in srgb, var(--state-recording) 10%, var(--surface))", "color": "var(--state-recording)", "border": "color-mix(in srgb, var(--state-recording) 45%, transparent)" },
+    "reconnecting": { "bg": "color-mix(in srgb, var(--warning) 12%, var(--surface))", "color": "var(--warning)" },
+    "completed": { "bg": "color-mix(in srgb, var(--success) 10%, var(--surface))", "color": "var(--success)" }
+  }
+}</pre>
+</section>
+</div>
+<div id="note" role="status" hidden></div>
+<script>
+const $=i=>document.getElementById(i);
+let t;const say=m=>{const e=$('note');e.textContent=m;e.hidden=false;clearTimeout(t);t=setTimeout(()=>e.hidden=true,2000)};
+
+/* 拖拽光标交互 */
+const grab=$('grabDemo');
+grab.addEventListener('pointerdown',()=>grab.style.cursor='var(--cursor-grabbing)');
+addEventListener('pointerup',()=>grab.style.cursor='var(--cursor-grab)');
+
+/* 模拟提交加载态 */
+const sb=$('submitBtn');
+sb.onclick=()=>{
+  if(sb.getAttribute('aria-busy')==='true')return;
+  const w=sb.offsetWidth;sb.style.minWidth=w+'px';
+  sb.setAttribute('aria-busy','true');
+  sb.innerHTML='<span class="spin" aria-hidden="true"></span>分析中';
+  setTimeout(()=>{sb.removeAttribute('aria-busy');sb.textContent='提交回答';say('回答已提交')},1400);
+};
+
+/* 邮箱实时校验演示 */
+const fe=$('f-err'),fm=$('f-msg');
+fe.oninput=()=>{
+  const ok=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fe.value.trim());
+  fe.setAttribute('aria-invalid',String(!ok));
+  fm.textContent=ok?'✓ 邮箱格式有效':'请输入有效的邮箱格式';
+  fm.style.color=ok?'var(--success)':'var(--danger)';
+};
+
+/* 拖拽上传区演示 */
+const dz=$('dropzone'),dt=$('dropTitle');
+const setDrag=on=>{dz.dataset.dragover=String(on);dz.setAttribute('aria-pressed',String(on));dt.textContent=on?'松开以解析简历文件':'拖拽 PDF / Word 简历到此处'};
+dz.onclick=()=>setDrag(dz.dataset.dragover!=='true');
+dz.addEventListener('dragover',e=>{e.preventDefault();setDrag(true)});
+dz.addEventListener('dragleave',()=>setDrag(false));
+dz.addEventListener('drop',e=>{e.preventDefault();setDrag(false);say('已接收文件（示例）')});
+
+/* 面试会话状态机演示 */
+const S={
+  idle:{badge:'○ 待机准备',hint:'可执行设备检测，主按钮为“开始面试”',text:'设备检测已就绪，点击下方按钮进入第 1 题。',p:'开始面试',s:'重新检测',busy:false,dis:false},
+  speaking:{badge:'◆ AI 提问中',hint:'彩虹描边 + 光晕，支持跳过播报或重听',text:'请介绍一个你在生产环境中排查并解决的复杂性能瓶颈，以及量化收益。',p:'跳过并作答',s:'再听一遍',busy:false,dis:false},
+  listening:{badge:'● 聆听作答',hint:'高对比描边高亮，实时转写语音中',text:'正在聆听你的回答… 建议结合背景、方案取舍与指标变化展开。',p:'完成回答',s:'暂停思考',busy:false,dis:false},
+  thinking:{badge:'◌ AI 分析中',hint:'提交按钮锁定 aria-busy，避免重复提交',text:'AI 正在结合岗位能力模型评估你的回答结构与技术深度…',p:'分析中',s:'查看本题记录',busy:true,dis:false},
+  recording:{badge:'■ 录制中',hint:'红点提示常驻，离开页面将触发二次确认',text:'音视频录制进行中（02:14 / 03:00），回答结束后点击完成。',p:'结束并提交',s:'静音测试',busy:false,dis:false},
+  reconnecting:{badge:'⚠ 网络重连中',hint:'倒计时已暂停，本地已安全缓存音频分片',text:'网络短暂波动，正在自动重连（第 2 次尝试）… 你的作答内容不会丢失。',p:'等待恢复',s:'切换纯语音',busy:true,dis:true},
+  completed:{badge:'✓ 面试已完成',hint:'作答已锁定，进入评估报告流程',text:'全部 6 道题目已完成，你的专属能力评估报告已生成。',p:'查看评估报告',s:'导出逐字稿',busy:false,dis:false}
+};
+const rc=$('roomCard'),rb=$('roomBadge'),rh=$('roomHint'),rt=$('roomText'),rp=$('roomPrimary'),rs=$('roomSecondary');
+function setSession(k){
+  const d=S[k];rc.dataset.state=k;rb.textContent=d.badge;rh.textContent=d.hint;rt.textContent=d.text;
+  rp.disabled=d.dis;
+  if(d.busy){rp.setAttribute('aria-busy','true');rp.innerHTML='<span class="spin" aria-hidden="true"></span>'+d.p}
+  else{rp.removeAttribute('aria-busy');rp.textContent=d.p}
+  rs.textContent=d.s;
+  document.querySelectorAll('#sessionTabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===k)));
+}
+
+/* 通用事件代理 */
+document.addEventListener('click',ev=>{
+  const st=ev.target.closest('#sessionTabs button');if(st){setSession(st.dataset.s);return}
+  const o=ev.target.closest('.opt');if(o){o.parentNode.querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-pressed',String(x===o)));return}
+  const b=ev.target.closest('[data-copy],[data-from]');if(!b)return;
+  const el=b.dataset.from&&$(b.dataset.from);const v=el?el.textContent:b.dataset.copy;
+  const fail=()=>{if(el){getSelection().selectAllChildren(el);say('请按 Ctrl+C 复制选中内容')}else say('请手动复制：'+v)};
+  try{navigator.clipboard.writeText(v).then(()=>say(el?'已复制':'已复制 '+v),fail)}catch(e){fail()}
+});
+$('theme').onclick=()=>{const r=document.documentElement;const d=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;r.dataset.theme=d?'light':'dark'};
+</script>
+</body></html>

@@ -1,30 +1,14 @@
-# Ignore Gradle project-specific cache directory
-.gradle
+### WorkBuddy ###
+.workbuddy/
 
-# Ignore Gradle build output directory
-build
-/.claude/*
-!/.claude/rules/
-!/.claude/rules/**
-/.idea
-/app/bin
-# Environment variables
-.env
-test-output.txt
-# IDEA code analysis
-qodana.yaml
+### Docker Volumes ###
+docker/volumes/
 
-app/src/main/resources/application-dev.yml
-/docs
-SETUP_API_KEYS.md
+### Compose ###
+compose.override.yml
+compose.override.yaml
+compose.prod.yml
+compose.prod.yaml
 
-# AI Assistant documentation
-CLAUDE.local.md
-GEMINI.md
-
-# Playwright MCP
-.playwright-mcp/
-frontend/test-results/
-frontend/playwright-report/
-/.agents
-skills-lock.json
+### CodeGraph ###
+.codegraph/

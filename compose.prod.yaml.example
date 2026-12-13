@@ -1,0 +1,69 @@
+# 生产环境配置（与 compose.yaml 叠加使用）
+# 启动命令: docker compose -f compose.yaml -f compose.prod.yaml --env-file interview-guide/.env up -d --build
+# 停止命令: docker compose -f compose.yaml -f compose.prod.yaml --env-file interview-guide/.env down
+
+name: interview-guide-prod
+
+services:
+  postgres:
+    restart: unless-stopped
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+  redis:
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+
+  rustfs:
+    restart: unless-stopped
+    volumes:
+      - rustfs_data:/data
+
+  app:
+    build:
+      context: ./interview-guide
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./interview-guide/.env
+    environment:
+      # 容器内网通信，覆盖 .env 中本地开发用的 localhost
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      APP_STORAGE_ENDPOINT: http://rustfs:9000
+      # 生产环境关闭 Swagger（按需可改为 true）
+      SPRINGDOC_API_DOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/localhost/8080'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  web:
+    build:
+      context: ./interview-guide-web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      # 对外只暴露 80 端口，由 Nginx 统一托管静态资源并反代 /api 和 /ws
+      - "80:80"
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  rustfs_data:
