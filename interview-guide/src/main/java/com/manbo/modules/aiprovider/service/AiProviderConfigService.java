@@ -130,6 +130,8 @@ public class AiProviderConfigService {
             defaultProtocol = normalizedProtocols.getFirst();
         }
 
+        validateOllamaSystemOnly(scope, vendorType, normalizedProtocols);
+
         String requestedBaseUrl = stripTrailingSlashes(request.baseUrl());
         String baseUrl = StringUtils.hasText(requestedBaseUrl)
                 ? requestedBaseUrl
@@ -265,6 +267,7 @@ public class AiProviderConfigService {
             entity.setSupportedProtocols(normalizeProtocols(request.supportedProtocols()));
             connectivityChanged = true;
         }
+        validateOllamaSystemOnly(entity.getScope(), entity.getVendorType(), entity.getSupportedProtocols());
         if (request.defaultProtocol() != null) {
             entity.setDefaultProtocol(trimOrNull(request.defaultProtocol()));
             connectivityChanged = true;
@@ -549,6 +552,23 @@ public class AiProviderConfigService {
             }
         }
         return baseName + " (" + System.currentTimeMillis() % 10000 + ")";
+    }
+
+    /**
+     * Ollama 厂商及其原生协议仅允许 SYSTEM 作用域（管理员）配置，普通用户的自定义接入一律拒绝。
+     */
+    private void validateOllamaSystemOnly(AiScope scope, AiVendorType vendorType, List<String> protocols) {
+        if (scope == AiScope.SYSTEM) {
+            return;
+        }
+        boolean usesOllamaProtocol = protocols != null && (
+                protocols.contains(AiProtocol.OLLAMA_CHAT.name())
+                        || protocols.contains(AiProtocol.OLLAMA_EMBED.name())
+        );
+        if (vendorType == AiVendorType.OLLAMA || usesOllamaProtocol) {
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "Ollama 仅允许在 SYSTEM 作用域由管理员配置");
+        }
     }
 
     private String generateUniqueProviderCode(AiScope scope, Long ownerKey, AiVendorType vendorType) {

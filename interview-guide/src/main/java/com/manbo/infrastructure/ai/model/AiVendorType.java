@@ -107,7 +107,7 @@ public enum AiVendorType {
      * Endpoint：用户部署地址，默认 {@code http://localhost:11434/v1}；
      * 鉴权：通常<b>无</b>（本地部署），若开启反向代理鉴权则按 OpenAI 兼容方式传 Token。</p>
      */
-    // TODO: 理论上仅供服务端, 不会提供给用户
+    // 仅允许在 SYSTEM 作用域由管理员配置
     OLLAMA,
 
     /**
