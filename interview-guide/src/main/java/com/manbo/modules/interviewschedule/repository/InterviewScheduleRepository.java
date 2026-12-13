@@ -32,4 +32,7 @@ public interface InterviewScheduleRepository extends JpaRepository<InterviewSche
 
     List<InterviewSchedule> findByUserIdAndInterviewTimeBetweenOrderByInterviewTimeAsc(
             Long userId, LocalDateTime start, LocalDateTime end);
+
+    List<InterviewSchedule> findByUserIdAndStatusAndInterviewTimeBetweenOrderByInterviewTimeAsc(
+            Long userId, InterviewStatus status, LocalDateTime start, LocalDateTime end);
 }

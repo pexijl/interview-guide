@@ -42,6 +42,7 @@ import {
     getGreetingByHour,
     type HomeRecentInterview,
 } from './homeDashboard';
+import {getSafeMeetingUrl} from './interviewSchedule';
 
 type AssetTab = 'resumes' | 'knowledge';
 
@@ -848,17 +849,20 @@ export default function HomePage() {
                                                         <TypeIcon className="w-3.5 h-3.5"/>
                                                         <span>{typeInfo.label}</span>
                                                     </span>
-                                                    {item.meetingLink && (
-                                                        <a
-                                                            href={item.meetingLink}
-                                                            target="_blank"
-                                                            rel="noreferrer"
-                                                            title="打开会议链接"
-                                                            className="text-(--text-subtle) hover:text-(--text)"
-                                                        >
-                                                            <ExternalLink className="w-3.5 h-3.5"/>
-                                                        </a>
-                                                    )}
+                                                    {(() => {
+                                                        const safeUrl = getSafeMeetingUrl(item.meetingLink);
+                                                        return safeUrl ? (
+                                                            <a
+                                                                href={safeUrl}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                title="打开会议链接"
+                                                                className="text-(--text-subtle) hover:text-(--text)"
+                                                            >
+                                                                <ExternalLink className="w-3.5 h-3.5"/>
+                                                            </a>
+                                                        ) : null;
+                                                    })()}
                                                 </div>
                                             </div>
                                         </li>

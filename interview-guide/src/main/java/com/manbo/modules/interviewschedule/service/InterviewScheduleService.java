@@ -54,14 +54,24 @@ public class InterviewScheduleService {
         return toDTO(repository.save(entity));
     }
 
-    public List<InterviewScheduleDTO> getAll(String status, LocalDateTime start, LocalDateTime end) {
+    public List<InterviewScheduleDTO> getAll(InterviewStatus status, LocalDateTime start, LocalDateTime end) {
+        if ((start == null) != (end == null)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "start 与 end 必须同时提供");
+        }
+        if (start != null && start.isAfter(end)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "start 不能晚于 end");
+        }
+
         Long userId = ownershipGuard.currentUserId();
         List<InterviewSchedule> entities;
 
-        if (start != null && end != null) {
+        if (status != null && start != null) {
+            entities = repository.findByUserIdAndStatusAndInterviewTimeBetweenOrderByInterviewTimeAsc(
+                    userId, status, start, end);
+        } else if (start != null) {
             entities = repository.findByUserIdAndInterviewTimeBetweenOrderByInterviewTimeAsc(userId, start, end);
         } else if (status != null) {
-            entities = repository.findByUserIdAndStatusOrderByInterviewTimeAsc(userId, InterviewStatus.valueOf(status));
+            entities = repository.findByUserIdAndStatusOrderByInterviewTimeAsc(userId, status);
         } else {
             entities = repository.findByUserIdOrderByInterviewTimeAsc(userId);
         }

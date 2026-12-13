@@ -40,6 +40,7 @@ import {
     formatFullDateTime,
     formatLocalDateTimeForApi,
     formatTimeHHmm,
+    getSafeMeetingUrl,
     INTERVIEW_STATUS_META,
     INTERVIEW_TYPE_META,
     type ScheduleSortOrder,
@@ -514,31 +515,36 @@ export const InterviewSchedulePage: React.FC = () => {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            {spotlight.meetingLink && (
-                                <>
-                                    <a
-                                        href={spotlight.meetingLink}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="ui-btn ui-btn--primary ui-btn--sm"
-                                    >
-                                        <ExternalLink className="w-3.5 h-3.5"/>
-                                        进入会议
-                                    </a>
-                                    <Button
-                                        variant="secondary"
-                                        size="sm"
-                                        onClick={() => handleCopySpotlightLink(spotlight.meetingLink!)}
-                                    >
-                                        {copiedSpotlightLink ? (
-                                            <Check className="w-3.5 h-3.5 text-(--success)"/>
-                                        ) : (
-                                            <Copy className="w-3.5 h-3.5"/>
+                            {spotlight.meetingLink && (() => {
+                                const safeUrl = getSafeMeetingUrl(spotlight.meetingLink);
+                                return (
+                                    <>
+                                        {safeUrl && (
+                                            <a
+                                                href={safeUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="ui-btn ui-btn--primary ui-btn--sm"
+                                            >
+                                                <ExternalLink className="w-3.5 h-3.5"/>
+                                                进入会议
+                                            </a>
                                         )}
-                                        {copiedSpotlightLink ? '已复制' : '复制链接'}
-                                    </Button>
-                                </>
-                            )}
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={() => handleCopySpotlightLink(spotlight.meetingLink!)}
+                                        >
+                                            {copiedSpotlightLink ? (
+                                                <Check className="w-3.5 h-3.5 text-(--success)"/>
+                                            ) : (
+                                                <Copy className="w-3.5 h-3.5"/>
+                                            )}
+                                            {copiedSpotlightLink ? '已复制' : safeUrl ? '复制链接' : '复制会议信息'}
+                                        </Button>
+                                    </>
+                                );
+                            })()}
                             <Button
                                 variant="secondary"
                                 size="sm"

@@ -434,3 +434,22 @@ export const INTERVIEW_TYPE_META: Record<InterviewType, { label: string; shortLa
     ONSITE: {label: '现场面试', shortLabel: '现场'},
     PHONE: {label: '电话面试', shortLabel: '电话'},
 };
+
+/**
+ * 仅允许 http / https 协议的会议链接作为外链跳转；
+ * 纯会议号（如 "会议号 682 419 503"）或非法协议（如 javascript:）返回 null。
+ */
+export function getSafeMeetingUrl(raw?: string | null): string | null {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.href;
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}

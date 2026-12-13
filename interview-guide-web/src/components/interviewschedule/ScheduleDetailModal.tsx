@@ -18,6 +18,7 @@ import type {InterviewSchedule, InterviewStatus} from '../../types/interviewSche
 import {
     formatFullDateTime,
     formatRelativeCountdown,
+    getSafeMeetingUrl,
     INTERVIEW_STATUS_META,
     INTERVIEW_TYPE_META,
 } from '../../pages/interviewSchedule';
@@ -59,6 +60,7 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
     const typeMeta = INTERVIEW_TYPE_META[interview.interviewType] ?? INTERVIEW_TYPE_META.VIDEO;
     const countdown = formatRelativeCountdown(interview.interviewTime);
     const isActive = interview.status === 'PENDING' || interview.status === 'RESCHEDULED';
+    const safeMeetingUrl = getSafeMeetingUrl(interview.meetingLink);
 
     const handleCopyLink = async () => {
         if (!interview.meetingLink) return;
@@ -176,11 +178,13 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
                     )}
                 </div>
 
-                {/* 会议链接卡片 */}
+                {/* 会议链接 / 会议号卡片 */}
                 {interview.meetingLink && (
                     <div className="p-3.5 rounded-xl border border-(--border) bg-(--surface) space-y-2.5">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-(--text)">会议链接</span>
+                            <span className="text-xs font-semibold text-(--text)">
+                                {safeMeetingUrl ? '会议链接' : '会议信息'}
+                            </span>
                             <div className="flex items-center gap-1.5">
                                 <button
                                     type="button"
@@ -195,19 +199,21 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
                                     ) : (
                                         <>
                                             <Copy className="w-3.5 h-3.5"/>
-                                            复制链接
+                                            {safeMeetingUrl ? '复制链接' : '复制信息'}
                                         </>
                                     )}
                                 </button>
-                                <a
-                                    href={interview.meetingLink}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-(--primary) text-(--on-primary) hover:bg-(--primary-hover) transition-colors"
-                                >
-                                    <ExternalLink className="w-3.5 h-3.5"/>
-                                    进入会议
-                                </a>
+                                {safeMeetingUrl && (
+                                    <a
+                                        href={safeMeetingUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-(--primary) text-(--on-primary) hover:bg-(--primary-hover) transition-colors"
+                                    >
+                                        <ExternalLink className="w-3.5 h-3.5"/>
+                                        进入会议
+                                    </a>
+                                )}
                             </div>
                         </div>
                         <p className="text-xs font-mono text-(--text-muted) break-all">

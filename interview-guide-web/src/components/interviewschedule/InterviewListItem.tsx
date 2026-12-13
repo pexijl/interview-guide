@@ -19,6 +19,7 @@ import {
     formatDateShort,
     formatRelativeCountdown,
     formatTimeHHmm,
+    getSafeMeetingUrl,
     INTERVIEW_STATUS_META,
     INTERVIEW_TYPE_META,
 } from '../../pages/interviewSchedule';
@@ -79,7 +80,7 @@ export const InterviewListItem: React.FC<InterviewListItemProps> = ({
                     onInspect();
                 }
             }}
-            className={`group rounded-(--radius-lg) border bg-(--surface) p-4 sm:p-5 transition-all cursor-pointer hover:border-(--border-color-strong) hover:shadow-(--shadow-sm) ${
+            className={`group rounded-lg border bg-(--surface) p-4 sm:p-5 transition-all cursor-pointer hover:border-(--border-color-strong) hover:shadow-(--shadow-sm) ${
                 isConflicted ? 'border-(--warning)' : 'border-(--border)'
             } ${interview.status === 'CANCELLED' ? 'opacity-75' : ''}`}
         >
@@ -147,38 +148,47 @@ export const InterviewListItem: React.FC<InterviewListItemProps> = ({
                                 面试官：{interview.interviewer}
                             </span>
                         )}
-                        {interview.meetingLink && (
-                            <span className="inline-flex items-center gap-1.5">
-                                <a
-                                    href={interview.meetingLink}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="inline-flex items-center gap-1 font-medium text-(--info) hover:underline"
-                                >
-                                    <ExternalLink className="w-3.5 h-3.5"/>
-                                    进入会议
-                                </a>
-                                <button
-                                    type="button"
-                                    onClick={handleCopyLink}
-                                    aria-label="复制会议链接"
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors cursor-pointer"
-                                >
-                                    {copied ? (
-                                        <>
-                                            <Check className="w-3 h-3 text-(--success)"/>
-                                            已复制
-                                        </>
+                        {interview.meetingLink && (() => {
+                            const safeUrl = getSafeMeetingUrl(interview.meetingLink);
+                            return (
+                                <span className="inline-flex items-center gap-1.5">
+                                    {safeUrl ? (
+                                        <a
+                                            href={safeUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="inline-flex items-center gap-1 font-medium text-(--info) hover:underline"
+                                        >
+                                            <ExternalLink className="w-3.5 h-3.5"/>
+                                            进入会议
+                                        </a>
                                     ) : (
-                                        <>
-                                            <Copy className="w-3 h-3"/>
-                                            复制
-                                        </>
+                                        <span className="font-mono text-[11px] text-(--text-subtle) max-w-44 truncate">
+                                            {interview.meetingLink}
+                                        </span>
                                     )}
-                                </button>
-                            </span>
-                        )}
+                                    <button
+                                        type="button"
+                                        onClick={handleCopyLink}
+                                        aria-label="复制会议信息"
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] text-(--text-muted) hover:text-(--text) hover:bg-(--surface-sunken) transition-colors cursor-pointer"
+                                    >
+                                        {copied ? (
+                                            <>
+                                                <Check className="w-3 h-3 text-(--success)"/>
+                                                已复制
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Copy className="w-3 h-3"/>
+                                                复制
+                                            </>
+                                        )}
+                                    </button>
+                                </span>
+                            );
+                        })()}
                     </div>
 
                     {interview.notes && (

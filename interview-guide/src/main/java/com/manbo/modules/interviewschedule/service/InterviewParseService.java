@@ -113,7 +113,7 @@ public class InterviewParseService {
 
         // Step 2: Rule parsing failed, try AI parsing
         log.info("规则解析失败，尝试 AI 解析");
-        result = parseWithAI(rawText, source); // 使用source作为provider参数
+        result = parseWithAI(rawText);
         if (isValidResult(result)) {
             log.info("AI 解析成功");
             return new ParseResponse(true, result, 0.8, "ai", "AI 解析成功");
@@ -295,7 +295,7 @@ public class InterviewParseService {
 
     // ========== AI Parsing ==========
 
-    private CreateInterviewScheduleRequest parseWithAI(String rawText, String provider) {
+    private CreateInterviewScheduleRequest parseWithAI(String rawText) {
         try {
             String currentDate = LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE);
             String safeRawText = promptSanitizer.sanitize(rawText);
@@ -306,7 +306,6 @@ public class InterviewParseService {
 
             String content = aiGatewayService.chat(AiChatRequest.builder()
                     .scene("INTERVIEW_SCHEDULE")
-                    .providerCode(provider)
                     .chatProfile(ChatProfile.DEFAULT)
                     .userPrompt(prompt)
                     .antiInjectionEnabled(false) // prompt 内已含 DATA_BOUNDARY_INSTRUCTION
