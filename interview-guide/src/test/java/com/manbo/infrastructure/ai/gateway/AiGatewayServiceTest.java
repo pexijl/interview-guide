@@ -97,7 +97,8 @@ class AiGatewayServiceTest {
         when(requestSpec.call()).thenReturn(callResponseSpec);
         when(requestSpec.stream()).thenReturn(streamResponseSpec);
         when(callResponseSpec.chatResponse()).thenReturn(chatResponse("答案", 11, 7));
-        when(streamResponseSpec.content()).thenReturn(Flux.just("第一段", "第二段"));
+        when(streamResponseSpec.chatResponse()).thenReturn(
+                Flux.just(chatResponse("第一段", 0, 0), chatResponse("第二段", 0, 0)));
     }
 
     @Test
@@ -317,20 +318,22 @@ class AiGatewayServiceTest {
     }
 
     @Test
-    @DisplayName("TC-20 stream：空分片不触发 ttft，首个非空分片才记录")
+    @DisplayName("TC-20 stream：空分片被过滤，ttft 只在首个非空分片记录一次")
     void tc20_streamTtftSkipsEmptyToken() {
-        when(streamResponseSpec.content()).thenReturn(Flux.just("", "  ", "内容"));
+        when(streamResponseSpec.chatResponse()).thenReturn(Flux.just(
+                chatResponse("", 0, 0), chatResponse("  ", 0, 0), chatResponse("内容", 0, 0)));
 
         assertThat(gateway.stream(request().build()).collectList().block())
-                .containsExactly("", "  ", "内容");
+                .containsExactly("  ", "内容");
         assertThat(timer(METRIC_TTFT, "protocol", PROTOCOL, "scene", SCENE_TAG)).isEqualTo(1L);
     }
 
     @Test
     @DisplayName("TC-21 stream：上游流中途异常归一化并只记录一次 error")
     void tc21_streamUpstreamError() {
-        when(streamResponseSpec.content())
-                .thenReturn(Flux.just("第一段").concatWith(Flux.error(new IllegalStateException("boom"))));
+        when(streamResponseSpec.chatResponse())
+                .thenReturn(Flux.just(chatResponse("第一段", 0, 0))
+                        .concatWith(Flux.error(new IllegalStateException("boom"))));
 
         assertThatThrownBy(() -> gateway.stream(request().build()).collectList().block())
                 .isInstanceOf(BusinessException.class)
@@ -360,7 +363,7 @@ class AiGatewayServiceTest {
     @Test
     @DisplayName("TC-23 stream：客户端取消时按 success 记录一次终态")
     void tc23_streamCancel() {
-        when(streamResponseSpec.content()).thenReturn(Flux.never());
+        when(streamResponseSpec.chatResponse()).thenReturn(Flux.never());
 
         Disposable disposable = gateway.stream(request().build()).subscribe();
         disposable.dispose();

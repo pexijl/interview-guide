@@ -97,6 +97,13 @@ class AiProviderVersionPostgresIT {
         registry.add("app.security.jwt-secret", () -> TEST_JWT_SECRET);
         // 关闭管理员自举，避免启动期往 users 表塞入干扰断言的 admin 行
         registry.add("app.security.bootstrap-admin-password", () -> "");
+        // 【存储隔离】本 IT 只验证数据库行为，启动期不连接对象存储：
+        // 否则 FileStorageService#init 会真的去连 APP_STORAGE_ENDPOINT，本机未起 RustFS 时上下文直接崩
+        registry.add("app.storage.endpoint", () -> "http://localhost:9000");
+        registry.add("app.storage.access-key", () -> "test-access-key");
+        registry.add("app.storage.secret-key", () -> "test-secret-key");
+        registry.add("app.storage.bucket", () -> "test-bucket");
+        registry.add("app.storage.auto-create-bucket", () -> "false");
     }
 
     private static void authenticate(AuthenticatedUser user) {
