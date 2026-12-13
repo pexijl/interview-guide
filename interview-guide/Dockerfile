@@ -19,11 +19,15 @@ RUN ./gradlew bootJar --no-daemon -x test
 FROM eclipse-temurin:27-jre
 WORKDIR /app
 
-# 创建非 root 用户运行
-RUN useradd --create-home --shell /bin/bash appuser
-USER appuser
+# 创建非 root 用户，并创建日志目录、把 /app 交给 appuser
+RUN useradd --create-home --shell /bin/bash appuser \
+    && mkdir -p /app/logs \
+    && chown -R appuser:appuser /app
 
-COPY --from=builder /workspace/build/libs/*.jar app.jar
+# 复制 jar 时直接指定属主，避免 root 属主
+COPY --from=builder --chown=appuser:appuser /workspace/build/libs/*.jar app.jar
+
+USER appuser
 
 EXPOSE 8080
 
