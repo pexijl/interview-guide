@@ -4,6 +4,7 @@ import {
     Calendar,
     Check,
     Copy,
+    Download,
     Edit2,
     ExternalLink,
     FileText,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import type {InterviewSchedule, InterviewStatus} from '../../types/interviewSchedule';
 import {
+    downloadInterviewIcs,
     formatFullDateTime,
     formatRelativeCountdown,
     getSafeMeetingUrl,
@@ -100,7 +102,16 @@ export const ScheduleDetailModal: React.FC<ScheduleDetailModalProps> = ({
                         <Trash2 className="w-3.5 h-3.5"/>
                         删除
                     </Button>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap justify-end">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => downloadInterviewIcs(interview)}
+                            title="导出 .ics 文件导入手机或系统日历"
+                        >
+                            <Download className="w-3.5 h-3.5"/>
+                            导出日历
+                        </Button>
                         <Button
                             variant="secondary"
                             size="sm"

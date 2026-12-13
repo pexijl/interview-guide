@@ -13,6 +13,7 @@ import {
     ClipboardCheck,
     Clock,
     Copy,
+    Download,
     ExternalLink,
     Mic,
     Play,
@@ -35,6 +36,7 @@ import {Badge, Button, Card, useToast} from '../components/ui';
 import type {InterviewFormData, InterviewSchedule, InterviewStatus,} from '../types/interviewSchedule';
 import {
     computeScheduleMetrics,
+    downloadInterviewIcs,
     filterAndSortSchedules,
     formatDateShort,
     formatFullDateTime,
@@ -552,6 +554,15 @@ export const InterviewSchedulePage: React.FC = () => {
                             >
                                 <Play className="w-3.5 h-3.5"/>
                                 模拟热身
+                            </Button>
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => downloadInterviewIcs(spotlight)}
+                                title="导出 .ics 到系统日历（含提前 15 分钟提醒）"
+                            >
+                                <Download className="w-3.5 h-3.5"/>
+                                导出日历
                             </Button>
                             <Button
                                 variant="ghost"

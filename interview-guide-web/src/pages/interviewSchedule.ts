@@ -453,3 +453,111 @@ export function getSafeMeetingUrl(raw?: string | null): string | null {
         return null;
     }
 }
+
+function escapeIcsText(text: string): string {
+    return text
+        .replace(/\\/g, '\\\\')
+        .replace(/\r?\n/g, '\\n')
+        .replace(/,/g, '\\,')
+        .replace(/;/g, '\\;');
+}
+
+function formatIcsLocalDateTime(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return (
+        `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
+        `T${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+    );
+}
+
+function formatIcsUtcDateTime(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return (
+        `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}` +
+        `T${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}Z`
+    );
+}
+
+function inferDurationMinutes(notes?: string): number {
+    if (!notes) return 60;
+    const minMatch = notes.match(/(\d{1,3})\s*(?:分钟|min)/i);
+    if (minMatch) {
+        const val = Number(minMatch[1]);
+        if (val >= 10 && val <= 240) return val;
+    }
+    const hourMatch = notes.match(/(\d(?:\.\d)?)\s*(?:小时|h(?:our)?s?)/i);
+    if (hourMatch) {
+        const val = Math.round(Number(hourMatch[1]) * 60);
+        if (val >= 15 && val <= 240) return val;
+    }
+    return 60;
+}
+
+/**
+ * 生成 RFC 5545 标准 .ics 日历内容（含提前 15 分钟闹钟提醒）。
+ */
+export function buildInterviewIcsContent(
+    interview: InterviewSchedule,
+    durationMinutes?: number
+): string {
+    const startMs = parseScheduleTimestamp(interview.interviewTime) ?? Date.now();
+    const start = new Date(startMs);
+    const minutes = durationMinutes ?? inferDurationMinutes(interview.notes);
+    const end = new Date(start.getTime() + minutes * 60 * 1000);
+
+    const typeMeta = INTERVIEW_TYPE_META[interview.interviewType] ?? INTERVIEW_TYPE_META.VIDEO;
+    const summary = `[面试] ${interview.companyName} · ${interview.position}（第${interview.roundNumber || 1}轮）`;
+
+    const descLines = [
+        `公司：${interview.companyName}`,
+        `岗位：${interview.position}`,
+        `轮次：第 ${interview.roundNumber || 1} 轮`,
+        `形式：${typeMeta.label}`,
+    ];
+    if (interview.interviewer) descLines.push(`面试官：${interview.interviewer}`);
+    if (interview.meetingLink) descLines.push(`会议信息：${interview.meetingLink}`);
+    if (interview.notes) descLines.push(`备注：${interview.notes}`);
+
+    const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//IntGuide//Interview Schedule//CN',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VEVENT',
+        `UID:intguide-interview-${interview.id}@local`,
+        `DTSTAMP:${formatIcsUtcDateTime(new Date())}`,
+        `DTSTART:${formatIcsLocalDateTime(start)}`,
+        `DTEND:${formatIcsLocalDateTime(end)}`,
+        `SUMMARY:${escapeIcsText(summary)}`,
+        `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
+        ...(interview.meetingLink ? [`LOCATION:${escapeIcsText(interview.meetingLink)}`] : []),
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcsText(`${interview.companyName} 面试将在 15 分钟后开始`)}`,
+        'TRIGGER:-PT15M',
+        'END:VALARM',
+        'END:VEVENT',
+        'END:VCALENDAR',
+    ];
+    return `${lines.join('\r\n')}\r\n`;
+}
+
+/**
+ * 触发浏览器下载单场面试的 .ics 日历文件。
+ */
+export function downloadInterviewIcs(interview: InterviewSchedule): void {
+    const content = buildInterviewIcsContent(interview);
+    const blob = new Blob([content], {type: 'text/calendar;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const safeCompany = interview.companyName.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 30);
+    const datePart = interview.interviewTime.slice(0, 10) || 'schedule';
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `面试日程_${safeCompany}_${datePart}.ics`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
