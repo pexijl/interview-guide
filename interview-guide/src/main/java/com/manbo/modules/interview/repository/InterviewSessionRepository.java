@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -152,4 +153,15 @@ public interface InterviewSessionRepository extends JpaRepository<InterviewSessi
 
         Integer getOverallScore();
     }
+
+    /**
+     * 批量统计每份简历的面试次数（列表页一次性聚合，避免逐份拉取大字段）
+     */
+    @Query("""
+            SELECT s.resumeId, COUNT(s)
+            FROM InterviewSession s
+            WHERE s.resumeId IN :resumeIds
+            GROUP BY s.resumeId
+            """)
+    List<Object[]> countByResumeIds(@Param("resumeIds") Collection<Long> resumeIds);
 }

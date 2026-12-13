@@ -1,5 +1,6 @@
 package com.manbo.modules.resume.service;
 
+import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.infrastructure.ai.gateway.AiChatRequest;
 import com.manbo.infrastructure.ai.gateway.AiGatewayService;
@@ -31,6 +32,7 @@ public class ResumeGradingService {
     private final PromptTemplate systemPromptTemplate;
     private final PromptTemplate userPromptTemplate;
     private final BeanOutputConverter<ResumeAnalysisResponseDTO> outputConverter;
+    private final int maxResumeChars;
 
     public ResumeGradingService(
             AiGatewayService aiGatewayService,
@@ -46,6 +48,7 @@ public class ResumeGradingService {
                         .getContentAsString(StandardCharsets.UTF_8)
         );
         this.outputConverter = new BeanOutputConverter<>(ResumeAnalysisResponseDTO.class);
+        this.maxResumeChars = Math.max(1000, properties.getMaxResumeChars());
     }
 
     /**
@@ -55,25 +58,28 @@ public class ResumeGradingService {
      * @return 分析结果
      */
     public ResumeAnalysisResponse analyzeResume(String resumeText) {
-        log.info("开始分析简历，文本长度: {} 字符", resumeText.length());
+        if (resumeText == null || resumeText.isBlank()) {
+            throw new BusinessException(ErrorCode.RESUME_PARSE_FAILED, "简历文本内容为空，无法分析");
+        }
+        long startMs = System.currentTimeMillis();
+        String effectiveText = resumeText.length() > maxResumeChars
+                ? resumeText.substring(0, maxResumeChars) + "\n...(简历内容过长，已截断)"
+                : resumeText;
+        log.info("开始分析简历，原始长度: {} 字符，送审长度: {} 字符", resumeText.length(), effectiveText.length());
 
         try {
-            // 加载系统提示词
             String systemPrompt = systemPromptTemplate.render();
 
-            // 加载用户提示词并填充变量
             Map<String, Object> variables = new HashMap<>();
-            variables.put("resumeText", resumeText);
+            variables.put("resumeText", effectiveText);
             String userPrompt = userPromptTemplate.render(variables);
 
-            // 添加格式指令到系统提示词
             String systemPromptWithFormat = systemPrompt + "\n\n" + outputConverter.getFormat();
 
-            // 调用AI
             ResumeAnalysisResponseDTO dto = aiGatewayService.structured(
                     AiChatRequest.builder()
                             .scene("RESUME_ANALYSIS")
-                            .chatProfile(ChatProfile.DEFAULT)
+                            .chatProfile(ChatProfile.PLAIN)
                             .systemPrompt(systemPromptWithFormat)
                             .userPrompt(userPrompt)
                             .logContext("简历分析")
@@ -82,15 +88,18 @@ public class ResumeGradingService {
                     ErrorCode.RESUME_ANALYSIS_FAILED, "简历分析失败：", log
             );
 
-            // 转换为业务对象
             ResumeAnalysisResponse result = convertToResponse(dto, resumeText);
-            log.info("简历分析完成，总分: {}", result.overallScore());
+            log.info("简历分析完成: overallScore={}, systemChars={}, userChars={}, elapsedMs={}",
+                    result.overallScore(), systemPromptWithFormat.length(), userPrompt.length(),
+                    System.currentTimeMillis() - startMs);
 
             return result;
-
+        } catch (BusinessException e) {
+            log.error("简历分析业务异常: elapsedMs={}", System.currentTimeMillis() - startMs, e);
+            throw e;
         } catch (Exception e) {
-            log.error("简历分析失败", e);
-            return createErrorResponse(resumeText, e.getClass().getSimpleName());
+            log.error("简历分析失败: elapsedMs={}", System.currentTimeMillis() - startMs, e);
+            throw new BusinessException(ErrorCode.RESUME_ANALYSIS_FAILED, "简历分析失败，请稍后重试", e);
         }
     }
 
@@ -98,6 +107,9 @@ public class ResumeGradingService {
      * 转换DTO为业务对象
      */
     private ResumeAnalysisResponse convertToResponse(ResumeAnalysisResponseDTO dto, String originalText) {
+        if (dto == null || dto.scoreDetail() == null) {
+            throw new BusinessException(ErrorCode.RESUME_ANALYSIS_FAILED, "简历分析结果结构不完整");
+        }
         ScoreDetail scoreDetail = new ScoreDetail(
                 dto.scoreDetail().contentScore(),
                 dto.scoreDetail().structureScore(),
@@ -106,35 +118,20 @@ public class ResumeGradingService {
                 dto.scoreDetail().projectScore()
         );
 
-        List<Suggestion> suggestions = dto.suggestions().stream()
+        List<String> strengths = dto.strengths() != null ? dto.strengths() : List.of();
+        List<Suggestion> suggestions = dto.suggestions() != null
+                ? dto.suggestions().stream()
+                .filter(java.util.Objects::nonNull)
                 .map(s -> new Suggestion(s.category(), s.priority(), s.issue(), s.recommendation()))
-                .toList();
+                .toList()
+                : List.of();
 
         return new ResumeAnalysisResponse(
                 dto.overallScore(),
                 scoreDetail,
-                dto.summary(),
-                dto.strengths(),
+                dto.summary() != null ? dto.summary() : "",
+                strengths,
                 suggestions,
-                originalText
-        );
-    }
-
-    /**
-     * 创建错误响应
-     */
-    private ResumeAnalysisResponse createErrorResponse(String originalText, String errorMessage) {
-        return new ResumeAnalysisResponse(
-                0,
-                new ScoreDetail(0, 0, 0, 0, 0),
-                "分析过程中出现错误: " + errorMessage,
-                List.of(),
-                List.of(new Suggestion(
-                        "系统",
-                        "高",
-                        "AI分析服务暂时不可用",
-                        "请稍后重试，或检查AI服务是否正常运行"
-                )),
                 originalText
         );
     }

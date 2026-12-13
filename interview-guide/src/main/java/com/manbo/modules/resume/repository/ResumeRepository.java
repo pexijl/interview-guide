@@ -1,5 +1,6 @@
 package com.manbo.modules.resume.repository;
 
+import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.modules.resume.model.Resume;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
@@ -156,4 +157,60 @@ public interface ResumeRepository extends JpaRepository<Resume, Long> {
     List<Resume> findStaleByAnalyzeStatus(@Param("status") com.manbo.common.model.AsyncTaskStatus status,
                                           @Param("threshold") LocalDateTime threshold,
                                           Pageable pageable);
+
+    /**
+     * 轻量简历列表投影（不加载 resumeText 等大字段）
+     */
+    @Query("""
+            SELECT r.id AS id,
+                   r.originalFilename AS originalFilename,
+                   r.fileSize AS fileSize,
+                   r.uploadedAt AS uploadedAt,
+                   r.accessCount AS accessCount,
+                   r.analyzeStatus AS analyzeStatus,
+                   r.analyzeError AS analyzeError
+            FROM Resume r
+            WHERE r.userId = :userId
+            ORDER BY r.uploadedAt DESC
+            """)
+    List<ResumeListProjection> findListBaseByUserIdOrderByUploadedAtDesc(@Param("userId") Long userId);
+
+    /**
+     * 轻量分析状态投影（供前端轮询，不加载 resumeText 及历史列表）
+     */
+    @Query("""
+            SELECT r.id AS id,
+                   r.userId AS userId,
+                   r.analyzeStatus AS analyzeStatus,
+                   r.analyzeError AS analyzeError
+            FROM Resume r
+            WHERE r.id = :id
+            """)
+    Optional<AnalyzeStatusProjection> findAnalyzeStatusById(@Param("id") Long id);
+
+    interface ResumeListProjection {
+        Long getId();
+
+        String getOriginalFilename();
+
+        Long getFileSize();
+
+        LocalDateTime getUploadedAt();
+
+        Integer getAccessCount();
+
+        AsyncTaskStatus getAnalyzeStatus();
+
+        String getAnalyzeError();
+    }
+
+    interface AnalyzeStatusProjection {
+        Long getId();
+
+        Long getUserId();
+
+        AsyncTaskStatus getAnalyzeStatus();
+
+        String getAnalyzeError();
+    }
 }

@@ -351,6 +351,22 @@ public class InterviewPersistenceService {
     }
 
     /**
+     * 批量统计每份简历的面试次数（列表页聚合查询，避免逐份加载会话实体）
+     */
+    public java.util.Map<Long, Integer> countByResumeIds(java.util.Collection<Long> resumeIds) {
+        if (resumeIds == null || resumeIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Long, Integer> result = new java.util.HashMap<>();
+        for (Object[] row : sessionRepository.countByResumeIds(resumeIds)) {
+            if (row[0] != null && row[1] != null) {
+                result.put((Long) row[0], ((Number) row[1]).intValue());
+            }
+        }
+        return result;
+    }
+
+    /**
      * 获取所有面试记录（按创建时间倒序）
      */
     public List<InterviewSession> findAll() {

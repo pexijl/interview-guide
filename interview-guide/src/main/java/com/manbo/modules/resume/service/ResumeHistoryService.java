@@ -20,7 +20,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -45,32 +44,28 @@ public class ResumeHistoryService {
      * 获取所有简历列表
      */
     public List<ResumeListItemDTO> getAllResumes() {
-        List<Resume> resumes = resumePersistenceService.findAllResumes();
+        var resumes = resumePersistenceService.findAllResumeListBase();
+        if (resumes.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> resumeIds = resumes.stream()
+                .map(com.manbo.modules.resume.repository.ResumeRepository.ResumeListProjection::getId)
+                .toList();
+        var latestScores = resumePersistenceService.findLatestScoresByResumeIds(resumeIds);
+        var interviewCounts = interviewPersistenceService.countByResumeIds(resumeIds);
 
         return resumes.stream().map(resume -> {
-            // 获取最新分析结果的分数
-            Integer latestScore = null;
-            LocalDateTime lastAnalyzedAt = null;
-            Optional<ResumeAnalysis> analysisOpt = resumePersistenceService.getLatestAnalysis(resume.getId());
-            if (analysisOpt.isPresent()) {
-                ResumeAnalysis analysis = analysisOpt.get();
-                latestScore = analysis.getOverallScore();
-                lastAnalyzedAt = analysis.getAnalyzedAt();
-            }
-
-            // 获取面试次数
-            int interviewCount = interviewPersistenceService.findByResumeId(resume.getId()).size();
-
-            // 使用 MapStruct 映射
+            var latest = latestScores.get(resume.getId());
             return new ResumeListItemDTO(
                     resume.getId(),
                     resume.getOriginalFilename(),
                     resume.getFileSize(),
                     resume.getUploadedAt(),
                     resume.getAccessCount(),
-                    latestScore,
-                    lastAnalyzedAt,
-                    interviewCount,
+                    latest != null ? latest.getOverallScore() : null,
+                    latest != null ? latest.getAnalyzedAt() : null,
+                    interviewCounts.getOrDefault(resume.getId(), 0),
                     resume.getAnalyzeStatus(),
                     resume.getAnalyzeError()
             );

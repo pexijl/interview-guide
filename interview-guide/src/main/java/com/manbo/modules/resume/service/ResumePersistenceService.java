@@ -178,6 +178,46 @@ public class ResumePersistenceService {
     }
 
     /**
+     * 轻量简历列表投影（不加载 resumeText 大字段）
+     */
+    public List<ResumeRepository.ResumeListProjection> findAllResumeListBase() {
+        return resumeRepository.findListBaseByUserIdOrderByUploadedAtDesc(ownershipGuard.currentUserId());
+    }
+
+    /**
+     * 批量获取每份简历最新一条评测的分数与时间
+     */
+    public java.util.Map<Long, ResumeAnalysisRepository.LatestAnalysisProjection> findLatestScoresByResumeIds(
+            java.util.Collection<Long> resumeIds) {
+        if (resumeIds == null || resumeIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        return analysisRepository.findLatestScoreByResumeIds(resumeIds).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        ResumeAnalysisRepository.LatestAnalysisProjection::getResumeId,
+                        p -> p,
+                        (a, b) -> a
+                ));
+    }
+
+    /**
+     * 轻量查询当前用户可访问简历的分析进度
+     */
+    public com.manbo.modules.resume.dto.ResumeAnalyzeStatusDTO getOwnedAnalyzeStatusOrThrow(Long id) {
+        ResumeRepository.AnalyzeStatusProjection proj = resumeRepository.findAnalyzeStatusById(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESUME_NOT_FOUND));
+        ownershipGuard.assertOwnerOrAdmin(proj.getUserId(), "简历");
+        boolean hasAnalysis = proj.getAnalyzeStatus() == com.manbo.common.model.AsyncTaskStatus.COMPLETED
+                || (proj.getAnalyzeStatus() == null && analysisRepository.existsByResumeId(id));
+        return new com.manbo.modules.resume.dto.ResumeAnalyzeStatusDTO(
+                proj.getId(),
+                proj.getAnalyzeStatus(),
+                proj.getAnalyzeError(),
+                hasAnalysis
+        );
+    }
+
+    /**
      * 读取并校验当前用户对该简历的访问权（供所有用户侧接口复用，含跨模块调用）。
      */
     public Resume getOwnedResumeOrThrow(Long id) {

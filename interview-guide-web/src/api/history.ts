@@ -88,6 +88,13 @@ export interface InterviewDetail extends InterviewItem {
     answers: AnswerItem[];
 }
 
+export interface ResumeAnalyzeStatus {
+    id: number;
+    analyzeStatus?: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+    analyzeError?: string;
+    hasAnalysis: boolean;
+}
+
 export const historyApi = {
     /**
      * 获取所有简历列表
@@ -101,6 +108,13 @@ export const historyApi = {
      */
     async getResumeDetail(id: number, signal?: AbortSignal): Promise<ResumeDetail> {
         return request.get<ResumeDetail>(`/api/resumes/${id}/detail`, {signal});
+    },
+
+    /**
+     * 轻量查询简历分析状态（用于轮询）
+     */
+    async getResumeAnalyzeStatus(id: number, signal?: AbortSignal): Promise<ResumeAnalyzeStatus> {
+        return request.get<ResumeAnalyzeStatus>(`/api/resumes/${id}/analyze-status`, {signal});
     },
 
     /**

@@ -5,12 +5,12 @@ import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.infrastructure.async.AbstractStreamConsumer;
-import com.manbo.modules.resume.model.Resume;
-import com.manbo.modules.resume.service.ResumeGradingService;
-import com.manbo.modules.resume.service.ResumeParseService;
 import com.manbo.infrastructure.redis.RedisService;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
+import com.manbo.modules.resume.model.Resume;
 import com.manbo.modules.resume.repository.ResumeRepository;
+import com.manbo.modules.resume.service.ResumeGradingService;
+import com.manbo.modules.resume.service.ResumeParseService;
 import com.manbo.modules.resume.service.ResumePersistenceService;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.stream.StreamMessageId;
@@ -88,9 +88,15 @@ public class AnalyzeStreamConsumer extends AbstractStreamConsumer<AnalyzeStreamC
     }
 
     @Override
+    protected int workerConcurrency() {
+        return 3;
+    }
+
+    @Override
     protected boolean shouldSkip(AnalyzePayload payload) {
         return resumeRepository.findById(payload.resumeId())
-                .map(resume -> resume.getAnalyzeStatus() == AsyncTaskStatus.COMPLETED)
+                .map(resume -> resume.getAnalyzeStatus() == AsyncTaskStatus.COMPLETED
+                        || resume.getAnalyzeStatus() == AsyncTaskStatus.PROCESSING)
                 .orElse(true);
     }
 

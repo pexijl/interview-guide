@@ -1,15 +1,6 @@
 import {useCallback, useEffect, useState} from 'react';
 import {useLocation} from 'react-router-dom';
-import {
-    Check,
-    ChevronLeft,
-    Clock,
-    Copy,
-    Download,
-    FileDown,
-    FileText,
-    Sparkles,
-} from 'lucide-react';
+import {Check, ChevronLeft, Clock, Copy, Download, FileDown, FileText, Sparkles,} from 'lucide-react';
 import {historyApi, type InterviewDetail, type ResumeDetail} from '../api/history';
 import {getErrorMessage} from '../api/request';
 import AnalysisPanel from '../components/AnalysisPanel';
@@ -40,10 +31,10 @@ function triggerBlobDownload(blob: Blob, filename: string) {
 }
 
 export default function ResumeDetailPage({
-    resumeId,
-    onBack,
-    onStartInterview,
-}: ResumeDetailPageProps) {
+                                             resumeId,
+                                             onBack,
+                                             onStartInterview,
+                                         }: ResumeDetailPageProps) {
     const toast = useToast();
     const location = useLocation();
     const [resume, setResume] = useState<ResumeDetail | null>(null);
@@ -84,14 +75,33 @@ export default function ResumeDetailPage({
                 || resume.analyzeStatus === 'PROCESSING'
                 || (resume.analyzeStatus === undefined
                     && (!resume.analyses || resume.analyses.length === 0)));
-        if (processing && !loading) {
-            const timer = window.setInterval(() => void loadResumeDetail(true), 5000);
-            return () => clearInterval(timer);
-        }
-    }, [resume, loading, loadResumeDetail]);
+        if (!processing || loading) return;
+
+        let cancelled = false;
+        const timer = window.setInterval(async () => {
+            if (document.hidden) return;
+            try {
+                const statusInfo = await historyApi.getResumeAnalyzeStatus(resumeId);
+                if (cancelled) return;
+                if (
+                    statusInfo.analyzeStatus === 'COMPLETED'
+                    || statusInfo.analyzeStatus === 'FAILED'
+                    || (statusInfo.analyzeStatus === undefined && statusInfo.hasAnalysis)
+                ) {
+                    await loadResumeDetail(true);
+                }
+            } catch {
+                // 网络抖动忽略，下轮继续
+            }
+        }, 3000);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
+    }, [resume, loading, resumeId, loadResumeDetail]);
 
     useEffect(() => {
-        const viewInterview = (location.state as {viewInterview?: string} | null)?.viewInterview;
+        const viewInterview = (location.state as { viewInterview?: string } | null)?.viewInterview;
         if (!viewInterview || !resume) return;
         setActiveTab('interview');
         setLoadingInterview(true);
@@ -231,9 +241,9 @@ export default function ResumeDetailPage({
                         onClick={
                             detailView === 'interviewDetail'
                                 ? () => {
-                                      setDetailView('list');
-                                      setSelectedInterview(null);
-                                  }
+                                    setDetailView('list');
+                                    setSelectedInterview(null);
+                                }
                                 : onBack
                         }
                         aria-label="返回简历诊断"
@@ -259,10 +269,10 @@ export default function ResumeDetailPage({
                                 <Clock className="w-3.5 h-3.5"/>
                                 {detailView === 'interviewDetail'
                                     ? `完成于 ${formatDateOnly(
-                                          selectedInterview?.completedAt
-                                              || selectedInterview?.createdAt
-                                              || ''
-                                      )}`
+                                        selectedInterview?.completedAt
+                                        || selectedInterview?.createdAt
+                                        || ''
+                                    )}`
                                     : `上传于 ${formatDateOnly(resume.uploadedAt)}`}
                             </span>
                             {detailView !== 'interviewDetail' && (
@@ -395,7 +405,8 @@ export default function ResumeDetailPage({
                     </div>
 
                     {resume.resumeText ? (
-                        <pre className="max-h-[540px] overflow-y-auto scrollbar-thin rounded-2xl p-4 sm:p-5 bg-(--surface-sunken)/60 border border-(--border) text-xs sm:text-sm font-mono leading-relaxed text-(--text-subtle) whitespace-pre-wrap break-words">
+                        <pre
+                            className="max-h-135 overflow-y-auto scrollbar-thin rounded-2xl p-4 sm:p-5 bg-(--surface-sunken)/60 border border-(--border) text-xs sm:text-sm font-mono leading-relaxed text-(--text-subtle) whitespace-pre-wrap wrap-break-word">
                             {resume.resumeText}
                         </pre>
                     ) : (

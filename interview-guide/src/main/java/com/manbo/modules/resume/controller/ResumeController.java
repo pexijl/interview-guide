@@ -3,10 +3,12 @@ package com.manbo.modules.resume.controller;
 import com.manbo.common.annotation.RateLimit;
 import com.manbo.common.api.Result;
 import com.manbo.common.exception.BusinessException;
+import com.manbo.modules.resume.dto.ResumeAnalyzeStatusDTO;
 import com.manbo.modules.resume.dto.ResumeDetailDTO;
 import com.manbo.modules.resume.dto.ResumeListItemDTO;
 import com.manbo.modules.resume.service.ResumeDeleteService;
 import com.manbo.modules.resume.service.ResumeHistoryService;
+import com.manbo.modules.resume.service.ResumePersistenceService;
 import com.manbo.modules.resume.service.ResumeUploadService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,7 @@ public class ResumeController {
     private final ResumeUploadService uploadService;
     private final ResumeDeleteService deleteService;
     private final ResumeHistoryService historyService;
+    private final ResumePersistenceService persistenceService;
 
     /**
      * 上传简历并获取分析结果
@@ -70,6 +73,14 @@ public class ResumeController {
     public Result<ResumeDetailDTO> getResumeDetail(@PathVariable Long id) {
         ResumeDetailDTO detail = historyService.getResumeDetail(id);
         return Result.success(detail);
+    }
+
+    /**
+     * 轻量查询简历分析状态（供前端轮询，不加载正文与分析详情）
+     */
+    @GetMapping("/api/resumes/{id}/analyze-status")
+    public Result<ResumeAnalyzeStatusDTO> getAnalyzeStatus(@PathVariable Long id) {
+        return Result.success(persistenceService.getOwnedAnalyzeStatusOrThrow(id));
     }
 
     /**

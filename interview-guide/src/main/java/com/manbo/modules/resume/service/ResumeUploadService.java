@@ -1,16 +1,16 @@
 package com.manbo.modules.resume.service;
 
-import com.manbo.modules.resume.config.ResumeProperties;
 import com.manbo.common.exception.BusinessException;
 import com.manbo.common.exception.ErrorCode;
 import com.manbo.common.model.AsyncTaskStatus;
 import com.manbo.common.transaction.TransactionalExecutor;
 import com.manbo.infrastructure.file.FileStorageService;
 import com.manbo.infrastructure.file.FileValidationService;
+import com.manbo.modules.resume.config.ResumeProperties;
 import com.manbo.modules.resume.dto.ResumeAnalysisResponse;
 import com.manbo.modules.resume.model.Resume;
-import com.manbo.modules.resume.stream.AnalyzeStreamProducer;
 import com.manbo.modules.resume.repository.ResumeRepository;
+import com.manbo.modules.resume.stream.AnalyzeStreamProducer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,6 +28,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ResumeUploadService {
 
+    private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
     private final ResumeParseService parseService;
     private final FileStorageService storageService;
     private final ResumePersistenceService persistenceService;
@@ -36,8 +37,6 @@ public class ResumeUploadService {
     private final AnalyzeStreamProducer analyzeStreamProducer;
     private final ResumeRepository resumeRepository;
     private final TransactionalExecutor transactionalExecutor;
-
-    private static final long MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
     /**
      * 上传并分析简历（异步）
@@ -192,7 +191,11 @@ public class ResumeUploadService {
      * @param resumeId 简历ID
      */
     public void reanalyze(Long resumeId) {
-        persistenceService.getOwnedResumeOrThrow(resumeId);
+        Resume owned = persistenceService.getOwnedResumeOrThrow(resumeId);
+        AsyncTaskStatus currentStatus = owned.getAnalyzeStatus();
+        if (currentStatus == AsyncTaskStatus.PENDING || currentStatus == AsyncTaskStatus.PROCESSING) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "简历正在分析中，请稍后再试");
+        }
 
         log.info("开始重新分析简历: resumeId={}", resumeId);
 
